@@ -218,19 +218,20 @@ legend: exportWithLegend
     });
     ctx.drawImage(braceImg, 0, 0, canvas.width, canvas.height);
 
-    // 3. Download.
-    const finalUrl = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = finalUrl;
+    const dataUrl = canvas.toDataURL('image/png');
+    const base64 = dataUrl.split(',')[1];
+    const binaryStr = atob(base64);
+    const bytes = new Uint8Array(binaryStr.length);
+    for (let i = 0; i < binaryStr.length; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
     const ts = new Date()
       .toISOString()
       .replace(/[:.]/g, '-')
       .replace('T', '_')
       .slice(0, 19);
-    a.download = `chromatogram_${ts}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
+    const { saveFile } = await import('@/lib/platform');
+    await saveFile(bytes, `chromatogram_${ts}.png`);
   } finally {
     // Restore the live option exactly (legend, dataZoom slider + zoom, grid).
     instance.setOption(
