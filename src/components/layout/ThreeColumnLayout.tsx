@@ -4,7 +4,6 @@ import LeftPanel from './LeftPanel';
 import CenterPanel from './CenterPanel';
 import RightPanel from './RightPanel';
 import { useUiStore } from '@/store';
-import { loadPersisted, savePersisted } from '@/lib/platform';
 
 const LEFT_DEFAULT = 240;
 const LEFT_MIN = 120;
@@ -16,9 +15,10 @@ const STORAGE_KEY = 'autospectra:panel-widths';
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-async function readWidths(): Promise<{ left: number; right: number }> {
+/** Read persisted panel widths, clamped to current ranges; falls back to defaults. */
+function readWidths(): { left: number; right: number } {
   try {
-    const raw = await loadPersisted<string>(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { left: LEFT_DEFAULT, right: RIGHT_DEFAULT };
     const parsed = JSON.parse(raw) as Partial<{ left: number; right: number }>;
     return {
@@ -31,11 +31,11 @@ async function readWidths(): Promise<{ left: number; right: number }> {
 }
 
 /** Persist panel widths; silently ignores failures (e.g. private mode). */
-async function writeWidths(left: number, right: number): Promise<void> {
+function writeWidths(left: number, right: number): void {
   try {
-    await savePersisted(STORAGE_KEY, JSON.stringify({ left, right }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ left, right }));
   } catch {
-    /* ignore errors */
+    /* ignore quota / private-mode errors */
   }
 }
 
@@ -43,16 +43,10 @@ export default function ThreeColumnLayout() {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
   const [userToggledLeft, setUserToggledLeft] = useState(false);
   const [userToggledRight, setUserToggledRight] = useState(false);
-  const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
-  const [rightWidth, setRightWidth] = useState(RIGHT_DEFAULT);
+  const initial = useRef(readWidths()).current;
+  const [leftWidth, setLeftWidth] = useState(initial.left);
+  const [rightWidth, setRightWidth] = useState(initial.right);
   const [isDragging, setIsDragging] = useState(false);
-
-  useEffect(() => {
-    readWidths().then(({ left, right }) => {
-      setLeftWidth(left);
-      setRightWidth(right);
-    });
-  }, []);
 
   const leftCollapsed = useUiStore((s) => s.leftPanelCollapsed);
   const rightCollapsed = useUiStore((s) => s.rightPanelCollapsed);

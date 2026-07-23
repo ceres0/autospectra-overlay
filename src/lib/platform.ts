@@ -108,6 +108,14 @@ export async function openFiles(options?: OpenFileOptions): Promise<OpenFileResu
 
 // ─── Persistence ───────────────────────────────────────────────────
 
+// Use the same custom localforage instance as the original persistence layer
+// to ensure existing web users' IndexedDB data (autospectra/workspace) is
+// not lost when upgrading.
+const webStore = localforage.createInstance({
+  name: 'autospectra',
+  storeName: 'workspace',
+});
+
 let _storePromise: ReturnType<typeof import('@tauri-apps/plugin-store').Store.load> | null = null;
 
 function getTauriStore() {
@@ -124,7 +132,7 @@ export async function loadPersisted<PERSISTED_KEY>(key: string): Promise<PERSIST
     const store = await getTauriStore();
     return (await store.get<PERSISTED_KEY>(key)) ?? null;
   }
-  return localforage.getItem<PERSISTED_KEY>(key);
+  return webStore.getItem<PERSISTED_KEY>(key);
 }
 
 export async function savePersisted(key: string, value: unknown): Promise<void> {
@@ -134,7 +142,7 @@ export async function savePersisted(key: string, value: unknown): Promise<void> 
     await store.save();
     return;
   }
-  await localforage.setItem(key, value);
+  await webStore.setItem(key, value);
 }
 
 export async function removePersisted(key: string): Promise<void> {
@@ -144,5 +152,5 @@ export async function removePersisted(key: string): Promise<void> {
     await store.save();
     return;
   }
-  await localforage.removeItem(key);
+  await webStore.removeItem(key);
 }

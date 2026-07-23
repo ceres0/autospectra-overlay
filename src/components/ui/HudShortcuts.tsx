@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useUiStore } from '@/store';
 import type { InteractionMode } from '@/types';
-import { loadPersisted, savePersisted } from '@/lib/platform';
 
 const HUD_STORAGE_KEY = 'hasSeenShortcuts';
 
@@ -34,16 +33,15 @@ export default function HudShortcuts() {
   useEffect(() => {
     if (hasChecked.current) return;
     hasChecked.current = true;
-    loadPersisted<string>(HUD_STORAGE_KEY).then((seen) => {
-      if (!seen) {
-        setVisible(true);
-      }
-    });
+    const seen = localStorage.getItem(HUD_STORAGE_KEY);
+    if (!seen) {
+      setVisible(true);
+    }
   }, []);
 
   const handleClose = useCallback(() => {
     setVisible(false);
-    savePersisted(HUD_STORAGE_KEY, 'true');
+    localStorage.setItem(HUD_STORAGE_KEY, 'true');
   }, []);
 
   const handleOpen = useCallback(() => {
