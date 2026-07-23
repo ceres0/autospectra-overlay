@@ -10,7 +10,7 @@ const pkg = JSON.parse(
 );
 
 export default defineConfig({
-  base: '/autospectra-overlay/',
+  base: process.env.TAURI_ENVIRONMENT ? './' : '/autospectra-overlay/',
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

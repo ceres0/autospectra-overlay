@@ -93,54 +93,38 @@ export default function Toolbar() {
     }
   };
 
-  const handleExportJSON = () => {
+  const handleExportJSON = async () => {
     const state = useCurveStore.getState();
     const uiState = useUiStore.getState();
     const snapshot = buildWorkspaceSnapshot(state);
-    const blob = new Blob(
-      [JSON.stringify({ ...snapshot, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xRange: uiState.xRange }, null, 2)],
-      { type: 'application/json' },
-    );
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'workspace.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    const json = JSON.stringify({ ...snapshot, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xRange: uiState.xRange }, null, 2);
+    const { saveFile } = await import('@/lib/platform');
+    await saveFile(json, 'workspace.json');
   };
 
-  const handleImportJSON = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.json';
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const data = JSON.parse(reader.result as string);
-          useCurveStore.setState(applyWorkspaceSnapshot(data));
-          useUiStore.setState({
-            colorHistory: data.colorHistory ?? [],
-            yZoomRange: data.yZoomRange ?? null,
-            showLegend: data.showLegend ?? true,
-            exportWithLegend: data.exportWithLegend ?? false,
-            labelStyle: data.labelStyle ?? undefined,
-            lineStyle: (data.lineStyle ?? { ...DEFAULT_LINE_STYLE }) as LineStyle,
-            showGrid: data.showGrid ?? true,
-            showXAxis: data.showXAxis ?? true,
-            showYAxis: data.showYAxis ?? false,
-            xRange: data.xRange ?? [0, 10],
-            xRangeHydrated: data.xRange != null,
-          });
-        } catch {
-          useUiStore.getState().showToast('工作区文件解析失败', 'error');
-        }
-      };
-      reader.readAsText(file);
-    };
-    input.click();
+  const handleImportJSON = async () => {
+    const { openFiles } = await import('@/lib/platform');
+    const results = await openFiles({ filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (results.length === 0) return;
+    try {
+      const data = JSON.parse(results[0].content);
+      useCurveStore.setState(applyWorkspaceSnapshot(data));
+      useUiStore.setState({
+        colorHistory: data.colorHistory ?? [],
+        yZoomRange: data.yZoomRange ?? null,
+        showLegend: data.showLegend ?? true,
+        exportWithLegend: data.exportWithLegend ?? false,
+        labelStyle: data.labelStyle ?? undefined,
+        lineStyle: (data.lineStyle ?? { ...DEFAULT_LINE_STYLE }) as LineStyle,
+        showGrid: data.showGrid ?? true,
+        showXAxis: data.showXAxis ?? true,
+        showYAxis: data.showYAxis ?? false,
+        xRange: data.xRange ?? [0, 10],
+        xRangeHydrated: data.xRange != null,
+      });
+    } catch {
+      useUiStore.getState().showToast('工作区文件解析失败', 'error');
+    }
   };
 
   const handleNewWorkspace = () => {

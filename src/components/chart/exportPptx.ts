@@ -295,12 +295,10 @@ export async function exportChartPptx(): Promise<void> {
 
   try {
     const blob = await pptx.write({ outputType: 'blob' }) as Blob;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'chromatogram.pptx';
-    a.click();
-    URL.revokeObjectURL(url);
+    const arrayBuffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
+    const { saveFile } = await import('@/lib/platform');
+    await saveFile(bytes, 'chromatogram.pptx');
   } catch (err) {
     console.error('PPTX 导出失败:', err);
     alert('PPTX 导出失败: ' + (err instanceof Error ? err.message : String(err)));

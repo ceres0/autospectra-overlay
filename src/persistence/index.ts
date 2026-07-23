@@ -1,14 +1,8 @@
-import localforage from 'localforage';
+import { savePersisted, loadPersisted, removePersisted } from '@/lib/platform';
 import type { CurveData, LabelStyle, LineStyle } from '@/types';
 import { DEFAULT_LINE_STYLE, DEFAULT_LABEL_STYLE } from '@/types';
 import { useCurveStore } from '@/store';
 import { useUiStore } from '@/store';
-
-// Initialize localForage instance
-const persistenceStore = localforage.createInstance({
-  name: 'autospectra',
-  storeName: 'workspace',
-});
 
 const PERSISTENCE_KEY = 'current_workspace';
 const UI_PERSISTENCE_KEY = 'current_ui';
@@ -174,12 +168,12 @@ function saveWorkspace() {
   saveTimer = setTimeout(() => {
     const state = useCurveStore.getState();
     const snapshot = buildWorkspaceSnapshot(state);
-    persistenceStore.setItem(PERSISTENCE_KEY, snapshot).catch((err) => {
+    savePersisted(PERSISTENCE_KEY, snapshot).catch((err) => {
       console.warn('Failed to persist workspace:', err);
     });
     const uiState = useUiStore.getState();
     const uiSnapshot = { showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, xRange: uiState.xRange, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory };
-    persistenceStore.setItem(UI_PERSISTENCE_KEY, uiSnapshot).catch((err) => {
+    savePersisted(UI_PERSISTENCE_KEY, uiSnapshot).catch((err) => {
       console.warn('Failed to persist UI state:', err);
     });
   }, 500);
@@ -191,7 +185,7 @@ function saveWorkspace() {
  */
 export async function restoreWorkspace(): Promise<boolean> {
   try {
-    const snapshot = await persistenceStore.getItem<Record<string, unknown>>(PERSISTENCE_KEY);
+    const snapshot = await loadPersisted<Record<string, unknown>>(PERSISTENCE_KEY);
 
     if (snapshot && snapshot.curves && Object.keys(snapshot.curves as Record<string, unknown>).length > 0) {
       // Fetch the UI snapshot BEFORE applying curves so both restore in the
@@ -201,7 +195,7 @@ export async function restoreWorkspace(): Promise<boolean> {
       // overwrites the restored viewport with the full data extent (the H1
       // "refresh loses the X zoom" root cause). Fetching both first lets
       // React batch the two setStates, so the seed observes the hydrated flag.
-      const uiSnapshot = await persistenceStore.getItem<{ showGrid?: boolean; showAxes?: boolean; showXAxis?: boolean; showYAxis?: boolean; showLegend?: boolean; exportWithLegend?: boolean; labelStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; xRange?: [number, number]; yZoomRange?: [number, number] | null; colorHistory?: string[] }>(UI_PERSISTENCE_KEY);
+      const uiSnapshot = await loadPersisted<{ showGrid?: boolean; showAxes?: boolean; showXAxis?: boolean; showYAxis?: boolean; showLegend?: boolean; exportWithLegend?: boolean; labelStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; xRange?: [number, number]; yZoomRange?: [number, number] | null; colorHistory?: string[] }>(UI_PERSISTENCE_KEY);
       useCurveStore.setState(applyWorkspaceSnapshot(snapshot));
       if (uiSnapshot) {
         const oldShowAxes = uiSnapshot.showAxes;
@@ -234,5 +228,5 @@ export function initPersistence() {
  * Clear persisted workspace data.
  */
 export async function clearWorkspace(): Promise<void> {
-  await persistenceStore.removeItem(PERSISTENCE_KEY);
+  await removePersisted(PERSISTENCE_KEY);
 }

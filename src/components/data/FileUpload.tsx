@@ -1,5 +1,6 @@
 import { useCallback, useState, useRef, type DragEvent } from 'react';
 import { parseFileContent, ParseError } from '@/parser';
+import { isTauri } from '@/lib/platform';
 
 interface FileUploadProps {
   onFilesParsed: (results: { file: File; parsed: ReturnType<typeof parseFileContent> } | { file: File; error: string }) => void;
@@ -61,9 +62,27 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
     }
   };
 
-  const handleClick = () => {
+  const handleClick = useCallback(async () => {
+    if (isTauri) {
+      const { openFiles } = await import('@/lib/platform');
+      const results = await openFiles({
+        multiple: true,
+        filters: [{ name: '色谱数据', extensions: ['arw', 'txt', 'csv'] }],
+      });
+      for (const { name, content } of results) {
+        const file = new File([content], name);
+        try {
+          const parsed = parseFileContent(name, content);
+          onFilesParsed({ file, parsed });
+        } catch (e) {
+          const msg = e instanceof ParseError ? e.message : `文件解析失败：${(e as Error).message}`;
+          onFilesParsed({ file, error: msg });
+        }
+      }
+      return;
+    }
     inputRef.current?.click();
-  };
+  }, [onFilesParsed]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {

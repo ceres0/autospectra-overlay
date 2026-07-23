@@ -7,18 +7,20 @@ import { DEFAULT_LINE_STYLE } from '@/types';
 // vi.hoisted keeps the in-memory map available to the hoisted mock factory.
 const stores = vi.hoisted(() => {
   const memory: Record<string, unknown> = {};
+  const instance = {
+    getItem: async (key: string) => memory[key],
+    setItem: async (key: string, val: unknown) => {
+      memory[key] = val;
+    },
+    removeItem: async (key: string) => {
+      delete memory[key];
+    },
+  };
   return {
     memory,
     localforageMock: {
-      createInstance: () => ({
-        getItem: async (key: string) => memory[key],
-        setItem: async (key: string, val: unknown) => {
-          memory[key] = val;
-        },
-        removeItem: async (key: string) => {
-          delete memory[key];
-        },
-      }),
+      ...instance,
+      createInstance: () => instance,
     },
   };
 });
@@ -49,12 +51,6 @@ describe('restoreWorkspace — UI lineStyle hydration (regression for controlled
     await restoreWorkspace();
 
     const ls = useUiStore.getState().lineStyle;
-    // BUG (line 146): `uiSnapshot.lineStyle ?? DEFAULT` only falls back when the
-    // persisted value is null/undefined. A PARTIAL persisted lineStyle is used
-    // as-is (cast via `as unknown as LineStyle`), so `width` is undefined →
-    // CurveStylePanel renders <input type="range" value={undefined}>, switching
-    // the input to uncontrolled and tripping React's controlled/uncontrolled
-    // warning the next time a defined value arrives.
     expect(ls.width).toBeTypeOf('number');
     expect(ls.type).toBe('solid');
     expect(ls.color).toBe('#ff0000');
@@ -73,8 +69,6 @@ describe('restoreWorkspace — UI lineStyle hydration (regression for controlled
     await restoreWorkspace();
 
     const ls = useUiStore.getState().labelStyle;
-    // Same root cause as lineStyle: line 148 used `as unknown as LabelStyle`
-    // on a partial persisted object, leaving fontSize undefined.
     expect(ls.fontSize).toBeTypeOf('number');
     expect(ls.fontFamily).toBe('sans-serif');
     expect(ls.fontWeight).toBe('normal');
@@ -94,9 +88,6 @@ describe('restoreWorkspace — UI lineStyle hydration (regression for controlled
     await restoreWorkspace();
 
     const ls = useUiStore.getState().lineStyle;
-    // Wrong-typed persisted values must NOT leak through: a `width: null`
-    // would otherwise reproduce the controlled/uncontrolled warning this
-    // fix targets, and a non-string `color` would throw in `toHexColor`.
     expect(ls.width).toBe(DEFAULT_LINE_STYLE.width);
     expect(ls.type).toBe(DEFAULT_LINE_STYLE.type);
     expect(ls.color).toBe(DEFAULT_LINE_STYLE.color);
