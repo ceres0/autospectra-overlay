@@ -1,12 +1,12 @@
 import { useCallback, useState, useRef, type DragEvent } from 'react';
 import { parseFileContent, ParseError } from '@/parser';
-import { isTauri } from '@/lib/platform';
+import { isTauri, isBinaryExt } from '@/lib/platform';
 
 interface FileUploadProps {
   onFilesParsed: (results: { file: File; parsed: ReturnType<typeof parseFileContent> } | { file: File; error: string }) => void;
 }
 
-const SUPPORTED_EXTENSIONS = ['.arw', '.txt', '.csv'];
+const SUPPORTED_EXTENSIONS = ['.arw', '.txt', '.csv', '.asc', '.cdf'];
 
 export default function FileUpload({ onFilesParsed }: FileUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -19,7 +19,7 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
         if (!SUPPORTED_EXTENSIONS.includes(ext)) {
           onFilesParsed({
             file,
-            error: `不支持的文件格式：${ext}（支持 .arw, .txt, .csv）`,
+            error: `不支持的文件格式：${ext}（支持 .arw, .txt, .csv, .asc, .cdf）`,
           });
           return;
         }
@@ -27,7 +27,10 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
         const reader = new FileReader();
         reader.onload = () => {
           try {
-            const content = reader.result as string;
+            const isBinary = isBinaryExt(file.name);
+            const content = isBinary
+              ? (reader.result as ArrayBuffer)
+              : (reader.result as string);
             const parsed = parseFileContent(file.name, content);
             onFilesParsed({ file, parsed });
           } catch (e) {
@@ -38,7 +41,11 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
         reader.onerror = () => {
           onFilesParsed({ file, error: '文件读取失败' });
         };
-        reader.readAsText(file);
+        if (isBinaryExt(file.name)) {
+          reader.readAsArrayBuffer(file);
+        } else {
+          reader.readAsText(file);
+        }
       });
     },
     [onFilesParsed],
@@ -67,12 +74,13 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
       const { openFiles } = await import('@/lib/platform');
       const results = await openFiles({
         multiple: true,
-        filters: [{ name: '色谱数据', extensions: ['arw', 'txt', 'csv'] }],
+        filters: [{ name: '色谱数据', extensions: ['arw', 'txt', 'csv', 'asc', 'cdf'] }],
       });
       for (const { name, content } of results) {
         const file = new File([content], name);
         try {
-          const parsed = parseFileContent(name, content);
+          const parsedContent = content instanceof Uint8Array ? content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength) : content;
+          const parsed = parseFileContent(name, parsedContent);
           onFilesParsed({ file, parsed });
         } catch (e) {
           const msg = e instanceof ParseError ? e.message : `文件解析失败：${(e as Error).message}`;
@@ -107,7 +115,7 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
       <input
         ref={inputRef}
         type="file"
-        accept=".arw,.txt,.csv"
+        accept=".arw,.txt,.csv,.asc,.cdf"
         multiple
         className="hidden"
         onChange={handleFileChange}
@@ -116,7 +124,7 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
         拖拽数据文件到此处，或点击选择
       </p>
       <p className="text-xs text-ink-faint mt-1">
-        支持 .arw / .txt / .csv
+        支持 .arw / .txt / .csv / .asc / .cdf
       </p>
     </div>
   );

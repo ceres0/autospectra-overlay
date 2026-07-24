@@ -107,7 +107,7 @@ export default function Toolbar() {
     const results = await openFiles({ filters: [{ name: 'JSON', extensions: ['json'] }] });
     if (results.length === 0) return;
     try {
-      const data = JSON.parse(results[0].content);
+      const data = JSON.parse(results[0].content as string);
       useCurveStore.setState(applyWorkspaceSnapshot(data));
       useUiStore.setState({
         colorHistory: data.colorHistory ?? [],

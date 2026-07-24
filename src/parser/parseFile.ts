@@ -1,5 +1,7 @@
 import type { ParsedFile, CurveData } from '@/types';
 import { detectFormat, isEmpowerV2, EMPOWER_V2_KEYS } from './detectFormat';
+import { parseAsc } from './parseAsc';
+import { parseCdf } from './parseCdf';
 
 export class ParseError extends Error {
   constructor(
@@ -13,12 +15,22 @@ export class ParseError extends Error {
 
 /**
  * Parse file content into a ParsedFile structure.
- * Supports: two-column tab-separated .txt, two-column comma-separated .csv,
- * multi-column .csv (Time + channels), .arw with string tag headers.
+ * Supports: .arw (Empower V1/V2), .txt, .csv, .asc (Beckman 32 Karat), .cdf (AIA/ANDI NetCDF).
  */
-export function parseFileContent(filename: string, content: string): ParsedFile {
+export function parseFileContent(filename: string, content: string | ArrayBuffer): ParsedFile {
+  const ext = filename.toLowerCase().split('.').pop() ?? '';
+
+  if (ext === 'asc') {
+    return parseAsc(filename, content as string);
+  }
+
+  if (ext === 'cdf') {
+    return parseCdf(filename, content as ArrayBuffer);
+  }
+
   // Strip UTF-8 BOM, then normalize line endings: \r\n → \n, \r → \n
-  const normalized = content.replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const textContent = content as string;
+  const normalized = textContent.replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const allLines = normalized.split('\n');
 
   // ARW V2 dispatch: the new Empower export structure uses a different
@@ -27,7 +39,7 @@ export function parseFileContent(filename: string, content: string): ParsedFile 
   // delegates to the V1 pipeline. We pass the RAW content (not the
   // already-normalized `allLines`) because the transform re-normalizes.
   if (isEmpowerV2(allLines, filename)) {
-    return parseEmpowerV2(filename, content);
+    return parseEmpowerV2(filename, textContent);
   }
 
   const format = detectFormat(allLines);

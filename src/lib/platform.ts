@@ -56,7 +56,11 @@ export interface OpenFileOptions {
 
 export interface OpenFileResult {
   name: string;
-  content: string;
+  content: string | Uint8Array;
+}
+
+export function isBinaryExt(filename: string): boolean {
+  return filename.toLowerCase().endsWith('.cdf');
 }
 
 export async function openFiles(options?: OpenFileOptions): Promise<OpenFileResult[]> {
@@ -68,13 +72,18 @@ export async function openFiles(options?: OpenFileOptions): Promise<OpenFileResu
     });
     if (!selected) return [];
 
-    const { readTextFile } = await import('@tauri-apps/plugin-fs');
+    const { readTextFile, readFile } = await import('@tauri-apps/plugin-fs');
     const paths = Array.isArray(selected) ? selected : [selected];
     const results: OpenFileResult[] = [];
     for (const path of paths) {
-      const content = await readTextFile(path);
       const name = path.split(/[/\\]/).pop() ?? path;
-      results.push({ name, content });
+      if (isBinaryExt(name)) {
+        const content = await readFile(path);
+        results.push({ name, content });
+      } else {
+        const content = await readTextFile(path);
+        results.push({ name, content });
+      }
     }
     return results;
   }
@@ -92,11 +101,21 @@ export async function openFiles(options?: OpenFileOptions): Promise<OpenFileResu
       const files = Array.from(input.files ?? []);
       const results: OpenFileResult[] = [];
       for (const file of files) {
-        const content = await new Promise<string>((res, rej) => {
+        const isBinary = isBinaryExt(file.name);
+        const content = await new Promise<string | Uint8Array>((res, rej) => {
           const reader = new FileReader();
-          reader.onload = () => res(reader.result as string);
+          reader.onload = () => {
+            const result = isBinary
+              ? new Uint8Array(reader.result as ArrayBuffer)
+              : (reader.result as string);
+            res(result);
+          };
           reader.onerror = () => rej(new Error(`Failed to read ${file.name}`));
-          reader.readAsText(file);
+          if (isBinary) {
+            reader.readAsArrayBuffer(file);
+          } else {
+            reader.readAsText(file);
+          }
         });
         results.push({ name: file.name, content });
       }
