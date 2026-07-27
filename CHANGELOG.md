@@ -8,6 +8,8 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-07-27
+
 ### Added
 - 曲线自动分类：6 检项词表（CE / CE-SDS / CEX / SEC / icIEF / Glycan）+ 未分类文件夹，基于文件名与 metadata 自动归类，支持手动改分类与拖拽移入文件夹。
 - 左侧数据区 UX 全面升级：
@@ -132,7 +134,8 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 ### Added
 - 首个 GitHub Pages 自动部署工作流（push to master 触发构建并发布）。
 
-[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.7.0
 [0.6.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.6.0
 [0.5.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.5.0
 [0.4.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.4.0
