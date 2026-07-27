@@ -1,8 +1,9 @@
 /**
  * 检项自动分类器（纯函数，禁引 React/DOM）。
  *
- * 在曲线 metadata 全字段值中做大小写敏感子串检索，命中 6 检项词表之一即归入；
- * ASC 格式无视 metadata 直接 CE-SDS；命中不到落"未分类"。
+ * 在曲线 metadata 全字段值中做大小写敏感子串检索，命中 5 检项词表之一即归入；
+ * ASC 格式无视 metadata 直接 CE\CE-SDS；命中不到落"未分类"。
+ * CE 与 CE-SDS 已合并为一个分类（id `cat:CE-SDS`，名称 `CE\CE-SDS`）。
  * 详见 openspec/specs/curve-categorization/spec.md。
  */
 
@@ -18,21 +19,19 @@ export const CATEGORY_IDS = {
   CEX: 'cat:CEX',
   SEC: 'cat:SEC',
   GLYCAN: 'cat:Glycan',
-  CE: 'cat:CE',
   UNCATEGORIZED: 'cat:uncategorized',
 } as const;
 
 /**
- * 系统分类预置列表，按词表/特异性优先顺序。
- * CE 在末位，保证已被 CE-SDS/CEX 截走的曲线不误落 CE。
+ * 系统分类预置列表，按词表顺序。
+ * CE 与 CE-SDS 已合并为 `CE\CE-SDS`（id `cat:CE-SDS`）。
  */
 export const SYSTEM_CATEGORIES: readonly CategoryEntry[] = [
-  { id: CATEGORY_IDS.CE_SDS, name: 'CE-SDS' },
+  { id: CATEGORY_IDS.CE_SDS, name: 'CE\\CE-SDS' },
   { id: CATEGORY_IDS.ICIEF, name: 'icIEF' },
   { id: CATEGORY_IDS.CEX, name: 'CEX' },
   { id: CATEGORY_IDS.SEC, name: 'SEC' },
   { id: CATEGORY_IDS.GLYCAN, name: 'Glycan' },
-  { id: CATEGORY_IDS.CE, name: 'CE' },
   { id: CATEGORY_IDS.UNCATEGORIZED, name: '未分类' },
 ];
 
@@ -47,23 +46,18 @@ export function isSystemCategory(id: string): boolean {
 }
 
 /**
- * 特异性优先匹配顺序：CE-SDS → icIEF → CEX → SEC → Glycan → CE（最后判）。
- * 顺序与 SYSTEM_CATEGORIES 一致（CE 在末位）。
+ * 特异性优先匹配顺序：icIEF → CEX → SEC → Glycan → CE\CE-SDS（最后判）。
+ * CEX 在合并条目之前，确保 CE 子串不误吞 CEX。
+ * 合并条目同时包含 CE-SDS 和 CE 的字面量（各三种写法）。
  */
 const MATCH_ORDER: ReadonlyArray<{ id: string; literals: string[] }> = [
-  CATEGORY_IDS.CE_SDS,
-  CATEGORY_IDS.ICIEF,
-  CATEGORY_IDS.CEX,
-  CATEGORY_IDS.SEC,
-  CATEGORY_IDS.GLYCAN,
-  CATEGORY_IDS.CE,
-].map((id) => {
-  const name = SYSTEM_CATEGORIES.find((c) => c.id === id)!.name;
-  const literals = Array.from(
-    new Set([name, name.toUpperCase(), name.toLowerCase()]),
-  );
-  return { id, literals };
-});
+  { id: CATEGORY_IDS.ICIEF, literals: ['icIEF', 'ICIEF', 'icief'] },
+  { id: CATEGORY_IDS.CEX, literals: ['CEX', 'cex'] },
+  { id: CATEGORY_IDS.SEC, literals: ['SEC', 'sec'] },
+  { id: CATEGORY_IDS.GLYCAN, literals: ['Glycan', 'GLYCAN', 'glycan'] },
+  // CE 与 CE-SDS 合并：CEX 已在前面截走，剩下的 CE/CE-SDS 都归入同一分类。
+  { id: CATEGORY_IDS.CE_SDS, literals: ['CE-SDS', 'CE', 'ce-sds', 'ce'] },
+];
 
 /**
  * 为某条曲线计算其归属的 categoryId。
@@ -76,7 +70,7 @@ export function classifyCurve(
   filename: string,
   metadata?: Record<string, string>,
 ): string {
-  // ASC 格式 fast-path：直接归 CE-SDS，无视 metadata。
+  // ASC 格式 fast-path：直接归 CE\CE-SDS，无视 metadata。
   const ext = filename.toLowerCase().split('.').pop() ?? '';
   if (ext === 'asc') {
     return CATEGORY_IDS.CE_SDS;

@@ -57,15 +57,18 @@ describe('classifyCurve', () => {
 
     it('matches CE when it is the only hit', () => {
       expect(classifyCurve('a.cdf', { method: 'CE method' })).toBe(
-        CATEGORY_IDS.CE,
+        CATEGORY_IDS.CE_SDS,
       );
     });
   });
 
-  describe('specificity priority (CE-SDS before CE)', () => {
-    it('CE-SDS wins over CE substring', () => {
+  describe('specificity priority (CEX before merged CE\\CE-SDS)', () => {
+    it('CE-SDS and CE both go to CE\\CE-SDS', () => {
       expect(
         classifyCurve('a.cdf', { method: 'CE-SDS method' }),
+      ).toBe(CATEGORY_IDS.CE_SDS);
+      expect(
+        classifyCurve('a.cdf', { method: 'CE method' }),
       ).toBe(CATEGORY_IDS.CE_SDS);
     });
 
@@ -76,13 +79,14 @@ describe('classifyCurve', () => {
       );
     });
 
-    it('CE-SDS wins over CEX when both present', () => {
+    it('CEX wins over CE-SDS when both present (CEX checked first)', () => {
+      // CE\CE-SDS merged entry is at end of MATCH_ORDER; CEX is earlier.
       expect(
         classifyCurve('a.cdf', {
           a: 'CE-SDS',
           b: 'CEX',
         }),
-      ).toBe(CATEGORY_IDS.CE_SDS);
+      ).toBe(CATEGORY_IDS.CEX);
     });
   });
 
@@ -147,7 +151,7 @@ describe('classifyCurve', () => {
       // (lowercase) matches "process" → CE. This test pins the current
       // (accepted-risk) behavior so any future token-boundary fix updates it.
       expect(classifyCurve('a.cdf', { note: 'process' })).toBe(
-        CATEGORY_IDS.CE,
+        CATEGORY_IDS.CE_SDS,
       );
       expect(classifyCurve('a.cdf', { note: 'section' })).toBe(
         CATEGORY_IDS.SEC,
@@ -183,15 +187,14 @@ describe('classifyCurve', () => {
   });
 
   describe('constants', () => {
-    it('SYSTEM_CATEGORIES has 7 entries in priority order', () => {
-      expect(SYSTEM_CATEGORIES).toHaveLength(7);
+    it('SYSTEM_CATEGORIES has 6 entries in order', () => {
+      expect(SYSTEM_CATEGORIES).toHaveLength(6);
       expect(SYSTEM_CATEGORIES.map((c) => c.id)).toEqual([
         CATEGORY_IDS.CE_SDS,
         CATEGORY_IDS.ICIEF,
         CATEGORY_IDS.CEX,
         CATEGORY_IDS.SEC,
         CATEGORY_IDS.GLYCAN,
-        CATEGORY_IDS.CE,
         CATEGORY_IDS.UNCATEGORIZED,
       ]);
     });
