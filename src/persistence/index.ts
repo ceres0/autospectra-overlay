@@ -1,9 +1,14 @@
 import { savePersisted, loadPersisted, removePersisted } from '@/lib/platform';
-import type { CurveData, LabelStyle, LineStyle } from '@/types';
-import { DEFAULT_LINE_STYLE, DEFAULT_LABEL_STYLE } from '@/types';
+import type { CurveData } from '@/types';
 import { useCurveStore } from '@/store';
 import { useUiStore } from '@/store';
-import { classifyCurve, SYSTEM_CATEGORIES } from '@/parser/classifyCurve';
+import { classifyCurve, SYSTEM_CATEGORIES, type CategoryEntry } from '@/parser/classifyCurve';
+import {
+  hydrateLineStyle,
+  hydrateLabelStyle,
+  sanitizePartialLineStyle,
+  sanitizePartialLabelStyle,
+} from '@/lib/styleHydration';
 
 const PERSISTENCE_KEY = 'current_workspace';
 const UI_PERSISTENCE_KEY = 'current_ui';
@@ -20,7 +25,7 @@ type CurveStoreState = ReturnType<typeof useCurveStore.getState>;
  */
 export function buildWorkspaceSnapshot(state: CurveStoreState) {
   return {
-    version: 6,
+    version: 7,
     curves: state.curves,
     offsets: state.offsets,
     baselineId: state.baselineId,
@@ -114,18 +119,57 @@ export function applyWorkspaceSnapshot(data: Record<string, unknown>) {
     }
   }
 
+  // CE/CE-SDS 合并迁移：幂等——基于数据内容而非版本号触发。
+  // 即使版本号已是 7 但数据含 cat:CE（HMR 竞态把旧数据存为新版本），
+  // 也能正确修复。
+  const hasLegacyCE = Array.isArray(categories) && (
+    categories.some((c) => c.id === 'cat:CE') ||
+    categories.some((c) => c.id === 'cat:CE-SDS' && c.name !== 'CE\\CE-SDS')
+  );
+  const hasLegacyCurveCategory = Object.values(curveCategory).some((v) => v === 'cat:CE');
+  if (hasLegacyCE || hasLegacyCurveCategory || version < 7) {
+    curveCategory = { ...curveCategory };
+    for (const [id, catId] of Object.entries(curveCategory)) {
+      if (catId === 'cat:CE') curveCategory[id] = 'cat:CE-SDS';
+    }
+    if (categories) {
+      categories = categories
+        .filter((c: CategoryEntry) => c.id !== 'cat:CE')
+        .map((c: CategoryEntry) =>
+          c.id === 'cat:CE-SDS' ? { ...c, name: 'CE\\CE-SDS' } : c,
+        );
+    }
+  }
+
+  // Sanitize per-curve lineStyle partials — drop wrong-typed/null fields
+  // while preserving absence so the cascade to the global default is intact.
+  const sanitizedCurves: CurveStoreState['curves'] = {};
+  for (const [id, curve] of Object.entries(curves)) {
+    const c = curve as CurveData;
+    const rawLs = c.lineStyle;
+    if (rawLs != null) {
+      const sanitized = sanitizePartialLineStyle(rawLs);
+      sanitizedCurves[id] = Object.keys(sanitized).length > 0
+        ? { ...c, lineStyle: sanitized }
+        : { ...c };
+      if (Object.keys(sanitized).length === 0 && rawLs != null) {
+        delete sanitizedCurves[id].lineStyle;
+      }
+    } else {
+      sanitizedCurves[id] = c;
+    }
+  }
+
   return {
-    curves,
+    curves: sanitizedCurves,
     offsets: (data.offsets ?? {}) as CurveStoreState['offsets'],
     baselineId: (data.baselineId ?? null) as string | null,
-    // Braces & point labels: ensure `y` is present (placeholder 0 for pre-v5
-    // entries that only had a pixel-space `yOffset`). Legacy `yOffset` is
-    // carried through so the first-render migration effect can convert it to an
-    // absolute data Y (see annotationMigration.ts). v5 entries already have `y`
-    // and no `yOffset`, passing through unchanged.
     braces: ((data.braces ?? []) as Array<Record<string, unknown>>).map((b) => ({
       ...b,
       y: typeof b['y'] === 'number' ? b['y'] : 0,
+      labelStyle: b['labelStyle'] != null
+        ? sanitizePartialLabelStyle(b['labelStyle'])
+        : undefined,
     })) as CurveStoreState['braces'],
     stagingOrder: (data.stagingOrder ?? []) as string[],
     visibleCurves: (data.visibleCurves ?? {}) as Record<string, boolean>,
@@ -133,6 +177,9 @@ export function applyWorkspaceSnapshot(data: Record<string, unknown>) {
     pointLabels: ((data.pointLabels ?? []) as Array<Record<string, unknown>>).map((pl) => ({
       ...pl,
       y: typeof pl['y'] === 'number' ? pl['y'] : 0,
+      labelStyle: pl['labelStyle'] != null
+        ? sanitizePartialLabelStyle(pl['labelStyle'])
+        : undefined,
     })) as CurveStoreState['pointLabels'],
     curveScales,
     curveScaleOffsets: (data.curveScaleOffsets ?? {}) as Record<string, number>,
@@ -141,51 +188,6 @@ export function applyWorkspaceSnapshot(data: Record<string, unknown>) {
     categories,
     curveCategory,
   };
-}
-
-/**
- * Coerce an untrusted persisted lineStyle partial into a valid LineStyle:
- * backfill missing fields with defaults and reject wrong-typed values so a
- * corrupted blob (e.g. `{ width: null }` or `{ width: "abc" }`) cannot leak
- * a non-numeric `width` into a controlled <input> and trip React's
- * controlled/uncontrolled warning.
- */
-function hydrateLineStyle(partial: unknown): LineStyle {
-  const src = (partial ?? {}) as Record<string, unknown>;
-  const width =
-    typeof src.width === 'number' && Number.isFinite(src.width)
-      ? src.width
-      : DEFAULT_LINE_STYLE.width;
-  const type: LineStyle['type'] =
-    src.type === 'solid' || src.type === 'dashed' || src.type === 'dotted'
-      ? src.type
-      : DEFAULT_LINE_STYLE.type;
-  const color = typeof src.color === 'string' ? src.color : DEFAULT_LINE_STYLE.color;
-  return { width, type, color };
-}
-
-/**
- * Coerce an untrusted persisted labelStyle partial into a valid LabelStyle,
- * mirroring `hydrateLineStyle`. Rejects wrong-typed values so a persisted
- * `fontSize: null` cannot break a controlled range input.
- */
-function hydrateLabelStyle(partial: unknown): LabelStyle {
-  const src = (partial ?? {}) as Record<string, unknown>;
-  const fontSize =
-    typeof src.fontSize === 'number' && Number.isFinite(src.fontSize)
-      ? src.fontSize
-      : DEFAULT_LABEL_STYLE.fontSize;
-  const fontFamily =
-    typeof src.fontFamily === 'string' && src.fontFamily.length > 0
-      ? src.fontFamily
-      : DEFAULT_LABEL_STYLE.fontFamily;
-  const fontWeight: LabelStyle['fontWeight'] =
-    src.fontWeight === 'normal' || src.fontWeight === 'bold'
-      ? src.fontWeight
-      : DEFAULT_LABEL_STYLE.fontWeight;
-  const color =
-    typeof src.color === 'string' ? src.color : DEFAULT_LABEL_STYLE.color;
-  return { fontSize, fontFamily, fontWeight, color };
 }
 
 /**

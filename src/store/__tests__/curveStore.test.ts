@@ -331,8 +331,8 @@ describe('categories & curveCategory', () => {
     vi.useRealTimers();
   });
 
-  it('initial state has 7 system categories and empty curveCategory', () => {
-    expect(useCurveStore.getState().categories).toHaveLength(7);
+  it('initial state has 6 system categories and empty curveCategory', () => {
+    expect(useCurveStore.getState().categories).toHaveLength(6);
     expect(useCurveStore.getState().categories).toEqual(SYSTEM_CATEGORIES);
     expect(useCurveStore.getState().curveCategory).toEqual({});
   });
@@ -377,17 +377,17 @@ describe('categories & curveCategory', () => {
     const id = useCurveStore.getState().createCategory('自定义A');
     expect(id).toBeTruthy();
     const cats = useCurveStore.getState().categories;
-    expect(cats).toHaveLength(8);
+    expect(cats).toHaveLength(7);
     expect(cats[cats.length - 1]).toEqual({ id, name: '自定义A' });
   });
 
   it('createCategory is undoable', () => {
     useCurveStore.getState().createCategory('temp');
-    expect(useCurveStore.getState().categories).toHaveLength(8);
+    expect(useCurveStore.getState().categories).toHaveLength(7);
     vi.advanceTimersByTime(UNDO_COOL_OFF_MS + 1);
 
     useCurveStore.temporal.getState().undo();
-    expect(useCurveStore.getState().categories).toHaveLength(7);
+    expect(useCurveStore.getState().categories).toHaveLength(6);
   });
 
   it('renameCategory on user category updates name', () => {
@@ -407,7 +407,7 @@ describe('categories & curveCategory', () => {
 
   it('deleteCategory on system category is no-op', () => {
     useCurveStore.getState().deleteCategory(CATEGORY_IDS.SEC);
-    expect(useCurveStore.getState().categories).toHaveLength(7);
+    expect(useCurveStore.getState().categories).toHaveLength(6);
   });
 
   it('deleteCategory on user category clears curve mappings but keeps curves', () => {
@@ -465,7 +465,7 @@ describe('categories & curveCategory', () => {
     expect(useCurveStore.getState().curveCategory[id1]).toBe(userCat);
   });
 
-  it('resetWorkspace clears curveCategory but keeps categories', () => {
+  it('resetWorkspace keeps curveCategory and categories', () => {
     const catId = useCurveStore.getState().createCategory('tmp');
     const curve: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
     useCurveStore.getState().addCurves([curve]);
@@ -473,10 +473,10 @@ describe('categories & curveCategory', () => {
     useCurveStore.getState().setCurveCategory(id, catId);
 
     useCurveStore.getState().resetWorkspace();
-    expect(useCurveStore.getState().curveCategory).toEqual({});
+    expect(useCurveStore.getState().curveCategory[id]).toBe(catId);
     // categories preserved (system + user)
     expect(useCurveStore.getState().categories.find((c) => c.id === catId)).toBeDefined();
-    expect(useCurveStore.getState().categories).toHaveLength(8);
+    expect(useCurveStore.getState().categories).toHaveLength(7);
   });
 
   it('removeCurvesWithSnapshot deletes only non-staged curves, keeps staged', () => {

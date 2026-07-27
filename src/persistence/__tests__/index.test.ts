@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildWorkspaceSnapshot, applyWorkspaceSnapshot } from '../index';
+import { sanitizePartialLineStyle, sanitizePartialLabelStyle } from '@/lib/styleHydration';
 import { useCurveStore } from '@/store';
 import { SYSTEM_CATEGORIES, CATEGORY_IDS } from '@/parser/classifyCurve';
 
@@ -14,7 +15,7 @@ describe('buildWorkspaceSnapshot', () => {
     const snapshot = buildWorkspaceSnapshot(state);
 
     expect(snapshot).toHaveProperty('version');
-    expect(snapshot.version).toBe(6);
+    expect(snapshot.version).toBe(7);
     expect(snapshot).toHaveProperty('curves');
     expect(snapshot).toHaveProperty('offsets');
     expect(snapshot).toHaveProperty('baselineId');
@@ -84,7 +85,7 @@ describe('applyWorkspaceSnapshot', () => {
     expect(result.globalScale).toBe(1.5);
     expect(result.layerSpacing).toBe(0.3);
     expect(result.baselineId).toBe('c1');
-    expect(result.categories).toHaveLength(8);
+    expect(result.categories).toHaveLength(7);
     expect(result.curveCategory).toEqual({ c1: 'cat:user1' });
   });
 
@@ -142,7 +143,7 @@ describe('v5 -> v6 category migration (re-runs classifier)', () => {
     expect(result.curveCategory.c1).toBe('cat:user1');
   });
 
-  it('v6 snapshot restores categories/curveCategory as-is (no migration)', () => {
+  it('v6 snapshot migrates CE/CE-SDS merge (v6→v7)', () => {
     const snapshot = {
       version: 6,
       curves: {
@@ -155,12 +156,12 @@ describe('v5 -> v6 category migration (re-runs classifier)', () => {
 
     const result = applyWorkspaceSnapshot(snapshot);
 
-    expect(result.categories).toHaveLength(8);
+    expect(result.categories).toHaveLength(7);
     // v6 does NOT re-run classifier; keeps stored mapping
     expect(result.curveCategory.c1).toBe('cat:user1');
   });
 
-  it('missing version treated as v2 → runs full migration chain to v6', () => {
+  it('missing version treated as v2 → runs full migration chain to v7', () => {
     const result = applyWorkspaceSnapshot({
       curves: {
         c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } },
@@ -347,5 +348,157 @@ describe('v4 -> v5 annotation Y migration', () => {
     // brace mapping applied (y placeholder + legacy yOffset carried)
     expect(result.braces[0].y).toBe(0);
     expect(result.braces[0].yOffset).toBe(5);
+  });
+
+  describe('v6→v7 migration: CE / CE-SDS merged', () => {
+    it('remaps curveCategory cat:CE → cat:CE-SDS', () => {
+      const result = applyWorkspaceSnapshot({
+        version: 6,
+        curves: {
+          c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf' } },
+          c2: { name: 'B', data: [[0, 1]], metadata: { fileName: 'b.cdf' } },
+        },
+        curveCategory: { c1: 'cat:CE', c2: 'cat:CE-SDS' },
+        categories: [
+          { id: 'cat:CE-SDS', name: 'CE-SDS' },
+          { id: 'cat:CE', name: 'CE' },
+          { id: 'cat:uncategorized', name: '未分类' },
+        ],
+        savedAt: Date.now(),
+      });
+
+      expect(result.curveCategory.c1).toBe('cat:CE-SDS');
+      expect(result.curveCategory.c2).toBe('cat:CE-SDS');
+      // cat:CE entry removed, cat:CE-SDS renamed
+      const catIds = result.categories.map((c) => c.id);
+      expect(catIds).not.toContain('cat:CE');
+      expect(catIds).toContain('cat:CE-SDS');
+      const ceSdsCat = result.categories.find((c) => c.id === 'cat:CE-SDS');
+      expect(ceSdsCat?.name).toBe('CE\\CE-SDS');
+    });
+
+    it('no-op when v6 snapshot has no cat:CE', () => {
+      const result = applyWorkspaceSnapshot({
+        version: 6,
+        curves: {
+          c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf' } },
+        },
+        curveCategory: { c1: CATEGORY_IDS.SEC },
+        categories: [
+          { id: CATEGORY_IDS.SEC, name: 'SEC' },
+          { id: CATEGORY_IDS.UNCATEGORIZED, name: '未分类' },
+        ],
+        savedAt: Date.now(),
+      });
+
+      expect(result.curveCategory.c1).toBe(CATEGORY_IDS.SEC);
+      expect(result.categories.map((c) => c.id)).toEqual([CATEGORY_IDS.SEC, CATEGORY_IDS.UNCATEGORIZED]);
+      // CE-SDS name not changed since it wasn't in the snapshot
+    });
+  });
+});
+
+describe('sanitizePartialLineStyle', () => {
+  it('keeps valid fields', () => {
+    const result = sanitizePartialLineStyle({ width: 2, type: 'dashed', color: '#ff0000' });
+    expect(result).toEqual({ width: 2, type: 'dashed', color: '#ff0000' });
+  });
+
+  it('drops wrong-typed width', () => {
+    const result = sanitizePartialLineStyle({ width: 'thick', type: 'solid', color: '#000' });
+    expect(result).toEqual({ type: 'solid', color: '#000' });
+  });
+
+  it('drops null fields', () => {
+    const result = sanitizePartialLineStyle({ width: null, color: null, type: 'solid' });
+    expect(result).toEqual({ type: 'solid' });
+  });
+
+  it('returns empty object for null/undefined input', () => {
+    expect(sanitizePartialLineStyle(null)).toEqual({});
+    expect(sanitizePartialLineStyle(undefined)).toEqual({});
+  });
+
+  it('drops unknown type values', () => {
+    const result = sanitizePartialLineStyle({ type: 'wiggly', color: '#000' });
+    expect(result).toEqual({ color: '#000' });
+  });
+
+  it('drops non-string color', () => {
+    const result = sanitizePartialLineStyle({ color: 123 });
+    expect(result).toEqual({});
+  });
+});
+
+describe('sanitizePartialLabelStyle', () => {
+  it('keeps valid fields', () => {
+    const result = sanitizePartialLabelStyle({ fontSize: 12, fontFamily: 'Arial', fontWeight: 'bold', color: '#000' });
+    expect(result).toEqual({ fontSize: 12, fontFamily: 'Arial', fontWeight: 'bold', color: '#000' });
+  });
+
+  it('drops wrong-typed fontSize', () => {
+    const result = sanitizePartialLabelStyle({ fontSize: 'large', color: '#000' });
+    expect(result).toEqual({ color: '#000' });
+  });
+
+  it('drops invalid fontWeight', () => {
+    const result = sanitizePartialLabelStyle({ fontWeight: 'heavy', color: '#000' });
+    expect(result).toEqual({ color: '#000' });
+  });
+
+  it('drops empty fontFamily', () => {
+    const result = sanitizePartialLabelStyle({ fontFamily: '', color: '#000' });
+    expect(result).toEqual({ color: '#000' });
+  });
+
+  it('drops null fields', () => {
+    const result = sanitizePartialLabelStyle({ fontSize: null, fontFamily: null, fontWeight: null, color: null });
+    expect(result).toEqual({});
+  });
+});
+
+describe('applyWorkspaceSnapshot per-curve style sanitization', () => {
+  it('sanitizes per-curve lineStyle — drops wrong-typed fields', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 7,
+      curves: {
+        c1: { name: 'A', data: [[0, 1]], lineStyle: { width: 'thick', type: 'wiggly', color: null } },
+        c2: { name: 'B', data: [[0, 1]], lineStyle: { width: 2, color: '#ff0000' } },
+        c3: { name: 'C', data: [[0, 1]] },
+      },
+      curveCategory: {},
+      savedAt: Date.now(),
+    });
+
+    // c1: all wrong-typed → lineStyle stripped entirely (undefined)
+    expect(result.curves.c1.lineStyle).toBeUndefined();
+    // c2: partial override with valid fields preserved
+    expect(result.curves.c2.lineStyle).toEqual({ width: 2, color: '#ff0000' });
+    // c3: no lineStyle → stays undefined
+    expect(result.curves.c3.lineStyle).toBeUndefined();
+  });
+
+  it('sanitizes brace labelStyle', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 7,
+      curves: {},
+      curveCategory: {},
+      braces: [{ id: 'b1', type: 'horizontal', startX: 0, endX: 10, label: 't', y: 10, labelStyle: { fontSize: 'big', color: null, fontWeight: 'bold' } }],
+      savedAt: Date.now(),
+    });
+
+    expect(result.braces[0].labelStyle).toEqual({ fontWeight: 'bold' });
+  });
+
+  it('sanitizes pointLabel labelStyle', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 7,
+      curves: {},
+      curveCategory: {},
+      pointLabels: [{ id: 'p1', x: 5, y: 7, label: 't', labelStyle: { fontFamily: '', color: '#000' } }],
+      savedAt: Date.now(),
+    });
+
+    expect(result.pointLabels[0].labelStyle).toEqual({ color: '#000' });
   });
 });

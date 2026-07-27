@@ -503,7 +503,6 @@ export const useCurveStore = create<CurveState>()(
           locked: {},
           braces: [],
           pointLabels: [],
-          curveCategory: {},
         }),
     }),
     {

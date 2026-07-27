@@ -3,14 +3,13 @@ import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { useCurveStore } from '@/store';
 import { useUiStore } from '@/store';
 import { exportChartImage } from '@/components/chart/exportImage';
-import { buildWorkspaceSnapshot, applyWorkspaceSnapshot, clearWorkspace } from '@/persistence';
+import { buildWorkspaceSnapshot, applyWorkspaceSnapshot } from '@/persistence';
 import Dropdown from '@/components/ui/Dropdown';
 import type { DropdownItem } from '@/components/ui/Dropdown';
 import Tooltip from '@/components/ui/Tooltip';
 import { TOOL_HINTS } from '@/components/ui/HudShortcuts';
 import { MODE_SHORTCUTS } from '@/lib/shortcuts';
-import type { InteractionMode, LineStyle } from '@/types';
-import { DEFAULT_LINE_STYLE } from '@/types';
+import type { InteractionMode } from '@/types';
 import {
   UndoIcon, RedoIcon, SelectIcon, BraceIcon, PointLabelIcon, MoveIcon, LockIcon,
   BoxSelectIcon, ZoomGlobalIcon, ZoomCurveIcon,
@@ -18,6 +17,7 @@ import {
   NewWorkspaceIcon,
 } from '@/components/ui/icons';
 import { track } from '@/lib/track';
+import { hydrateLineStyle, hydrateLabelStyle } from '@/lib/styleHydration';
 
 function modeButtonClass(active: boolean): string {
   return `flex items-center justify-center w-7 h-7 rounded-md ${
@@ -123,25 +123,28 @@ export default function Toolbar() {
         yZoomRange: data.yZoomRange ?? null,
         showLegend: data.showLegend ?? true,
         exportWithLegend: data.exportWithLegend ?? false,
-        labelStyle: data.labelStyle ?? undefined,
-        lineStyle: (data.lineStyle ?? { ...DEFAULT_LINE_STYLE }) as LineStyle,
+        labelStyle: hydrateLabelStyle(data.labelStyle),
+        lineStyle: hydrateLineStyle(data.lineStyle),
         showGrid: data.showGrid ?? true,
         showXAxis: data.showXAxis ?? true,
         showYAxis: data.showYAxis ?? false,
         xRange: data.xRange ?? [0, 10],
         xRangeHydrated: data.xRange != null,
+        selectedCurveId: null,
+        selectedUnstagedIds: [],
+        collapsedCategories: {},
       });
+      useCurveStore.temporal.getState().clear();
     } catch {
       useUiStore.getState().showToast('工作区文件解析失败', 'error');
     }
   };
 
   const handleNewWorkspace = () => {
-    if (!confirm('确认新建工作区？当前曲线数据保留，但偏移、缩放、标注、层间距将被清空')) return;
+    if (!confirm('确认新建工作区？曲线数据与分类保留，叠图状态、偏移、缩放、标注、层间距、锁定与视口将被清空。')) return;
     resetWorkspace();
     resetUiForNewWorkspace();
     useCurveStore.temporal.getState().clear();
-    clearWorkspace();
   };
 
   const exportDropdownItems: DropdownItem[] = [
