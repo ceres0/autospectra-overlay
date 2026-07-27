@@ -64,7 +64,10 @@ test('PPTX export (multi-curve + legend) completes and downloads', async ({ page
 
   await page.goto('');
   await page.locator('input[type=file]').first().setInputFiles(SAMPLE_MULTI);
-  await page.getByRole('button', { name: '全选' }).click();
+  // Stage both curves via the dev seam. The old "全选" button was removed
+  // (staging-all is now per-folder "纳入全部", not a global stage-all); the
+  // seam stages without depending on folder auto-classification layout.
+  await page.evaluate(() => (window as any).__autospectra?.getCurveState?.()?.setAllCurvesVisibility?.(true));
   await waitForViewportSettled(page);
   await expect(page.getByText(/叠图区\s*\(2\)/)).toBeVisible({ timeout: 5000 });
 

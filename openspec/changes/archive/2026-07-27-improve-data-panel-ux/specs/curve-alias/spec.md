@@ -1,0 +1,37 @@
+# curve-alias Delta
+
+## MODIFIED Requirements
+
+### Requirement: 显示名称双击编辑
+
+用户 SHALL 能够通过双击曲线列表中的曲线名称来编辑显示名称。编辑输入框 SHALL 施加校验：`maxLength` 80 字符；确认时对输入值 trim；trim 后为空 SHALL 视为清除显示名称（回退原始名称）；按 Escape SHALL 取消编辑且不产生任何变更。文件夹重命名输入框 SHALL 复用同一校验规则（trim、maxLength 80；trim 后为空时不执行重命名）。
+
+#### Scenario: 双击进入编辑模式
+
+- **WHEN** 用户在曲线列表中双击曲线名称
+- **THEN** 名称变为可编辑的输入框，自动聚焦并全选文本
+
+#### Scenario: 确认编辑
+
+- **WHEN** 用户在输入框中按 Enter 或点击输入框外部
+- **THEN** 输入框内容经 trim 后保存为 `displayName`，输入框退出编辑模式
+
+#### Scenario: 超长输入受限
+
+- **WHEN** 用户尝试在输入框中输入超过 80 字符的名称
+- **THEN** 输入框拒绝超出部分（maxLength 限制）
+
+#### Scenario: 空白输入清除别名
+
+- **WHEN** 用户将输入框内容清空（或仅输入空白字符）后按 Enter
+- **THEN** `displayName` 被清除，曲线回退显示原始名称
+
+#### Scenario: 取消编辑
+
+- **WHEN** 用户在输入框中按 Escape
+- **THEN** 编辑取消，名称恢复为编辑前的值，不产生任何 store 变更
+
+#### Scenario: 编辑原始名称无效
+
+- **WHEN** 用户尝试编辑原始名称（`name` 字段）
+- **THEN** 操作无效，仅 `displayName` 可编辑

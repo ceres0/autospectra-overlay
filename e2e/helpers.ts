@@ -115,7 +115,9 @@ export async function waitForViewportSettled(page: import('@playwright/test').Pa
 export async function prepareChartWithFullExtent(page: import('@playwright/test').Page): Promise<[number, number]> {
   await page.goto('');
   await page.locator('input[type=file]').first().setInputFiles(SAMPLE_FIXTURE);
-  await page.getByRole('button', { name: '全选' }).click();
+  // Stage the curve via the dev seam. The old "全选" button was removed
+  // (staging-all is now per-folder "纳入全部", not a global stage-all).
+  await page.evaluate(() => (window as any).__autospectra?.getCurveState?.()?.setAllCurvesVisibility?.(true));
   await waitForViewportSettled(page);
   const fullExtent = await getXExtent(page);
   expect(fullExtent, 'chart should render a real X extent').not.toBeNull();

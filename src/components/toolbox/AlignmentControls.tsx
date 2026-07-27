@@ -4,6 +4,7 @@ import { roiMaxPeakAlignment } from '@/engine';
 import AlignmentWorker from '@/workers/alignment.worker?worker';
 import type { CurveOffsets } from '@/store';
 import type { AlignmentResult } from '@/types';
+import { track } from '@/lib/track';
 
 /** Apply offset to data points, returning offset-adjusted data */
 function applyOffset(
@@ -106,8 +107,10 @@ export default function AlignmentControls() {
       }
 
       useCurveStore.setState({ offsets: newOffsets });
+      track('auto_overlay', { status: 'ok' });
 } catch (err) {
       console.error('对齐失败:', err);
+      track('error', { errorType: 'overlay' });
       useUiStore.getState().showToast('对齐失败', 'error');
     } finally {
       setProgress(null);
@@ -188,6 +191,7 @@ export default function AlignmentControls() {
               <button
                 onClick={() => {
                   normalizeAllPeak(xRange);
+                  track('normalize');
                   setShowNormalizeConfirm(false);
                 }}
                 className="flex-1 py-1 text-xs bg-accent text-white rounded-md hover:bg-accent-strong"

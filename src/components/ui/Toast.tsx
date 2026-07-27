@@ -3,6 +3,7 @@ import { useUiStore } from '@/store';
 
 export default function Toast() {
   const toast = useUiStore((s) => s.toast);
+  const hideToast = useUiStore((s) => s.hideToast);
   const [visible, setVisible] = useState(false);
   const [animating, setAnimating] = useState(false);
 
@@ -29,11 +30,22 @@ export default function Toast() {
 
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 px-4 py-2 rounded-lg shadow-overlay text-sm transition-all duration-300 ${
+      className={`fixed bottom-6 right-6 z-50 px-4 py-2 rounded-lg shadow-overlay text-sm flex items-center transition-all duration-300 ${
         typeStyles[type]
       } ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}
     >
-      {toast?.message}
+      <span>{toast?.message}</span>
+      {toast?.action && (
+        <button
+          className="ml-3 underline font-medium text-white/90 hover:text-white"
+          onClick={() => {
+            toast.action?.onClick();
+            hideToast();
+          }}
+        >
+          {toast.action.label}
+        </button>
+      )}
     </div>
   );
 }

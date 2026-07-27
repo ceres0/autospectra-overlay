@@ -4,10 +4,16 @@ import { DEFAULT_LABEL_STYLE, DEFAULT_LINE_STYLE } from '@/types';
 
 export type SelectionMode = 'none' | 'roi';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastState {
   message: string;
   type: 'success' | 'error' | 'info';
   id: number;
+  action?: ToastAction;
 }
 
 interface UiState {
@@ -38,7 +44,11 @@ interface UiState {
   yZoomRange: [number, number] | null;
   colorHistory: string[];
   toast: ToastState | null;
-  showToast: (message: string, type: ToastState['type']) => void;
+  selectedUnstagedIds: string[];
+  collapsedCategories: Record<string, boolean>;
+  searchPreCollapse: Record<string, boolean> | null;
+  showToast: (message: string, type: ToastState['type'], action?: ToastAction) => void;
+  hideToast: () => void;
   setInteractionMode: (mode: InteractionMode) => void;
   resetInteractionMode: () => void;
   setSpaceHeld: (held: boolean) => void;
@@ -59,6 +69,13 @@ interface UiState {
   toggleExportWithLegend: () => void;
   setLabelStyle: (patch: Partial<LabelStyle>) => void;
   setLineStyle: (patch: Partial<LineStyle>) => void;
+  setSelectedUnstagedIds: (ids: string[]) => void;
+  toggleUnstagedSelection: (id: string) => void;
+  clearUnstagedSelection: () => void;
+  toggleCategoryCollapse: (categoryId: string) => void;
+  setCategoryCollapse: (categoryId: string, collapsed: boolean) => void;
+  setAllCategoriesCollapse: (collapsed: Record<string, boolean>) => void;
+  setSearchPreCollapse: (snapshot: Record<string, boolean> | null) => void;
   resetUiForNewWorkspace: () => void;
 }
 
@@ -82,16 +99,24 @@ export const useUiStore = create<UiState>((set) => ({
   yZoomRange: null,
   colorHistory: [],
   toast: null,
+  selectedUnstagedIds: [],
+  collapsedCategories: {},
+  searchPreCollapse: null,
   exportWithLegend: false,
   labelStyle: { ...DEFAULT_LABEL_STYLE },
   lineStyle: { ...DEFAULT_LINE_STYLE },
-  showToast: (message, type) => {
+  showToast: (message, type, action) => {
     if (toastTimer) clearTimeout(toastTimer);
     const id = Date.now();
-    set({ toast: { message, type, id } });
+    set({ toast: { message, type, id, action } });
+    // Action toasts (e.g. undo) stay longer so the user has time to react.
     toastTimer = setTimeout(() => {
       set((s) => (s.toast?.id === id ? { toast: null } : {}));
-    }, 3000);
+    }, action ? 8000 : 3000);
+  },
+  hideToast: () => {
+    if (toastTimer) clearTimeout(toastTimer);
+    set({ toast: null });
   },
   setInteractionMode: (mode) => set({ interactionMode: mode }),
   resetInteractionMode: () => set({ interactionMode: 'select' }),
@@ -112,6 +137,33 @@ export const useUiStore = create<UiState>((set) => ({
   toggleExportWithLegend: () => set((s) => ({ exportWithLegend: !s.exportWithLegend })),
   setLabelStyle: (patch) => set((s) => ({ labelStyle: { ...s.labelStyle, ...patch } })),
   setLineStyle: (patch) => set((s) => ({ lineStyle: { ...s.lineStyle, ...patch } })),
+  setSelectedUnstagedIds: (ids) => set({ selectedUnstagedIds: ids }),
+  toggleUnstagedSelection: (id) =>
+    set((s) => {
+      const has = s.selectedUnstagedIds.includes(id);
+      return {
+        selectedUnstagedIds: has
+          ? s.selectedUnstagedIds.filter((x) => x !== id)
+          : [...s.selectedUnstagedIds, id],
+      };
+    }),
+  clearUnstagedSelection: () => set({ selectedUnstagedIds: [] }),
+  toggleCategoryCollapse: (categoryId) =>
+    set((s) => ({
+      collapsedCategories: {
+        ...s.collapsedCategories,
+        [categoryId]: !s.collapsedCategories[categoryId],
+      },
+    })),
+  setCategoryCollapse: (categoryId, collapsed) =>
+    set((s) => ({
+      collapsedCategories: {
+        ...s.collapsedCategories,
+        [categoryId]: collapsed,
+      },
+    })),
+  setAllCategoriesCollapse: (collapsed) => set({ collapsedCategories: collapsed }),
+  setSearchPreCollapse: (snapshot) => set({ searchPreCollapse: snapshot }),
   resetUiForNewWorkspace: () =>
     set({
       xRange: [0, 10],
@@ -123,6 +175,9 @@ export const useUiStore = create<UiState>((set) => ({
       selectionMode: 'none',
       alignmentProgress: null,
       toast: null,
+      selectedUnstagedIds: [],
+      collapsedCategories: {},
+      searchPreCollapse: null,
     }),
   setYZoomRange: (range) => set({ yZoomRange: range }),
   resetYZoomRange: () => set({ yZoomRange: null }),

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { deriveBaseline, useCurveStore, UNDO_COOL_OFF_MS } from '../curveStore';
 import type { BraceAnnotation, CurveData, DataPoint } from '@/types';
+import { SYSTEM_CATEGORIES, CATEGORY_IDS } from '@/parser/classifyCurve';
 
 const CURVE_STORE_INITIAL = {
   curves: {} as Record<string, CurveData>,
@@ -14,6 +15,8 @@ const CURVE_STORE_INITIAL = {
   baselineId: null as string | null,
   braces: [] as BraceAnnotation[],
   pointLabels: [] as { id: string; x: number; y: number; label: string }[],
+  categories: [...SYSTEM_CATEGORIES],
+  curveCategory: {} as Record<string, string>,
 };
 
 describe('globalScale', () => {
@@ -143,7 +146,7 @@ describe('setCurveScale', () => {
       visibleCurves: { c1: true },
       stagingOrder: ['c1'],
     });
-    useCurveStore.getState().removeCurve('c1');
+    useCurveStore.getState().removeCurvesWithSnapshot(['c1']);
     expect(useCurveStore.getState().curveScales).toEqual({});
   });
 });
@@ -313,5 +316,280 @@ describe('temporal store undo/redo availability', () => {
 
     useCurveStore.temporal.getState().redo();
     expect(useCurveStore.getState().layerSpacing).toBe(stateAfterSet);
+  });
+});
+
+describe('categories & curveCategory', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useCurveStore.setState(CURVE_STORE_INITIAL);
+    vi.advanceTimersByTime(UNDO_COOL_OFF_MS + 1);
+    useCurveStore.temporal.getState().clear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('initial state has 7 system categories and empty curveCategory', () => {
+    expect(useCurveStore.getState().categories).toHaveLength(7);
+    expect(useCurveStore.getState().categories).toEqual(SYSTEM_CATEGORIES);
+    expect(useCurveStore.getState().curveCategory).toEqual({});
+  });
+
+  it('addCurves auto-classifies via metadata', () => {
+    const curve: CurveData = {
+      name: 'A',
+      data: [[0, 1]] as DataPoint[],
+      metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' },
+    };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    expect(useCurveStore.getState().curveCategory[id]).toBe(CATEGORY_IDS.SEC);
+  });
+
+  it('addCurves ASC fast-path via metadata.fileName', () => {
+    const curve: CurveData = {
+      name: 'A',
+      data: [[0, 1]] as DataPoint[],
+      metadata: { fileName: 'sample.asc' },
+    };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    expect(useCurveStore.getState().curveCategory[id]).toBe(CATEGORY_IDS.CE_SDS);
+  });
+
+  it('removeCurvesWithSnapshot clears curveCategory mapping', () => {
+    const curve: CurveData = {
+      name: 'A',
+      data: [[0, 1]] as DataPoint[],
+      metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' },
+    };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    expect(useCurveStore.getState().curveCategory[id]).toBe(CATEGORY_IDS.SEC);
+
+    useCurveStore.getState().removeCurvesWithSnapshot([id]);
+    expect(useCurveStore.getState().curveCategory[id]).toBeUndefined();
+  });
+
+  it('createCategory appends user category and returns id', () => {
+    const id = useCurveStore.getState().createCategory('自定义A');
+    expect(id).toBeTruthy();
+    const cats = useCurveStore.getState().categories;
+    expect(cats).toHaveLength(8);
+    expect(cats[cats.length - 1]).toEqual({ id, name: '自定义A' });
+  });
+
+  it('createCategory is undoable', () => {
+    useCurveStore.getState().createCategory('temp');
+    expect(useCurveStore.getState().categories).toHaveLength(8);
+    vi.advanceTimersByTime(UNDO_COOL_OFF_MS + 1);
+
+    useCurveStore.temporal.getState().undo();
+    expect(useCurveStore.getState().categories).toHaveLength(7);
+  });
+
+  it('renameCategory on user category updates name', () => {
+    const id = useCurveStore.getState().createCategory('old');
+    useCurveStore.getState().renameCategory(id, 'new');
+    const cat = useCurveStore.getState().categories.find((c) => c.id === id);
+    expect(cat?.name).toBe('new');
+  });
+
+  it('renameCategory on system category is no-op', () => {
+    useCurveStore.getState().renameCategory(CATEGORY_IDS.SEC, 'X');
+    const cat = useCurveStore
+      .getState()
+      .categories.find((c) => c.id === CATEGORY_IDS.SEC);
+    expect(cat?.name).toBe('SEC');
+  });
+
+  it('deleteCategory on system category is no-op', () => {
+    useCurveStore.getState().deleteCategory(CATEGORY_IDS.SEC);
+    expect(useCurveStore.getState().categories).toHaveLength(7);
+  });
+
+  it('deleteCategory on user category clears curve mappings but keeps curves', () => {
+    const catId = useCurveStore.getState().createCategory('tmp');
+    const curve: CurveData = {
+      name: 'A',
+      data: [[0, 1]] as DataPoint[],
+      metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' },
+    };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    useCurveStore.getState().setCurveCategory(id, catId);
+    expect(useCurveStore.getState().curveCategory[id]).toBe(catId);
+
+    useCurveStore.getState().deleteCategory(catId);
+    expect(useCurveStore.getState().categories.find((c) => c.id === catId)).toBeUndefined();
+    // curve still exists
+    expect(useCurveStore.getState().curves[id]).toBeDefined();
+    // mapping cleared → implicitly uncategorized
+    expect(useCurveStore.getState().curveCategory[id]).toBeUndefined();
+  });
+
+  it('setCurveCategory to non-existent category is no-op', () => {
+    const curve: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    const before = useCurveStore.getState().curveCategory[id];
+    useCurveStore.getState().setCurveCategory(id, 'cat:nonexistent');
+    expect(useCurveStore.getState().curveCategory[id]).toBe(before);
+  });
+
+  it('setCurvesCategory batch sets multiple curves', () => {
+    const c1: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
+    const c2: CurveData = { name: 'B', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'b.cdf' } };
+    useCurveStore.getState().addCurves([c1, c2]);
+    const [id1, id2] = Object.keys(useCurveStore.getState().curves);
+    useCurveStore.getState().setCurvesCategory([id1, id2], CATEGORY_IDS.CEX);
+    expect(useCurveStore.getState().curveCategory[id1]).toBe(CATEGORY_IDS.CEX);
+    expect(useCurveStore.getState().curveCategory[id2]).toBe(CATEGORY_IDS.CEX);
+  });
+
+  it('manual reclassification not overwritten by subsequent addCurves', () => {
+    const c1: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } };
+    useCurveStore.getState().addCurves([c1]);
+    const id1 = Object.keys(useCurveStore.getState().curves)[0];
+    // manually move to a user category
+    const userCat = useCurveStore.getState().createCategory('mine');
+    useCurveStore.getState().setCurveCategory(id1, userCat);
+    expect(useCurveStore.getState().curveCategory[id1]).toBe(userCat);
+
+    // import another curve
+    const c2: CurveData = { name: 'B', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'b.cdf', detectorMethodName: 'SEC' } };
+    useCurveStore.getState().addCurves([c2]);
+    // first curve keeps manual assignment
+    expect(useCurveStore.getState().curveCategory[id1]).toBe(userCat);
+  });
+
+  it('resetWorkspace clears curveCategory but keeps categories', () => {
+    const catId = useCurveStore.getState().createCategory('tmp');
+    const curve: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
+    useCurveStore.getState().addCurves([curve]);
+    const id = Object.keys(useCurveStore.getState().curves)[0];
+    useCurveStore.getState().setCurveCategory(id, catId);
+
+    useCurveStore.getState().resetWorkspace();
+    expect(useCurveStore.getState().curveCategory).toEqual({});
+    // categories preserved (system + user)
+    expect(useCurveStore.getState().categories.find((c) => c.id === catId)).toBeDefined();
+    expect(useCurveStore.getState().categories).toHaveLength(8);
+  });
+
+  it('removeCurvesWithSnapshot deletes only non-staged curves, keeps staged', () => {
+    const c1: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
+    const c2: CurveData = { name: 'B', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'b.cdf' } };
+    const c3: CurveData = { name: 'C', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'c.cdf' } };
+    useCurveStore.getState().addCurves([c1, c2, c3]);
+    const [id1, id2, id3] = Object.keys(useCurveStore.getState().curves);
+    // stage id1 and id3
+    useCurveStore.getState().toggleCurveVisibility(id1);
+    useCurveStore.getState().toggleCurveVisibility(id3);
+
+    useCurveStore.getState().removeCurvesWithSnapshot([id2]);
+
+    const curves = useCurveStore.getState().curves;
+    expect(curves[id1]).toBeDefined(); // staged, kept
+    expect(curves[id3]).toBeDefined(); // staged, kept
+    expect(curves[id2]).toBeUndefined(); // unstaged, deleted
+    // curveCategory mapping for deleted curve cleared
+    expect(useCurveStore.getState().curveCategory[id2]).toBeUndefined();
+    // curveCategory for staged curves preserved
+    expect(useCurveStore.getState().curveCategory[id1]).toBeDefined();
+    // stagingOrder untouched
+    expect(useCurveStore.getState().stagingOrder).toContain(id1);
+    expect(useCurveStore.getState().stagingOrder).toContain(id3);
+  });
+});
+
+describe('removeCurvesWithSnapshot / restoreDeletion', () => {
+  beforeEach(() => {
+    useCurveStore.setState(CURVE_STORE_INITIAL);
+  });
+
+  function seedCurves() {
+    const a: CurveData = { name: 'A', displayName: 'Alpha', lineStyle: { color: '#f00' }, data: [[0, 1], [1, 2]] as DataPoint[] };
+    const b: CurveData = { name: 'B', data: [[0, 3], [1, 4]] as DataPoint[] };
+    const c: CurveData = { name: 'C', data: [[0, 5], [1, 6]] as DataPoint[] };
+    useCurveStore.getState().addCurves([a, b, c]);
+    const [idA, idB, idC] = Object.keys(useCurveStore.getState().curves);
+    return { idA, idB, idC };
+  }
+
+  it('captures full snapshot and restores staged curve in original position', () => {
+    const { idA, idB } = seedCurves();
+    useCurveStore.getState().toggleCurveVisibility(idA);
+    useCurveStore.getState().toggleCurveVisibility(idB);
+    // stagingOrder [A, B]; A is an alias + color override curve
+    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
+
+    let s = useCurveStore.getState();
+    expect(s.curves[idA]).toBeUndefined();
+    expect(s.stagingOrder).toEqual([idB]);
+
+    useCurveStore.getState().restoreDeletion(snap);
+    s = useCurveStore.getState();
+    expect(s.curves[idA]).toBeDefined();
+    expect(s.curves[idA].displayName).toBe('Alpha');
+    expect(s.curves[idA].lineStyle?.color).toBe('#f00');
+    expect(s.visibleCurves[idA]).toBe(true);
+    expect(s.stagingOrder).toEqual([idA, idB]); // original position restored
+    expect(s.curveCategory[idA]).toBeDefined();
+  });
+
+  it('restores baselineId when the deleted curve was the baseline', () => {
+    const { idA, idB } = seedCurves();
+    useCurveStore.getState().toggleCurveVisibility(idA);
+    useCurveStore.getState().toggleCurveVisibility(idB);
+    // baseline = last visible in stagingOrder = idB
+    expect(useCurveStore.getState().baselineId).toBe(idB);
+
+    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idB]);
+    expect(useCurveStore.getState().baselineId).toBe(idA);
+
+    useCurveStore.getState().restoreDeletion(snap);
+    expect(useCurveStore.getState().baselineId).toBe(idB);
+  });
+
+  it('restores category mapping and offsets', () => {
+    const { idA } = seedCurves();
+    const userCat = useCurveStore.getState().createCategory('批次1');
+    useCurveStore.getState().setCurveCategory(idA, userCat);
+    useCurveStore.getState().setCurveOffset(idA, { xOffset: 5 });
+
+    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
+    useCurveStore.getState().restoreDeletion(snap);
+    const s = useCurveStore.getState();
+    expect(s.curveCategory[idA]).toBe(userCat);
+    expect(s.offsets[idA].xOffset).toBe(5);
+  });
+
+  it('bulk delete (all unstaged) restores every curve', () => {
+    const { idA, idB, idC } = seedCurves();
+    useCurveStore.getState().toggleCurveVisibility(idC);
+    const unstaged = [idA, idB];
+    const snap = useCurveStore.getState().removeCurvesWithSnapshot(unstaged);
+    let s = useCurveStore.getState();
+    expect(Object.keys(s.curves)).toEqual([idC]);
+
+    useCurveStore.getState().restoreDeletion(snap);
+    s = useCurveStore.getState();
+    expect(s.curves[idA]).toBeDefined();
+    expect(s.curves[idB]).toBeDefined();
+    expect(s.stagingOrder).toEqual([idC]);
+  });
+
+  it('restore does not clobber a curve that reappeared under the same id', () => {
+    const { idA } = seedCurves();
+    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
+    // Simulate id being re-created with different data
+    useCurveStore.setState((s) => ({
+      curves: { ...s.curves, [idA]: { name: 'A-new', data: [] } },
+    }));
+    useCurveStore.getState().restoreDeletion(snap);
+    expect(useCurveStore.getState().curves[idA].name).toBe('A-new');
   });
 });

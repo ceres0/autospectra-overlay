@@ -3,6 +3,7 @@ import { useUiStore } from '@/store';
 import { useCurveStore } from '@/store';
 import { parseFileContent } from '@/parser';
 import FileUpload from '@/components/data/FileUpload';
+import FileDropOverlay from '@/components/data/FileDropOverlay';
 import CurveList from '@/components/data/CurveList';
 import Tooltip from '@/components/ui/Tooltip';
 import { ChevronLeftIcon, ChevronRightIcon, FileUploadIcon, SearchIcon } from '@/components/ui/icons';
@@ -23,9 +24,7 @@ export default function LeftPanel({ overlay, onToggle, width, isDragging }: Left
   const visibleCurves = useCurveStore((s) => s.visibleCurves);
   const addCurves = useCurveStore((s) => s.addCurves);
   const toggleCurveVisibility = useCurveStore((s) => s.toggleCurveVisibility);
-  const removeCurve = useCurveStore((s) => s.removeCurve);
   const setAllCurvesVisibility = useCurveStore((s) => s.setAllCurvesVisibility);
-  const removeSelectedCurves = useCurveStore((s) => s.removeSelectedCurves);
 
   const [errors, setErrors] = useState<{ name: string; error: string }[]>([]);
 
@@ -58,6 +57,7 @@ export default function LeftPanel({ overlay, onToggle, width, isDragging }: Left
   if (collapsed && !overlay) {
     return (
       <div className="bg-surface border-r border-line flex flex-col items-center shrink-0 w-12">
+        <FileDropOverlay onFilesParsed={handleFilesParsed} />
         {/* Top: expand toggle */}
         <div className="flex items-center justify-center py-2 border-b border-line w-full h-10">
           <Tooltip label="展开数据区" side="right">
@@ -117,6 +117,7 @@ export default function LeftPanel({ overlay, onToggle, width, isDragging }: Left
       }
     >
       <div className="flex items-center justify-between px-3 py-2 border-b border-line h-10">
+        <FileDropOverlay onFilesParsed={handleFilesParsed} />
         <span className="text-sm font-medium text-ink-muted truncate">数据区</span>
         <Tooltip label="折叠数据区" side="right">
           <button
@@ -136,10 +137,7 @@ export default function LeftPanel({ overlay, onToggle, width, isDragging }: Left
           visibleCurves={visibleCurves}
           errors={errors}
           onToggleVisibility={toggleCurveVisibility}
-          onRemoveCurve={removeCurve}
-          onSelectAll={() => setAllCurvesVisibility(true)}
-          onDeselectAll={() => setAllCurvesVisibility(false)}
-          onRemoveSelected={removeSelectedCurves}
+          onUnstageAll={() => setAllCurvesVisibility(false)}
           onClearErrors={() => setErrors([])}
         />
       </div>

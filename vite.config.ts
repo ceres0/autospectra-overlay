@@ -14,6 +14,9 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __TRACKING_ENABLED__: process.env.VITE_TRACKING === '1',
+    __TRACK_ENDPOINT__: JSON.stringify(process.env.VITE_TRACK_ENDPOINT || '/t/api/send'),
+    __WEBSITE_ID__: JSON.stringify(process.env.VITE_WEBSITE_ID || ''),
   },
   resolve: {
     alias: {

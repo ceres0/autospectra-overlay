@@ -8,6 +8,31 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+### Added
+- 曲线自动分类：6 检项词表（CE / CE-SDS / CEX / SEC / icIEF / Glycan）+ 未分类文件夹，基于文件名与 metadata 自动归类，支持手动改分类与拖拽移入文件夹。
+- 左侧数据区 UX 全面升级：
+  - 删除曲线改为 Toast + 撤销（8 秒），移除全部 `window.confirm` 确认框（删除分类的 confirm 保留）。
+  - 右键菜单迁移至 Radix ContextMenu（键盘导航、边界碰撞翻转、ARIA 语义）。
+  - 新建分类改为树内内联输入框，移除 `window.prompt`。
+  - 叠图区/文件夹区行尾操作图标语义分离：`X`（移出）vs `Trash2`（删除，可撤销）。
+  - 叠图区曲线支持拖回文件夹卸载。
+  - 文件拖放升级为整窗拖放（全屏遮罩提示）。
+  - 搜索同时匹配文件夹名。
+  - 选中高亮区分：单选（左侧竖条+浅底）vs 批量（实色块+ring）。
+  - 空文件夹引导文案、重命名输入校验（maxLength 80）、文件夹树 ARIA 属性。
+- ASC / CDF 色谱格式解析支持（`parseAsc` / `parseCdf` + cdflib 纯前端库）。
+- 使用量埋点（`track`），可选启用，默认关闭。
+
+### Fixed
+- `restoreDeletion` 撤销时可能覆盖用户显式设定的基准线。
+- 删除曲线后 `selectedUnstagedIds` 未同步清理，导致批量操作携带陈旧 id。
+- 内联新建分类 Enter+blur 可能重复创建同名分类。
+- 移除 `removeCurve` / `removeSelectedCurves` / `removeUnstagedCurves` 死代码。
+
+### Changed
+- **BREAKING** 工作区快照升至 v6：新增 `categories` 与 `curveCategory` 字段，v5→v6 自动迁移。
+- 叠图区/未叠图区标题头按钮精简：叠图区仅保留"全部移出"，未叠图区保留"新建分类"与"删除全部"。
+
 ## [0.6.0] - 2026-07-24
 
 ### Added

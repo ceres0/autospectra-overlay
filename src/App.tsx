@@ -5,6 +5,7 @@ import { initPersistence, restoreWorkspace } from '@/persistence';
 import { useCurveStore } from '@/store';
 import { useGlobalKeyboard } from '@/hooks/useGlobalKeyboard';
 import Toast from '@/components/ui/Toast';
+import { trackPageView } from '@/lib/track';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -20,6 +21,7 @@ export default function App() {
   useEffect(() => {
     initPersistence();
     restoreWorkspace();
+    trackPageView();
   }, []);
 
   // Keyboard shortcuts

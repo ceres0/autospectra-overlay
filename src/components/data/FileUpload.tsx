@@ -1,6 +1,7 @@
 import { useCallback, useState, useRef, type DragEvent } from 'react';
 import { parseFileContent, ParseError } from '@/parser';
 import { isTauri, isBinaryExt } from '@/lib/platform';
+import { track } from '@/lib/track';
 
 interface FileUploadProps {
   onFilesParsed: (results: { file: File; parsed: ReturnType<typeof parseFileContent> } | { file: File; error: string }) => void;
@@ -8,12 +9,15 @@ interface FileUploadProps {
 
 const SUPPORTED_EXTENSIONS = ['.arw', '.txt', '.csv', '.asc', '.cdf'];
 
-export default function FileUpload({ onFilesParsed }: FileUploadProps) {
-  const [isDragging, setIsDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+export type FilesParsedHandler = FileUploadProps['onFilesParsed'];
 
-  const processFiles = useCallback(
-    (files: FileList) => {
+/**
+ * Shared file-ingest logic: extension filter + FileReader + parse + track.
+ * Used by the upload drop-zone (below) and the window-level FileDropOverlay.
+ */
+export function useProcessFiles(onFilesParsed: FilesParsedHandler) {
+  return useCallback(
+    (files: FileList | File[]) => {
       Array.from(files).forEach((file) => {
         const ext = '.' + file.name.split('.').pop()?.toLowerCase();
         if (!SUPPORTED_EXTENSIONS.includes(ext)) {
@@ -32,13 +36,17 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
               ? (reader.result as ArrayBuffer)
               : (reader.result as string);
             const parsed = parseFileContent(file.name, content);
+            track('file_open', { ext });
             onFilesParsed({ file, parsed });
           } catch (e) {
+            const errorType = ext === '.asc' ? 'parse_asc' : ext === '.cdf' ? 'parse_cdf' : 'parse_file';
+            track('error', { errorType });
             const msg = e instanceof ParseError ? e.message : `文件解析失败：${(e as Error).message}`;
             onFilesParsed({ file, error: msg });
           }
         };
         reader.onerror = () => {
+          track('error', { errorType: 'read_file' });
           onFilesParsed({ file, error: '文件读取失败' });
         };
         if (isBinaryExt(file.name)) {
@@ -50,6 +58,12 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
     },
     [onFilesParsed],
   );
+}
+
+export default function FileUpload({ onFilesParsed }: FileUploadProps) {
+  const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const processFiles = useProcessFiles(onFilesParsed);
 
   const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
@@ -78,11 +92,15 @@ export default function FileUpload({ onFilesParsed }: FileUploadProps) {
       });
       for (const { name, content } of results) {
         const file = new File([content], name);
+        const ext = '.' + name.split('.').pop()?.toLowerCase();
         try {
           const parsedContent = content instanceof Uint8Array ? content.buffer.slice(content.byteOffset, content.byteOffset + content.byteLength) : content;
           const parsed = parseFileContent(name, parsedContent);
+          track('file_open', { ext: ext || '' });
           onFilesParsed({ file, parsed });
         } catch (e) {
+          const errorType = ext === '.asc' ? 'parse_asc' : ext === '.cdf' ? 'parse_cdf' : 'parse_file';
+          track('error', { errorType });
           const msg = e instanceof ParseError ? e.message : `文件解析失败：${(e as Error).message}`;
           onFilesParsed({ file, error: msg });
         }

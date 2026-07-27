@@ -52,7 +52,7 @@ Zustand Store 状态管理——定义 curveStore 和 uiStore 的初始状态、
 
 ### Requirement: curveStore 初始状态
 
-curveStore 初始状态 SHALL 包含以下字段，均为空值：
+curveStore 初始状态 SHALL 包含以下字段，均为空值或默认：
 
 - `curves: Record<string, CurveData>` — 空对象
 - `offsets: Record<string, { xOffset: number; yOffset: number }>` — 空对象
@@ -61,11 +61,13 @@ curveStore 初始状态 SHALL 包含以下字段，均为空值：
 - `layerSpacing: number` — 0，Y 轴层间距，默认不产生分层
 - `baselineId: string | null` — null
 - `braces: BraceAnnotation[]` — 空数组
+- `categories: Array<{ id: string; name: string }>` — 预置 7 个系统分类（6 检项 `CE`/`CE-SDS`/`CEX`/`SEC`/`icIEF`/`Glycan` + `未分类`），按词表顺序，id 形如 `cat:CE-SDS`、`cat:uncategorized`
+- `curveCategory: Record<string, string>` — 空对象，`curveId → categoryId` 映射，不在映射中的曲线隐式归 `cat:uncategorized`
 
 #### Scenario: 初始状态验证
 
 - **WHEN** 应用首次加载，未进行任何操作
-- **THEN** `curveStore.getState()` 返回的 `curves` 为空对象，`visibleCurves` 为空对象，`stagingOrder` 为空数组，`layerSpacing` 为 0，`baselineId` 为 null，`braces` 为空数组
+- **THEN** `curves` 为空对象，`visibleCurves` 为空对象，`stagingOrder` 为空数组，`layerSpacing` 为 0，`baselineId` 为 null，`braces` 为空数组，`categories` 含 7 条系统分类，`curveCategory` 为空对象
 
 ### Requirement: uiStore 初始状态
 
@@ -107,12 +109,12 @@ uiStore SHALL 包含 `xRange: [number, number]` 字段表示当前图表 X 轴�
 
 ### Requirement: addCurves 行为变更
 
-`addCurves` action SHALL 将新曲线数据存入 `curves` 并初始化 `offsets`，但 SHALL NOT 自动将新曲线 ID 添加到 `visibleCurves` 集合或 `stagingOrder` 中。新曲线上传后默认不可见，位于未叠图区。`addCurves` SHALL NOT 显式设置 `baselineId`；`baselineId` 由后续的 `toggleCurveVisibility` action 通过 `deriveBaseline` 派生。导入曲线后若没有任何可见曲线，`baselineId` 保持为 null。
+`addCurves` action SHALL 将新曲线数据存入 `curves` 并初始化 `offsets`，但 SHALL NOT 自动将新曲线 ID 添加到 `visibleCurves` 集合或 `stagingOrder` 中。新曲线上传后默认不可见，位于未叠图区。`addCurves` SHALL 对每条新曲线调用 `classifyCurve(filename, metadata)`（详见 `curve-categorization` 的"自动分类器"要求）并将结果写入 `curveCategory[id]`。`addCurves` SHALL NOT 显式设置 `baselineId`；`baselineId` 由后续的 `toggleCurveVisibility` action 通过 `deriveBaseline` 派生。导入曲线后若没有任何可见曲线，`baselineId` 保持为 null。
 
-#### Scenario: 上传曲线后不可见
+#### Scenario: 上传曲线后不可见且已自动分类
 
 - **WHEN** 调用 `addCurves` 添加新曲线
-- **THEN** 曲线被存入 `curves`，但其 ID 不在 `visibleCurves` 集合中，也不在 `stagingOrder` 中，图表不渲染该曲线
+- **THEN** 曲线被存入 `curves`，其 ID 不在 `visibleCurves`/`stagingOrder` 中，图表不渲染该曲线；且 `curveCategory[id]` 已被分类器写入对应系统分类 id
 
 #### Scenario: 导入曲线后不自动设置基线
 
@@ -158,12 +160,12 @@ curveStore SHALL 提供 `setLayerSpacing(spacing: number)` action，用于设置
 
 ### Requirement: removeCurve 行为增强
 
-`removeCurve` action SHALL 在删除曲线时同时从 `visibleCurves` 集合和 `stagingOrder` 数组中移除该曲线 ID。
+`removeCurve` action SHALL 在删除曲线时同时从 `visibleCurves` 集合、`stagingOrder` 数组与 `curveCategory` 映射中移除该曲线 ID。
 
 #### Scenario: 删除可见曲线
 
-- **WHEN** 调用 `removeCurve('curve_1')` 且 'curve_1' 在 `visibleCurves` 和 `stagingOrder` 中
-- **THEN** 曲线从 `curves`、`offsets`、`visibleCurves` 和 `stagingOrder` 中同时移除
+- **WHEN** 调用 `removeCurve('curve_1')` 且 'curve_1' 在 `visibleCurves`、`stagingOrder` 与 `curveCategory` 中
+- **THEN** 曲线从 `curves`、`offsets`、`visibleCurves`、`stagingOrder` 与 `curveCategory` 中同时移除
 
 ### Requirement: 新增 stagingOrder 状态
 
@@ -301,4 +303,61 @@ uiStore SHALL 包含 `spaceHeld: boolean` 字段，默认值为 `false`。SHALL 
 
 - **WHEN** 用户松开空格键
 - **THEN** `spaceHeld` 变为 `false`
+
+### Requirement: 分类生命周期 action
+
+curveStore SHALL 提供以下分类相关 action，状态变更均经 `set` 由 zundo 入历史栈：`createCategory(name)`、`renameCategory(id, name)`、`deleteCategory(id)`、`setCurveCategory(curveId, categoryId)`、`setCurvesCategory(curveIds, categoryId)`、`reorderCategories(order)`。系统分类 id 的重命名/删除 SHALL 为 no-op；`deleteCategory` SHALL 不级联删曲线而清空其下曲线的 `curveCategory` 映射。行为细节详见 `curve-categorization` 的"文件夹生命周期 action"要求。
+
+#### Scenario: 创建用户分类入历史
+
+- **WHEN** 调用 `createCategory('自定义A')`
+- **THEN** `categories` 末尾新增分类，`undo()` 可回退该次创建
+
+#### Scenario: 删除用户分类不删曲线
+
+- **WHEN** `cat:user1` 下有曲线，调用 `deleteCategory('cat:user1')`
+- **THEN** `categories` 移除该分类，其下曲线的 `curveCategory` 映射清空（隐式归未分类），曲线数据保留
+
+### Requirement: uiStore 新增 selectedUnstagedIds 状态
+
+uiStore SHALL 维护 `selectedUnstagedIds: string[]` 字段，存储未叠图区被选中的曲线 ID，初始为空数组，SHALL NOT 入 zundo 历史（uiStore 不挂 zundo）。该集合 SHALL 仅服务于"移动到分类"批量与批量拖拽，SHALL NOT 参与入叠（入叠由文件夹 checkbox 独立承担）。SHALL 提供 `setSelectedUnstagedIds(ids: string[])`、`toggleUnstagedSelection(id: string)`、`clearUnstagedSelection()` action。曲线删除时 SHALL 同步从该集合移除 id。文件夹行 plain click SHALL 设 `selectedCurveId`（元数据），SHALL NOT 改变 `selectedUnstagedIds`；仅 Ctrl/Shift+click SHALL 操作 `selectedUnstagedIds`（详见 `curve-categorization` 的"未叠图统一选中集合"要求）。
+
+#### Scenario: 初始为空数组
+
+- **WHEN** 应用首次加载
+- **THEN** `selectedUnstagedIds` 为空数组
+
+#### Scenario: plain click 不入批量集合
+
+- **WHEN** 用户 plain click 文件夹内曲线 c1
+- **THEN** `selectedCurveId` = c1，`selectedUnstagedIds` 仍为 `[]`（不入叠、不入批量）
+
+#### Scenario: Ctrl+点击切换批量集合
+
+- **WHEN** `selectedUnstagedIds` 为 `['c1']`，Ctrl+点击 c2
+- **THEN** `selectedUnstagedIds` 变为 `['c1','c2']`；再次 Ctrl+点击 c2 则移出 c2
+
+#### Scenario: 删除曲线同步清选中
+
+- **WHEN** `selectedUnstagedIds` 含 c1，调用 `removeCurve('c1')`
+- **THEN** `selectedUnstagedIds` 不再含 c1
+
+### Requirement: removeUnstagedCurves action
+
+curveStore SHALL 提供 `removeUnstagedCurves()` action，删除所有当前未叠图（`!visibleCurves[id]`）的曲线：SHALL 从 `curves`/`offsets`/`curveScales`/`curveScaleOffsets`/`curveCategory` 中移除这些曲线，SHALL 清空其 `curveCategory` 映射。叠图区曲线（`visibleCurves[id]` 为真）SHALL NOT 受影响，`visibleCurves` 与 `stagingOrder` SHALL NOT 改变。该 action 供未叠图数据区"删除全部"按钮调用，状态变更经 `set` 由 zundo 入历史栈。
+
+#### Scenario: 删除全部未叠图曲线保留叠图曲线
+
+- **WHEN** 叠图区有 2 条曲线（c1、c3 staged）、未叠图区有 c2，调用 `removeUnstagedCurves()`
+- **THEN** `curves` 仅保留 c1、c3；c2 从 `curves`/`offsets`/`curveCategory` 移除；`visibleCurves`/`stagingOrder` 不变（仍含 c1、c3）
+
+#### Scenario: 叠图曲线的 curveCategory 映射保留
+
+- **WHEN** 调用 `removeUnstagedCurves()` 后
+- **THEN** staged 曲线的 `curveCategory` 映射 SHALL 保留（仅未叠图曲线的映射被清空）
+
+#### Scenario: removeUnstagedCurves 入历史可撤销
+
+- **WHEN** 调用 `removeUnstagedCurves()` 删除 N 条未叠图曲线
+- **THEN** `undo()` SHALL 恢复被删除的曲线及其 `curveCategory` 映射
 

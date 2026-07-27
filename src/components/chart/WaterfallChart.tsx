@@ -36,6 +36,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
     getXExtent: () => getXAxisExtent(),
     getYExtent: () => getYAxisExtent(),
     getUiState: () => useUiStore.getState(),
+    getCurveState: () => useCurveStore.getState(),
     getChartSize: () => (chartInstance ? { width: chartInstance.getWidth(), height: chartInstance.getHeight() } : null),
     // DEV-only: drive a chart-originated dataZoom so e2e can reproduce the
     // xZoomRangeSource residue race (H4) without real pointer interaction.

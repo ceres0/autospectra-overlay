@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildWorkspaceSnapshot, applyWorkspaceSnapshot } from '../index';
 import { useCurveStore } from '@/store';
+import { SYSTEM_CATEGORIES, CATEGORY_IDS } from '@/parser/classifyCurve';
 
 describe('buildWorkspaceSnapshot', () => {
   it('includes all required fields', () => {
@@ -13,7 +14,7 @@ describe('buildWorkspaceSnapshot', () => {
     const snapshot = buildWorkspaceSnapshot(state);
 
     expect(snapshot).toHaveProperty('version');
-    expect(snapshot.version).toBe(5);
+    expect(snapshot.version).toBe(6);
     expect(snapshot).toHaveProperty('curves');
     expect(snapshot).toHaveProperty('offsets');
     expect(snapshot).toHaveProperty('baselineId');
@@ -25,6 +26,8 @@ describe('buildWorkspaceSnapshot', () => {
     expect(snapshot).toHaveProperty('curveScales');
     expect(snapshot).toHaveProperty('curveScaleOffsets');
     expect(snapshot).toHaveProperty('globalScale');
+    expect(snapshot).toHaveProperty('categories');
+    expect(snapshot).toHaveProperty('curveCategory');
     expect(snapshot).toHaveProperty('savedAt');
     expect(snapshot).not.toHaveProperty('normalizeFactors');
     expect(snapshot.curveScales).toEqual({ c1: 2.0 });
@@ -51,11 +54,13 @@ describe('applyWorkspaceSnapshot', () => {
     expect(result.visibleCurves).toEqual({});
     expect(result.layerSpacing).toBe(0);
     expect(result.baselineId).toBeNull();
+    expect(result.categories).toEqual(SYSTEM_CATEGORIES);
+    expect(result.curveCategory).toEqual({});
   });
 
   it('restores all fields from a complete snapshot', () => {
     const snapshot = {
-      version: 5,
+      version: 6,
       curves: { c1: { name: 'test', data: [[0, 1]] } },
       offsets: { c1: { xOffset: 5, yOffset: 0 } },
       baselineId: 'c1',
@@ -67,6 +72,8 @@ describe('applyWorkspaceSnapshot', () => {
       curveScales: { c1: 2.0 },
       curveScaleOffsets: { c1: 30 },
       globalScale: 1.5,
+      categories: [...SYSTEM_CATEGORIES, { id: 'cat:user1', name: 'mine' }],
+      curveCategory: { c1: 'cat:user1' },
       savedAt: Date.now(),
     };
 
@@ -77,6 +84,8 @@ describe('applyWorkspaceSnapshot', () => {
     expect(result.globalScale).toBe(1.5);
     expect(result.layerSpacing).toBe(0.3);
     expect(result.baselineId).toBe('c1');
+    expect(result.categories).toHaveLength(8);
+    expect(result.curveCategory).toEqual({ c1: 'cat:user1' });
   });
 
   it('resets layerSpacing to 0 for old version snapshots', () => {
@@ -88,6 +97,94 @@ describe('applyWorkspaceSnapshot', () => {
     });
 
     expect(result.layerSpacing).toBe(0);
+  });
+});
+
+describe('v5 -> v6 category migration (re-runs classifier)', () => {
+  it('classifies curves with keyword metadata on v5 snapshot', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 5,
+      curves: {
+        c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } },
+        c2: { name: 'B', data: [[0, 1]], metadata: { fileName: 'b.asc' } },
+      },
+      savedAt: Date.now(),
+    });
+
+    expect(result.curveCategory.c1).toBe(CATEGORY_IDS.SEC);
+    // ASC fast-path via metadata.fileName
+    expect(result.curveCategory.c2).toBe(CATEGORY_IDS.CE_SDS);
+  });
+
+  it('curves without metadata fall to uncategorized', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 5,
+      curves: {
+        c1: { name: 'A', data: [[0, 1]] },
+      },
+      savedAt: Date.now(),
+    });
+
+    expect(result.curveCategory.c1).toBe(CATEGORY_IDS.UNCATEGORIZED);
+  });
+
+  it('preserves existing manual assignments on v5 snapshot (no overwrite)', () => {
+    const result = applyWorkspaceSnapshot({
+      version: 5,
+      curves: {
+        c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } },
+      },
+      curveCategory: { c1: 'cat:user1' },
+      savedAt: Date.now(),
+    });
+
+    // Manual assignment preserved; classifier not run for c1
+    expect(result.curveCategory.c1).toBe('cat:user1');
+  });
+
+  it('v6 snapshot restores categories/curveCategory as-is (no migration)', () => {
+    const snapshot = {
+      version: 6,
+      curves: {
+        c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } },
+      },
+      categories: [...SYSTEM_CATEGORIES, { id: 'cat:user1', name: 'mine' }],
+      curveCategory: { c1: 'cat:user1' },
+      savedAt: Date.now(),
+    };
+
+    const result = applyWorkspaceSnapshot(snapshot);
+
+    expect(result.categories).toHaveLength(8);
+    // v6 does NOT re-run classifier; keeps stored mapping
+    expect(result.curveCategory.c1).toBe('cat:user1');
+  });
+
+  it('missing version treated as v2 → runs full migration chain to v6', () => {
+    const result = applyWorkspaceSnapshot({
+      curves: {
+        c1: { name: 'A', data: [[0, 1]], metadata: { fileName: 'a.cdf', detectorMethodName: 'SEC' } },
+      },
+      savedAt: Date.now(),
+    });
+
+    expect(result.curveCategory.c1).toBe(CATEGORY_IDS.SEC);
+  });
+
+  it('new fields sync across IndexedDB + JSON paths via shared pure functions', () => {
+    // buildWorkspaceSnapshot writes categories/curveCategory; applyWorkspaceSnapshot
+    // reads them — same field set on both paths.
+    useCurveStore.setState({
+      curveCategory: { c1: CATEGORY_IDS.CEX },
+    });
+    const snapshot = buildWorkspaceSnapshot(useCurveStore.getState());
+    expect(snapshot).toHaveProperty('categories');
+    expect(snapshot).toHaveProperty('curveCategory');
+    expect(snapshot.curveCategory).toEqual({ c1: CATEGORY_IDS.CEX });
+
+    const restored = applyWorkspaceSnapshot(snapshot);
+    expect(restored.curveCategory).toEqual({ c1: CATEGORY_IDS.CEX });
+    expect(restored.categories).toEqual(SYSTEM_CATEGORIES);
   });
 });
 

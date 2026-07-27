@@ -63,7 +63,7 @@ npx tauri build
 安装包输出位置：
 
 `
-src-tauri\target\release\bundle\nsis\AutoSpectra Overlay_0.5.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\AutoSpectra Overlay_0.6.0_x64-setup.exe
 `
 
 ## 已知问题

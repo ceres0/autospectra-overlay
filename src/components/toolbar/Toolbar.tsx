@@ -17,6 +17,7 @@ import {
   ExportImageIcon, ExportPptxIcon, ExportWorkspaceIcon, ImportWorkspaceIcon,
   NewWorkspaceIcon,
 } from '@/components/ui/icons';
+import { track } from '@/lib/track';
 
 function modeButtonClass(active: boolean): string {
   return `flex items-center justify-center w-7 h-7 rounded-md ${
@@ -74,7 +75,11 @@ export default function Toolbar() {
   };
 
   const handleExportImage = () => {
-    exportChartImage().catch(() => {
+    exportChartImage().then(() => {
+      track('export', { kind: 'image', status: 'ok' });
+    }).catch(() => {
+      track('export', { kind: 'image', status: 'error' });
+      track('error', { errorType: 'export_image' });
       useUiStore.getState().showToast('导出图片失败', 'error');
     });
   };
@@ -83,12 +88,15 @@ export default function Toolbar() {
     try {
       const { exportChartPptx } = await import('@/components/chart/exportPptx');
       await exportChartPptx();
+      track('export', { kind: 'pptx', status: 'ok' });
     } catch (err) {
       // Log the underlying error so export failures are diagnosable in the
       // console (the toast alone carries no detail). The inner catch in
       // exportPptx only wraps pptx.write; a throw in the geometry body
       // reaches here, where it would otherwise be swallowed silently.
       console.error('PPTX 导出失败:', err);
+      track('export', { kind: 'pptx', status: 'error' });
+      track('error', { errorType: 'export_pptx' });
       useUiStore.getState().showToast('导出 PPTX 失败', 'error');
     }
   };
@@ -99,7 +107,8 @@ export default function Toolbar() {
     const snapshot = buildWorkspaceSnapshot(state);
     const json = JSON.stringify({ ...snapshot, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xRange: uiState.xRange }, null, 2);
     const { saveFile } = await import('@/lib/platform');
-    await saveFile(json, 'workspace.json');
+    const ok = await saveFile(json, 'workspace.json');
+    track('export', { kind: 'workspace', status: ok ? 'ok' : 'error' });
   };
 
   const handleImportJSON = async () => {

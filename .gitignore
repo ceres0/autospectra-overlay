@@ -63,6 +63,11 @@ playwright/.cache/
 *.tmp
 *.temp
 
+# Analytics database (local)
+analytics.db
+analytics.db-wal
+analytics.db-shm
+
 # RAW DATA
 raw_data/
 

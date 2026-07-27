@@ -3,6 +3,7 @@ import type { CurveData, LabelStyle, LineStyle } from '@/types';
 import { DEFAULT_LINE_STYLE, DEFAULT_LABEL_STYLE } from '@/types';
 import { useCurveStore } from '@/store';
 import { useUiStore } from '@/store';
+import { classifyCurve, SYSTEM_CATEGORIES } from '@/parser/classifyCurve';
 
 const PERSISTENCE_KEY = 'current_workspace';
 const UI_PERSISTENCE_KEY = 'current_ui';
@@ -19,7 +20,7 @@ type CurveStoreState = ReturnType<typeof useCurveStore.getState>;
  */
 export function buildWorkspaceSnapshot(state: CurveStoreState) {
   return {
-    version: 5,
+    version: 6,
     curves: state.curves,
     offsets: state.offsets,
     baselineId: state.baselineId,
@@ -32,6 +33,8 @@ export function buildWorkspaceSnapshot(state: CurveStoreState) {
     curveScaleOffsets: state.curveScaleOffsets,
     globalScale: state.globalScale,
     locked: state.locked,
+    categories: state.categories,
+    curveCategory: state.curveCategory,
     savedAt: Date.now(),
   };
 }
@@ -87,6 +90,30 @@ export function applyWorkspaceSnapshot(data: Record<string, unknown>) {
     }
   }
 
+  // Categories & curveCategory. Missing → system preset / empty map.
+  let categories = (data.categories ?? null) as CurveStoreState['categories'] | null;
+  if (!Array.isArray(categories)) {
+    categories = [...SYSTEM_CATEGORIES];
+  }
+  let curveCategory = (data.curveCategory ?? null) as Record<string, string> | null;
+  if (!curveCategory || typeof curveCategory !== 'object') {
+    curveCategory = {};
+  }
+
+  // v5→v6 migration: re-run classifier on curves that have no manual
+  // assignment. Old curves carry no prior assignment, so re-running the
+  // classifier carries no overwrite risk. `CurveData.metadata` is persisted
+  // alongside curves, so the classifier can read it here.
+  if (version < 6) {
+    curveCategory = { ...curveCategory };
+    for (const [id, curve] of Object.entries(curves)) {
+      if (id in curveCategory) continue;
+      const c = curve as CurveData;
+      const filename = c?.metadata?.fileName ?? '';
+      curveCategory[id] = classifyCurve(filename, c?.metadata);
+    }
+  }
+
   return {
     curves,
     offsets: (data.offsets ?? {}) as CurveStoreState['offsets'],
@@ -111,6 +138,8 @@ export function applyWorkspaceSnapshot(data: Record<string, unknown>) {
     curveScaleOffsets: (data.curveScaleOffsets ?? {}) as Record<string, number>,
     globalScale: (data.globalScale ?? 1) as number,
     locked: (data.locked ?? {}) as Record<string, boolean>,
+    categories,
+    curveCategory,
   };
 }
 

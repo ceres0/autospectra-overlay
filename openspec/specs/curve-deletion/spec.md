@@ -1,7 +1,7 @@
 # curve-deletion Specification
 
 ## Purpose
-曲线删除功能，支持单条删除和批量删除，操作可通过 zundo 时间旅行中间件撤销/重做。
+曲线删除功能，支持单条删除和批量删除，操作可通过 Toast 撤销模式恢复，撤销 SHALL NOT 经过 zundo 历史栈。
 
 ## Requirements
 ### Requirement: 删除单条曲线
@@ -30,33 +30,34 @@
 
 ### Requirement: 删除操作可撤销
 
-曲线删除操作 SHALL 通过 zundo 时间旅行中间件支持撤销/重做。
+曲线删除操作（单条删除与"删除全部"）SHALL 支持事后撤销，采用 Toast + 撤销按钮模式，SHALL NOT 经过 zundo 历史栈。删除 SHALL 立即生效并弹出含"撤销"按钮的 Toast，超时 8 秒。撤销 SHALL 恢复全量快照：曲线数据本体（含 `displayName`、`lineStyle` 覆盖）、`curveCategory` 分类映射、`offsets` 偏置、`visibleCurves` 成员、`stagingOrder` 原位顺序。基准线 SHALL 由 `deriveBaseline(stagingOrder, visibleCurves)` 派生，SHALL NOT 由快照直接覆盖（避免吞掉用户在删除后显式选择的新基准线）。连续多次删除时新 Toast 顶替旧 Toast，仅最近一次删除可撤销。
 
-#### Scenario: 撤销删除
+#### Scenario: 删除后 Toast 撤销完整恢复
 
-- **WHEN** 用户删除一条曲线后执行撤销操作
-- **THEN** 该曲线恢复显示在曲线列表中，恢复其原有的可见性状态
+- **WHEN** 用户删除一条已设别名、自定义颜色、位于叠图区第 2 位的曲线，点击 Toast 的"撤销"
+- **THEN** 该曲线恢复至原分类文件夹、别名与颜色保留、叠图区原位（第 2 位）、可见性恢复
 
-#### Scenario: 重做删除
+#### Scenario: 删除后用户显式切换基准线，撤销不覆盖
 
-- **WHEN** 用户撤销删除后执行重做操作
-- **THEN** 该曲线再次被删除
+- **WHEN** 曲线 A（当前基准线）被删除，用户显式设曲线 B 为基准线，随后点击撤销恢复 A
+- **THEN** A 恢复至叠图区原位，基准线由 stagingOrder 派生（A 恢复原位后若不在末尾则基准线不变；若在末尾则自动成为基准线），用户显式选择的 B 不被覆盖
 
-### Requirement: 批量删除曲线
+#### Scenario: 删除曲线后 selectedUnstagedIds 同步清理
 
-系统 SHALL 支持批量删除已选中的曲线。当过滤后的可见选中曲线（`stagingIds`）数量为 0 时，SHALL 禁用"删除选中"按钮。执行批量删除前 SHALL 弹出 `window.confirm('确定要删除所有选中的曲线吗？')` 确认对话框，用户确认后方可执行删除。
+- **WHEN** 曲线 c1 同时在 `selectedUnstagedIds` 中，用户删除 c1
+- **THEN** `selectedUnstagedIds` 不再包含 c1，批量操作不受陈旧 id 影响
 
-#### Scenario: 批量删除多条曲线
+#### Scenario: Toast 超时后不可撤销
 
-- **WHEN** 用户勾选了多条曲线，点击"删除选中"按钮
-- **THEN** 弹出确认对话框"确定要删除所有选中的曲线吗？"，用户确认后所有被勾选的曲线从列表中移除
+- **WHEN** 用户删除曲线后 8 秒未点击"撤销"
+- **THEN** Toast 消失，快照引用释放，该次删除不可再撤销
 
-#### Scenario: 用户取消批量删除
+#### Scenario: 连续删除仅最近一次可撤销
 
-- **WHEN** 用户点击"删除选中"按钮后在确认对话框中点击取消
-- **THEN** 不执行删除操作，所有曲线保持不变
+- **WHEN** 用户连续删除曲线 A、曲线 B（B 的 Toast 顶替 A 的）
+- **THEN** 仅 B 的 Toast 可撤销；A 的快照随被顶替的 Toast 释放
 
-#### Scenario: 搜索过滤后无选中曲线时按钮禁用
+#### Scenario: 删除全部后撤销
 
-- **WHEN** 用户在搜索框中输入关键字过滤曲线列表，且当前可见（过滤后）曲线中无选中曲线（`stagingIds` 长度为 0）
-- **THEN** "删除选中"按钮处于禁用状态
+- **WHEN** 用户点击"删除全部"删除 50 条未叠图曲线后点击"撤销"
+- **THEN** 50 条曲线全部恢复至各自原分类，叠图区曲线不受影响
