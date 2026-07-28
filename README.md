@@ -34,33 +34,22 @@
 - PPTX 矢量导出（多图层可编辑，每条曲线独立折线 shape）
 - IndexedDB 自动持久化，页面刷新/关闭后 100% 还原现场
 
-**桌面端**
-- Tauri v2 桌面壳，NSIS 安装包，Windows，无自动更新
-- 详见 [docs/TAURI_BUILD.md](docs/TAURI_BUILD.md)
+## 开发流程
 
-**使用统计（埋点）**
-- 默认关闭：仅当以 `VITE_TRACKING=1` 构建时启用，常规开发/构建不发送任何数据
-- 仅发送白名单字段（`ext`/`count`/`status`/`reason`/`kind`/`errorType`），不含曲线数据、文件名、批次号
-- 默认端点为同源相对路径 `/t/api/send`（配合 `deploy.js` 自建统计服务），无外发第三方
-- 完整契约见 [openspec/specs/usage-tracking/spec.md](openspec/specs/usage-tracking/spec.md)，白名单由 `src/lib/__tests__/track.test.ts` 钉住
-
-## 快速开始
+**环境要求**：Node.js ≥ 18（CI 使用 22）。Rust 工具链仅桌面端开发才需要。
 
 ```bash
-# 环境要求：Node.js ≥ 18
-node --version
-
-# 安装依赖
+# 1. 安装依赖
 npm install
 
-# 启动开发服务器
+# 2. 启动开发服务器（Web 端，默认 http://localhost:5173）
 npm run dev
+```
 
-# 构建生产版本（纯静态文件，可离线部署）
-npm run build
+**可选：桌面端开发模式**（需 Rust GNU 工具链 + MSYS2 MinGW-w64，环境准备见 [docs/TAURI_BUILD.md](docs/TAURI_BUILD.md)）：
 
-# 预览构建产物
-npm run preview
+```bash
+npx tauri dev
 ```
 
 **测试**（无 `npm test` 脚本，裸命令为准）：
@@ -70,7 +59,77 @@ npx vitest              # 单元测试
 npx playwright test     # E2E 测试
 ```
 
-**桌面端构建**：详见 [docs/TAURI_BUILD.md](docs/TAURI_BUILD.md)。
+**发布前可选自检**：`npm run build` 执行类型检查并生成 `dist/` 静态产物（三种发布方式用的都是它）；`npm run preview` 本地预览该生产构建。日常开发不需要跑，CI 会兜底。
+
+## 发布
+
+本项目有三种发布方式，共用同一份 `npm run build` 产物（`dist/`），区别在于构建环境变量与分发渠道。
+
+### 方式一：GitHub Pages 在线版
+
+推 `v*` tag 即触发 `.github/workflows/deploy.yml` 自动构建并部署到 GitHub Pages；推 `master` **不会**触发部署，可随时推代码。版本号唯一真相源是 `package.json` 的 `version` 字段。
+
+日常发布 5 步：
+
+```bash
+# 1. 检查：工作树干净、类型检查通过、构建通过
+git status && npx tsc --noEmit && npm run build
+
+# 2. 手动更新 CHANGELOG.md：把 [Unreleased] 内容移到新版本小节
+
+# 3. bump 版本（自动改 package.json + 提交 + 打 tag）
+npm version minor   # 新功能；纯 bug 修复用 patch
+
+# 4. 推送代码与 tag（tag 推送触发部署）
+git push origin master --follow-tags
+
+# 5. 验证：2-3 分钟后
+gh run list --limit 1
+```
+
+线上地址：https://henlius-asd.github.io/autospectra-overlay/ （工具栏右下角应显示新版本号）。
+
+紧急回滚、历史 tag 的坑、版本号一致性检查等详见 [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) 与 [docs/VERSIONING.md](docs/VERSIONING.md)。
+
+### 方式二：Windows 桌面安装包
+
+**前置环境**：Node.js ≥ 18 + Rust GNU 工具链 + MSYS2 MinGW-w64 + WebView2 Runtime（Win10 1803+ 通常内置）。仅 Windows 可构建，环境准备详见 [docs/TAURI_BUILD.md](docs/TAURI_BUILD.md)。
+
+```bash
+npx tauri build
+```
+
+产物为 NSIS 安装包：`src-tauri\target\release\bundle\nsis\AutoSpectra Overlay_<version>_x64-setup.exe`。
+
+两个常见坑：
+
+- **首次构建可能失败**：WebView2Loader.dll 在 Rust 编译阶段才生成，打包阶段找不到它。先跑一次 `npx tauri dev`（生成 DLL 后 Ctrl+C 退出），再执行 `npx tauri build`。
+- **仅 Windows**：`tauri.conf.json` 的 `beforeBuildCommand` 使用 Windows `set` 命令，macOS/Linux 需改为 `export` 写法。
+
+### 方式三：公司网站版（含使用统计）
+
+自建 Node 服务托管，启用使用统计埋点（仅白名单字段：`ext`/`count`/`status`/`reason`/`kind`/`errorType`，不含曲线数据、文件名、批次号；埋点在常规构建中默认关闭、产物零埋点代码）。
+
+```powershell
+# 1. 构建（PowerShell；两个环境变量的作用见下）
+$env:TAURI_ENVIRONMENT="production"; $env:VITE_TRACKING="1"; npm run build
+
+# 2. 启动服务
+npm run deploy
+```
+
+- `TAURI_ENVIRONMENT=production`：使 Vite base 为 `./`（相对路径），可在公司网站任意路径下部署
+- `VITE_TRACKING=1`：启用埋点；可选 `VITE_WEBSITE_ID=<站点标识>` 区分多个部署站点
+
+启动后：
+
+| 地址 | 说明 |
+|------|------|
+| `http://localhost:3000` | 应用本体（端口可用 `PORT` 环境变量修改） |
+| `http://localhost:3000/t/` | 统计看板（DAU、事件分布、近 7 天错误记录） |
+| `http://localhost:3000/t/api/send` | 埋点接收端点 |
+
+事件数据落盘在项目根目录 `analytics.db`（sql.js SQLite 文件），随服务运行持续累积。埋点完整契约见 [openspec/specs/usage-tracking/spec.md](openspec/specs/usage-tracking/spec.md)，白名单由 `src/lib/__tests__/track.test.ts` 钉住。
 
 ## 项目结构
 
@@ -115,31 +174,14 @@ docs/                  # 项目文档
 | 桌面壳 | Tauri v2 |
 | 字体 | @fontsource-variable/inter |
 
-## 用 agent 开发本项目
-
-如果使用 AI agent 协助开发，开工前务必让 agent 按以下优先级读取上下文（**必读 1–5，按需 6–8**）：
-
-1. [`AGENTS.md`](AGENTS.md) — 必读，agent 编码规则、约定、禁止事项、验证命令
-2. [`CONTEXT.md`](CONTEXT.md) — 必读，领域术语表
-3. [`docs/PRD.md`](docs/PRD.md) — 必读，产品范围与非目标（防越界）
-4. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — 必读，模块边界与设计约束
-5. [`docs/DECISIONS.md`](docs/DECISIONS.md) — 必读，过往决策理由（防推翻已定方案）
-6. `openspec/specs/<相关模块>/spec.md` — 按需，动哪个模块先读对应 spec
-7. [`docs/TAURI_BUILD.md`](docs/TAURI_BUILD.md) — 按需，涉及桌面端/打包时
-8. [`docs/VERSIONING.md`](docs/VERSIONING.md) + [`CHANGELOG.md`](CHANGELOG.md) — 按需，涉及发版时
-
-**不同 agent 工具的具体做法**：
-
-- **Kilo**：自动加载 `AGENTS.md`；其余文件让它读取或它会自行检索。
-- **Claude Code**：自动读 `CLAUDE.md`（指向 `AGENTS.md`）；须显式指示"开工前先读 AGENTS.md、CONTEXT.md、docs/PRD.md、docs/ARCHITECTURE.md、docs/DECISIONS.md 及相关 openspec spec"。
-- **其它（Cursor 等）**：把上述 1–5 清单贴入首条指令，或用 `@文件` 引用。
-
-**通用原则**：无论用哪个 agent，`AGENTS.md` 是唯一 agent 指令源。所有验证命令以裸命令为准（`npx tsc --noEmit` / `npx vitest` / `npx playwright test` / `npm run build`）。RTK 为可选加速工具，如已安装可加 `rtk` 前缀。
-
-## 已知坑
+## 已知问题
 
 - 编码时必须遵守的特殊规则见 [`AGENTS.md#已知坑`](AGENTS.md#已知坑)
-- 桌面端构建专属坑见 [`docs/TAURI_BUILD.md#已知问题`](docs/TAURI_BUILD.md#已知问题)
+- 桌面端构建专属问题见 [`docs/TAURI_BUILD.md#已知问题`](docs/TAURI_BUILD.md#已知问题)
+
+## 用 agent 开发
+
+用 AI agent 协助开发时，开工前让它先读 [`AGENTS.md`](AGENTS.md)（唯一 agent 指令源，含编码规则、禁止事项、验证命令）、[`CONTEXT.md`](CONTEXT.md)（领域术语）、[`docs/PRD.md`](docs/PRD.md)（产品范围）、[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)（模块边界）、[`docs/DECISIONS.md`](docs/DECISIONS.md)（过往决策理由），并按需读 `openspec/specs/<相关模块>/spec.md`。
 
 ## 相关文档
 
