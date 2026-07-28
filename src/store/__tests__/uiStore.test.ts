@@ -1,6 +1,45 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useUiStore } from '../uiStore';
 
+describe('xAxisTitle', () => {
+  beforeEach(() => {
+    useUiStore.setState({ xAxisTitle: '时间' });
+  });
+
+  it('defaults to 时间', () => {
+    expect(useUiStore.getState().xAxisTitle).toBe('时间');
+  });
+
+  it('setXAxisTitle updates the title', () => {
+    useUiStore.getState().setXAxisTitle('波长');
+    expect(useUiStore.getState().xAxisTitle).toBe('波长');
+  });
+});
+
+describe('yAxisTitle', () => {
+  beforeEach(() => {
+    useUiStore.setState({ yAxisTitle: '强度' });
+  });
+
+  it('defaults to 强度', () => {
+    expect(useUiStore.getState().yAxisTitle).toBe('强度');
+  });
+
+  it('setYAxisTitle updates the title', () => {
+    useUiStore.getState().setYAxisTitle('吸光度');
+    expect(useUiStore.getState().yAxisTitle).toBe('吸光度');
+  });
+});
+
+describe('axis title persistence compatibility', () => {
+  it('partial setState preserves defaults when titles omitted', () => {
+    useUiStore.setState({ xAxisTitle: '时间', yAxisTitle: '强度' });
+    useUiStore.setState({ showGrid: false });
+    expect(useUiStore.getState().xAxisTitle).toBe('时间');
+    expect(useUiStore.getState().yAxisTitle).toBe('强度');
+  });
+});
+
 describe('yZoomRange', () => {
   beforeEach(() => {
     useUiStore.setState({ yZoomRange: null });

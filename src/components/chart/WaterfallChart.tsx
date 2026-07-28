@@ -118,6 +118,8 @@ export default function WaterfallChart() {
   const showGrid = useUiStore((s) => s.showGrid);
   const showXAxis = useUiStore((s) => s.showXAxis);
   const showYAxis = useUiStore((s) => s.showYAxis);
+  const xAxisTitle = useUiStore((s) => s.xAxisTitle);
+  const yAxisTitle = useUiStore((s) => s.yAxisTitle);
   const showLegend = useUiStore((s) => s.showLegend);
   const lineStyle = useUiStore((s) => s.lineStyle);
   const yZoomRange = useUiStore((s) => s.yZoomRange);
@@ -452,7 +454,7 @@ legend: {
       xAxis: {
         type: 'value',
         show: showXAxis,
-        name: showXAxis ? '时间' : '',
+        name: showXAxis ? xAxisTitle : '',
         nameLocation: 'center',
         nameGap: 35,
         min: xMin,
@@ -465,7 +467,7 @@ legend: {
       yAxis: {
         type: 'value',
         show: showYAxis,
-        name: showYAxis ? '强度' : '',
+        name: showYAxis ? yAxisTitle : '',
         nameLocation: 'center',
         nameGap: 45,
         min: yAxisFullRange.yAxisMin,
@@ -530,7 +532,7 @@ legend: {
       } : {}),
     };
 
-  }, [curves, offsets, visibleCurves, layerSpacing, stagingOrder, visibleIds, interactionMode, spaceHeld, showGrid, showXAxis, showYAxis, showLegend, lineStyle, curveScales, curveScaleOffsets, globalScale]);
+  }, [curves, offsets, visibleCurves, layerSpacing, stagingOrder, visibleIds, interactionMode, spaceHeld, showGrid, showXAxis, showYAxis, xAxisTitle, yAxisTitle, showLegend, lineStyle, curveScales, curveScaleOffsets, globalScale]);
 
   // Activate ECharts brush via takeGlobalCursor dispatch.
   // Without toolbox, brushModel.brushOption stays empty and enableBrush never

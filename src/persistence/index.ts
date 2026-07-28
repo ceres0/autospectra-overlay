@@ -208,7 +208,7 @@ function saveWorkspace() {
       console.warn('Failed to persist workspace:', err);
     });
     const uiState = useUiStore.getState();
-    const uiSnapshot = { showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, xRange: uiState.xRange, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory };
+    const uiSnapshot = { showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xAxisTitle: uiState.xAxisTitle, yAxisTitle: uiState.yAxisTitle, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, xRange: uiState.xRange, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory };
     savePersisted(UI_PERSISTENCE_KEY, uiSnapshot).catch((err) => {
       console.warn('Failed to persist UI state:', err);
     });
@@ -232,13 +232,13 @@ export async function restoreWorkspace(): Promise<boolean> {
       // overwrites the restored viewport with the full data extent (the H1
       // "refresh loses the X zoom" root cause). Fetching both first lets
       // React batch the two setStates, so the seed observes the hydrated flag.
-      const uiSnapshot = await loadPersisted<{ showGrid?: boolean; showAxes?: boolean; showXAxis?: boolean; showYAxis?: boolean; showLegend?: boolean; exportWithLegend?: boolean; labelStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; xRange?: [number, number]; yZoomRange?: [number, number] | null; colorHistory?: string[] }>(UI_PERSISTENCE_KEY);
+      const uiSnapshot = await loadPersisted<{ showGrid?: boolean; showAxes?: boolean; showXAxis?: boolean; showYAxis?: boolean; xAxisTitle?: string; yAxisTitle?: string; showLegend?: boolean; exportWithLegend?: boolean; labelStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; xRange?: [number, number]; yZoomRange?: [number, number] | null; colorHistory?: string[] }>(UI_PERSISTENCE_KEY);
       useCurveStore.setState(applyWorkspaceSnapshot(snapshot));
       if (uiSnapshot) {
         const oldShowAxes = uiSnapshot.showAxes;
         const showXAxis = (oldShowAxes !== undefined) ? oldShowAxes : (uiSnapshot.showXAxis ?? true);
         const showYAxis = (oldShowAxes !== undefined) ? oldShowAxes : (uiSnapshot.showYAxis ?? false);
-        useUiStore.setState({ showGrid: uiSnapshot.showGrid ?? true, showXAxis, showYAxis, showLegend: uiSnapshot.showLegend ?? true, exportWithLegend: uiSnapshot.exportWithLegend ?? false, xRange: uiSnapshot.xRange ?? [0, 10], xRangeHydrated: uiSnapshot.xRange != null, yZoomRange: uiSnapshot.yZoomRange ?? null, colorHistory: uiSnapshot.colorHistory ?? [], lineStyle: hydrateLineStyle(uiSnapshot.lineStyle) });
+        useUiStore.setState({ showGrid: uiSnapshot.showGrid ?? true, showXAxis, showYAxis, xAxisTitle: uiSnapshot.xAxisTitle ?? '时间', yAxisTitle: uiSnapshot.yAxisTitle ?? '强度', showLegend: uiSnapshot.showLegend ?? true, exportWithLegend: uiSnapshot.exportWithLegend ?? false, xRange: uiSnapshot.xRange ?? [0, 10], xRangeHydrated: uiSnapshot.xRange != null, yZoomRange: uiSnapshot.yZoomRange ?? null, colorHistory: uiSnapshot.colorHistory ?? [], lineStyle: hydrateLineStyle(uiSnapshot.lineStyle) });
         if (uiSnapshot.labelStyle) {
           useUiStore.setState({ labelStyle: hydrateLabelStyle(uiSnapshot.labelStyle) });
         }
@@ -260,7 +260,7 @@ export function initPersistence() {
   useCurveStore.subscribe(() => { if (isRestoring) return; saveWorkspace(); });
   useUiStore.subscribe((state, prev) => {
     if (isRestoring) return;
-    if (state.showGrid !== prev.showGrid || state.showXAxis !== prev.showXAxis || state.showYAxis !== prev.showYAxis || state.showLegend !== prev.showLegend || state.exportWithLegend !== prev.exportWithLegend || state.labelStyle !== prev.labelStyle || state.lineStyle !== prev.lineStyle || state.xRange[0] !== prev.xRange[0] || state.xRange[1] !== prev.xRange[1] || state.yZoomRange?.[0] !== prev.yZoomRange?.[0] || state.yZoomRange?.[1] !== prev.yZoomRange?.[1] || state.colorHistory.length !== prev.colorHistory.length) { saveWorkspace(); }
+    if (state.showGrid !== prev.showGrid || state.showXAxis !== prev.showXAxis || state.showYAxis !== prev.showYAxis || state.xAxisTitle !== prev.xAxisTitle || state.yAxisTitle !== prev.yAxisTitle || state.showLegend !== prev.showLegend || state.exportWithLegend !== prev.exportWithLegend || state.labelStyle !== prev.labelStyle || state.lineStyle !== prev.lineStyle || state.xRange[0] !== prev.xRange[0] || state.xRange[1] !== prev.xRange[1] || state.yZoomRange?.[0] !== prev.yZoomRange?.[0] || state.yZoomRange?.[1] !== prev.yZoomRange?.[1] || state.colorHistory.length !== prev.colorHistory.length) { saveWorkspace(); }
   });
 }
 

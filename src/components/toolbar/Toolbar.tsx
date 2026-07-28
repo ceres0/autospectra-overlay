@@ -105,7 +105,7 @@ export default function Toolbar() {
     const state = useCurveStore.getState();
     const uiState = useUiStore.getState();
     const snapshot = buildWorkspaceSnapshot(state);
-    const json = JSON.stringify({ ...snapshot, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xRange: uiState.xRange }, null, 2);
+    const json = JSON.stringify({ ...snapshot, yZoomRange: uiState.yZoomRange, colorHistory: uiState.colorHistory, showLegend: uiState.showLegend, exportWithLegend: uiState.exportWithLegend, labelStyle: uiState.labelStyle, lineStyle: uiState.lineStyle, showGrid: uiState.showGrid, showXAxis: uiState.showXAxis, showYAxis: uiState.showYAxis, xAxisTitle: uiState.xAxisTitle, yAxisTitle: uiState.yAxisTitle, xRange: uiState.xRange }, null, 2);
     const { saveFile } = await import('@/lib/platform');
     const ok = await saveFile(json, 'workspace.json');
     track('export', { kind: 'workspace', status: ok ? 'ok' : 'error' });
@@ -128,6 +128,8 @@ export default function Toolbar() {
         showGrid: data.showGrid ?? true,
         showXAxis: data.showXAxis ?? true,
         showYAxis: data.showYAxis ?? false,
+        xAxisTitle: data.xAxisTitle ?? '时间',
+        yAxisTitle: data.yAxisTitle ?? '强度',
         xRange: data.xRange ?? [0, 10],
         xRangeHydrated: data.xRange != null,
         selectedCurveId: null,

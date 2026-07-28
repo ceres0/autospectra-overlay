@@ -100,6 +100,8 @@ export async function exportChartPptx(): Promise<void> {
 
   const showXAxis = uiState.showXAxis;
   const showYAxis = uiState.showYAxis;
+  const xAxisTitle = uiState.xAxisTitle;
+  const yAxisTitle = uiState.yAxisTitle;
   const labelStyle = uiState.labelStyle;
   const exportWithLegend = uiState.exportWithLegend;
 
@@ -178,10 +180,10 @@ export async function exportChartPptx(): Promise<void> {
 
   if (showXAxis) {
     addLine(slide, toPptX(gridLeft), toPptY(yToPixelExport(yMin)), toPptW(chartWidth - gridLeft - gridRight), 0, '999999', 1);
-    slide.addText('时间', {
-      x: toPptX(gridLeft) + toPptW(chartWidth - gridLeft - gridRight) / 2 - pptTextWidthInch('时间', 10) / 2,
+    slide.addText(xAxisTitle, {
+      x: toPptX(gridLeft) + toPptW(chartWidth - gridLeft - gridRight) / 2 - pptTextWidthInch(xAxisTitle, 10) / 2,
       y: toPptY(chartHeight - gridBottom + 10),
-      w: pptTextWidthInch('时间', 10), h: pptTextHeightInch(14),
+      w: pptTextWidthInch(xAxisTitle, 10), h: pptTextHeightInch(14),
       fontSize: 10, color: '999999', align: 'center', wrap: false,
     });
 
@@ -199,9 +201,9 @@ export async function exportChartPptx(): Promise<void> {
 
   if (showYAxis) {
     addLine(slide, toPptX(gridLeft), toPptY(useGridTop), 0, toPptH(plotHeight), '999999', 1);
-    slide.addText('强度', {
+    slide.addText(yAxisTitle, {
       x: toPptX(0), y: toPptY(useGridTop + plotHeight / 2) - pptTextHeightInch(20) / 2,
-      w: pptTextWidthInch('强度', 10), h: pptTextHeightInch(20),
+      w: pptTextWidthInch(yAxisTitle, 10), h: pptTextHeightInch(20),
       fontSize: 10, color: '999999', align: 'center', rotate: 270, wrap: false,
     });
 

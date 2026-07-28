@@ -37,6 +37,8 @@ interface UiState {
   showGrid: boolean;
   showXAxis: boolean;
   showYAxis: boolean;
+  xAxisTitle: string;
+  yAxisTitle: string;
   showLegend: boolean;
   exportWithLegend: boolean;
   labelStyle: LabelStyle;
@@ -65,6 +67,8 @@ interface UiState {
   toggleShowGrid: () => void;
   toggleShowXAxis: () => void;
   toggleShowYAxis: () => void;
+  setXAxisTitle: (title: string) => void;
+  setYAxisTitle: (title: string) => void;
   toggleShowLegend: () => void;
   toggleExportWithLegend: () => void;
   setLabelStyle: (patch: Partial<LabelStyle>) => void;
@@ -95,6 +99,8 @@ export const useUiStore = create<UiState>((set) => ({
   showGrid: true,
   showXAxis: true,
   showYAxis: false,
+  xAxisTitle: '时间',
+  yAxisTitle: '强度',
   showLegend: true,
   yZoomRange: null,
   colorHistory: [],
@@ -133,6 +139,8 @@ export const useUiStore = create<UiState>((set) => ({
   toggleShowGrid: () => set((s) => ({ showGrid: !s.showGrid })),
   toggleShowXAxis: () => set((s) => ({ showXAxis: !s.showXAxis })),
   toggleShowYAxis: () => set((s) => ({ showYAxis: !s.showYAxis })),
+  setXAxisTitle: (title) => set({ xAxisTitle: title }),
+  setYAxisTitle: (title) => set({ yAxisTitle: title }),
   toggleShowLegend: () => set((s) => ({ showLegend: !s.showLegend })),
   toggleExportWithLegend: () => set((s) => ({ exportWithLegend: !s.exportWithLegend })),
   setLabelStyle: (patch) => set((s) => ({ labelStyle: { ...s.labelStyle, ...patch } })),
