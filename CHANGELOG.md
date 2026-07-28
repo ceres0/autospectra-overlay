@@ -8,8 +8,11 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-07-28
+
 ### Changed
 - 文档与实现对齐（sync-docs-with-implementation）：README 文件格式补 `.asc`/`.cdf`、删除未实现的「单曲线 CSV 导出」与「标注样式 5 种预设」声称、修正大括号创建手势描述、补曲线自动分类与删除撤销特性、新增「使用统计（埋点）」披露小节；CONTEXT.md 交互模式重写为单一 `InteractionMode` 七值枚举、删除过时的「缩放模式」独立条目；PRD 将 CSV 导出降级为暂缓需求（DECISIONS.md `csv_export_deferred`）；AGENTS.md 网络外发禁令补充 usage-tracking 例外说明；scale-slider spec 缩放按钮互斥性修正（与 y-axis-zoom spec 及代码对齐）。
+- README 重构为面向人类读者：重排章节为「开发流程 + 三种发布方式」优先，新增 npm run dev 全流程、GitHub Pages / Tauri 安装包 / 公司网站版（含使用统计）发布指南。
 
 ## [0.7.1] - 2026-07-28
 
@@ -147,7 +150,8 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 ### Added
 - 首个 GitHub Pages 自动部署工作流（push to master 触发构建并发布）。
 
-[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v1.0.0
 [0.7.1]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.7.1
 [0.7.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.7.0
 [0.6.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.6.0
