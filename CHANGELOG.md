@@ -8,6 +8,16 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-07-28
+
+### Fixed
+- 撤销信任统一：对齐偏置改经 zundo tracked set 原子提交（整批 N 条曲线单次 Ctrl+Z 撤销），对齐不再绕过 zundo 历史。
+- 删除撤销路径统一：Toast 撤销按钮与 Ctrl+Z 走同一 `temporal.undo()` 通道，删除后 Toast 过期仍可经 Ctrl+Z 撤销，退役独立的 `DeletionSnapshot`/`restoreDeletion` 快照机制。
+- 持久化加载后冗余写回：`restoreWorkspace` 执行期间抑制订阅触发的 `saveWorkspace`，消除加载后 500ms 内把刚加载数据冗余写回 IndexedDB 的行为。
+
+### Changed
+- 明确曲线数据以引用形式进入 zundo 历史（方向 1 决策），修订 AGENTS.md 与 DECISIONS.md 相关文档与注释，新增 `uiStore_not_undoable`、`undo_cooloff_known_limitation` 决策记录。
+
 ## [0.7.0] - 2026-07-27
 
 ### Added
@@ -134,7 +144,8 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 ### Added
 - 首个 GitHub Pages 自动部署工作流（push to master 触发构建并发布）。
 
-[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/henlius-asd/autospectra-overlay/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.7.1
 [0.7.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.7.0
 [0.6.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.6.0
 [0.5.0]: https://github.com/henlius-asd/autospectra-overlay/releases/tag/v0.5.0
