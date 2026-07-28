@@ -16,6 +16,11 @@ const UI_PERSISTENCE_KEY = 'current_ui';
 // Debounce timer
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Guard: suppress subscribe-triggered saves while restoring. restoreWorkspace
+// calls setState on both stores, which would otherwise schedule a redundant
+// save of the just-loaded data 500ms later.
+let isRestoring = false;
+
 type CurveStoreState = ReturnType<typeof useCurveStore.getState>;
 
 /**
@@ -215,6 +220,7 @@ function saveWorkspace() {
  * Returns true if a saved workspace was found and restored.
  */
 export async function restoreWorkspace(): Promise<boolean> {
+  isRestoring = true;
   try {
     const snapshot = await loadPersisted<Record<string, unknown>>(PERSISTENCE_KEY);
 
@@ -241,6 +247,8 @@ export async function restoreWorkspace(): Promise<boolean> {
     }
   } catch (err) {
     console.warn('Failed to restore workspace:', err);
+  } finally {
+    isRestoring = false;
   }
   return false;
 }
@@ -249,8 +257,9 @@ export async function restoreWorkspace(): Promise<boolean> {
  * Initialize auto-save: subscribe to curveStore changes and persist to IndexedDB.
  */
 export function initPersistence() {
-  useCurveStore.subscribe(() => { saveWorkspace(); });
+  useCurveStore.subscribe(() => { if (isRestoring) return; saveWorkspace(); });
   useUiStore.subscribe((state, prev) => {
+    if (isRestoring) return;
     if (state.showGrid !== prev.showGrid || state.showXAxis !== prev.showXAxis || state.showYAxis !== prev.showYAxis || state.showLegend !== prev.showLegend || state.exportWithLegend !== prev.exportWithLegend || state.labelStyle !== prev.labelStyle || state.lineStyle !== prev.lineStyle || state.xRange[0] !== prev.xRange[0] || state.xRange[1] !== prev.xRange[1] || state.yZoomRange?.[0] !== prev.yZoomRange?.[0] || state.yZoomRange?.[1] !== prev.yZoomRange?.[1] || state.colorHistory.length !== prev.colorHistory.length) { saveWorkspace(); }
   });
 }

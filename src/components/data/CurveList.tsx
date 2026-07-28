@@ -41,8 +41,7 @@ export default function CurveList({
   const setCurveCategory = useCurveStore((s) => s.setCurveCategory);
   const setCurvesCategory = useCurveStore((s) => s.setCurvesCategory);
   const toggleCurveVisibility = useCurveStore((s) => s.toggleCurveVisibility);
-  const removeCurvesWithSnapshot = useCurveStore((s) => s.removeCurvesWithSnapshot);
-  const restoreDeletion = useCurveStore((s) => s.restoreDeletion);
+  const removeCurves = useCurveStore((s) => s.removeCurves);
 
   const selectedCurveId = useUiStore((s) => s.selectedCurveId);
   const setSelectedCurveId = useUiStore((s) => s.setSelectedCurveId);
@@ -179,19 +178,22 @@ export default function CurveList({
   );
 
   // --- Delete with Toast undo (no confirm anywhere) ---
+  // Undo unifies on zundo: the Toast "撤销" button calls temporal.undo(),
+  // the same channel as Ctrl+Z. Deletion is recorded in zundo history via
+  // the tracked set in removeCurves, so undo replays the pre-delete state.
   const deleteWithUndo = useCallback(
     (ids: string[], message: string) => {
-      const snap = removeCurvesWithSnapshot(ids);
+      removeCurves(ids);
       // Spec: deleted curves must leave the batch-selection set (lives in
       // uiStore, so curveStore can't reach it — clean up here).
       const removed = new Set(ids);
       setSelectedUnstagedIds(selectedUnstagedIds.filter((id) => !removed.has(id)));
       showToast(message, 'info', {
         label: '撤销',
-        onClick: () => restoreDeletion(snap),
+        onClick: () => useCurveStore.temporal.getState().undo(),
       });
     },
-    [removeCurvesWithSnapshot, restoreDeletion, showToast, selectedUnstagedIds, setSelectedUnstagedIds],
+    [removeCurves, showToast, selectedUnstagedIds, setSelectedUnstagedIds],
   );
 
   // --- Staging drag-reorder (within staging zone) + staged drag-out payload ---

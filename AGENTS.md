@@ -54,7 +54,7 @@ docs/                  # 项目文档
 ## 状态管理
 
 - **Zustand + zundo**：`curveStore.ts`（曲线数据、偏置、大括号、缩放）+ `uiStore.ts`（折叠、模式、UI 状态）。
-- **撤销/重做**：zundo 中间件自动记录，历史栈深度 50 步。原始曲线数据本身不进历史（仅存引用 ID），避免 IndexedDB 膨胀。
+- **撤销/重做**：zundo 中间件自动记录，历史栈深度 50 步。曲线数据以引用形式进入 zundo 历史（无 `partialize`，zundo 存引用非深拷贝，内存代价可控），删除/对齐/归一化均经 tracked `set` 入历史，`temporal.undo()` 可撤销任一。详见 `DECISIONS.md` #curve_data_in_zundo_history。
 - **持久化**：`persistence/` 通过 Zustand `subscribe` 自动监听并异步写入 IndexedDB（debounce 500ms），对组件层透明。
 - **缩放模型**：两层 `composite = globalScale * curveScales[id]`。归一化直接写入 `curveScales`，还原 = 清空所有 `curveScales`。（详见 DECISIONS.md #scaling_model_two_factor）
 

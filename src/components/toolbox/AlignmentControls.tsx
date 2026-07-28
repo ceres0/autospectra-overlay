@@ -106,7 +106,7 @@ export default function AlignmentControls() {
         }
       }
 
-      useCurveStore.setState({ offsets: newOffsets });
+      useCurveStore.getState().applyAlignmentOffsets(newOffsets);
       track('auto_overlay', { status: 'ok' });
 } catch (err) {
       console.error('对齐失败:', err);

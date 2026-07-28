@@ -146,7 +146,7 @@ describe('setCurveScale', () => {
       visibleCurves: { c1: true },
       stagingOrder: ['c1'],
     });
-    useCurveStore.getState().removeCurvesWithSnapshot(['c1']);
+    useCurveStore.getState().removeCurves(['c1']);
     expect(useCurveStore.getState().curveScales).toEqual({});
   });
 });
@@ -359,7 +359,7 @@ describe('categories & curveCategory', () => {
     expect(useCurveStore.getState().curveCategory[id]).toBe(CATEGORY_IDS.CE_SDS);
   });
 
-  it('removeCurvesWithSnapshot clears curveCategory mapping', () => {
+  it('removeCurves clears curveCategory mapping', () => {
     const curve: CurveData = {
       name: 'A',
       data: [[0, 1]] as DataPoint[],
@@ -369,7 +369,7 @@ describe('categories & curveCategory', () => {
     const id = Object.keys(useCurveStore.getState().curves)[0];
     expect(useCurveStore.getState().curveCategory[id]).toBe(CATEGORY_IDS.SEC);
 
-    useCurveStore.getState().removeCurvesWithSnapshot([id]);
+    useCurveStore.getState().removeCurves([id]);
     expect(useCurveStore.getState().curveCategory[id]).toBeUndefined();
   });
 
@@ -479,7 +479,7 @@ describe('categories & curveCategory', () => {
     expect(useCurveStore.getState().categories).toHaveLength(7);
   });
 
-  it('removeCurvesWithSnapshot deletes only non-staged curves, keeps staged', () => {
+  it('removeCurves deletes only non-staged curves, keeps staged', () => {
     const c1: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'a.cdf' } };
     const c2: CurveData = { name: 'B', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'b.cdf' } };
     const c3: CurveData = { name: 'C', data: [[0, 1]] as DataPoint[], metadata: { fileName: 'c.cdf' } };
@@ -489,7 +489,7 @@ describe('categories & curveCategory', () => {
     useCurveStore.getState().toggleCurveVisibility(id1);
     useCurveStore.getState().toggleCurveVisibility(id3);
 
-    useCurveStore.getState().removeCurvesWithSnapshot([id2]);
+    useCurveStore.getState().removeCurves([id2]);
 
     const curves = useCurveStore.getState().curves;
     expect(curves[id1]).toBeDefined(); // staged, kept
@@ -505,9 +505,14 @@ describe('categories & curveCategory', () => {
   });
 });
 
-describe('removeCurvesWithSnapshot / restoreDeletion', () => {
+describe('removeCurves / temporal.undo', () => {
   beforeEach(() => {
     useCurveStore.setState(CURVE_STORE_INITIAL);
+    vi.useFakeTimers();
+    useCurveStore.temporal.getState().clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   function seedCurves() {
@@ -519,18 +524,27 @@ describe('removeCurvesWithSnapshot / restoreDeletion', () => {
     return { idA, idB, idC };
   }
 
-  it('captures full snapshot and restores staged curve in original position', () => {
+  // Advance past the cool-off window so the discrete delete is fully landed
+  // in pastStates before we undo. A single tracked set is recorded
+  // immediately, but advancing avoids any pending-cool-off interference.
+  function land() {
+    vi.advanceTimersByTime(UNDO_COOL_OFF_MS + 1);
+  }
+
+  it('undo restores staged curve in original position', () => {
     const { idA, idB } = seedCurves();
     useCurveStore.getState().toggleCurveVisibility(idA);
     useCurveStore.getState().toggleCurveVisibility(idB);
+    land();
     // stagingOrder [A, B]; A is an alias + color override curve
-    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
+    useCurveStore.getState().removeCurves([idA]);
+    land();
 
     let s = useCurveStore.getState();
     expect(s.curves[idA]).toBeUndefined();
     expect(s.stagingOrder).toEqual([idB]);
 
-    useCurveStore.getState().restoreDeletion(snap);
+    useCurveStore.temporal.getState().undo();
     s = useCurveStore.getState();
     expect(s.curves[idA]).toBeDefined();
     expect(s.curves[idA].displayName).toBe('Alpha');
@@ -540,28 +554,33 @@ describe('removeCurvesWithSnapshot / restoreDeletion', () => {
     expect(s.curveCategory[idA]).toBeDefined();
   });
 
-  it('restores baselineId when the deleted curve was the baseline', () => {
+  it('undo restores baselineId when the deleted curve was the baseline', () => {
     const { idA, idB } = seedCurves();
     useCurveStore.getState().toggleCurveVisibility(idA);
     useCurveStore.getState().toggleCurveVisibility(idB);
+    land();
     // baseline = last visible in stagingOrder = idB
     expect(useCurveStore.getState().baselineId).toBe(idB);
 
-    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idB]);
+    useCurveStore.getState().removeCurves([idB]);
+    land();
     expect(useCurveStore.getState().baselineId).toBe(idA);
 
-    useCurveStore.getState().restoreDeletion(snap);
+    useCurveStore.temporal.getState().undo();
     expect(useCurveStore.getState().baselineId).toBe(idB);
   });
 
-  it('restores category mapping and offsets', () => {
+  it('undo restores category mapping and offsets', () => {
     const { idA } = seedCurves();
     const userCat = useCurveStore.getState().createCategory('批次1');
+    land();
     useCurveStore.getState().setCurveCategory(idA, userCat);
     useCurveStore.getState().setCurveOffset(idA, { xOffset: 5 });
+    land();
 
-    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
-    useCurveStore.getState().restoreDeletion(snap);
+    useCurveStore.getState().removeCurves([idA]);
+    land();
+    useCurveStore.temporal.getState().undo();
     const s = useCurveStore.getState();
     expect(s.curveCategory[idA]).toBe(userCat);
     expect(s.offsets[idA].xOffset).toBe(5);
@@ -570,26 +589,124 @@ describe('removeCurvesWithSnapshot / restoreDeletion', () => {
   it('bulk delete (all unstaged) restores every curve', () => {
     const { idA, idB, idC } = seedCurves();
     useCurveStore.getState().toggleCurveVisibility(idC);
+    land();
     const unstaged = [idA, idB];
-    const snap = useCurveStore.getState().removeCurvesWithSnapshot(unstaged);
+    useCurveStore.getState().removeCurves(unstaged);
+    land();
     let s = useCurveStore.getState();
     expect(Object.keys(s.curves)).toEqual([idC]);
 
-    useCurveStore.getState().restoreDeletion(snap);
+    useCurveStore.temporal.getState().undo();
     s = useCurveStore.getState();
     expect(s.curves[idA]).toBeDefined();
     expect(s.curves[idB]).toBeDefined();
     expect(s.stagingOrder).toEqual([idC]);
   });
 
-  it('restore does not clobber a curve that reappeared under the same id', () => {
+  it('undo rewinds the stack — a curve added after the delete is removed when rewinding past it', () => {
+    // Direction 1: undo replays past states stepwise (a rewind), unlike the
+    // old restoreDeletion which targeted only the deleted ids and left later
+    // additions alone (never-clobber). Curve ids embed timestamps in prod,
+    // so a same-id collision is impossible; this uses a distinct id to show
+    // the rewind semantics concretely.
+    const a: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[] };
+    useCurveStore.getState().addCurves([a]);
+    const idA = Object.keys(useCurveStore.getState().curves)[0];
+    land();
+    useCurveStore.getState().removeCurves([idA]);
+    land();
+    // Add a brand-new curve AFTER the delete.
+    const b: CurveData = { name: 'B', data: [[0, 2]] as DataPoint[] };
+    useCurveStore.getState().addCurves([b]);
+    const idB = Object.keys(useCurveStore.getState().curves).find((id) => id !== idA)!;
+    expect(idB).not.toBe(idA);
+    land();
+    expect(useCurveStore.getState().curves[idB]).toBeDefined();
+
+    // First undo reverts the addCurves(B): rewinds to the post-delete state
+    // (B gone, A still gone).
+    useCurveStore.temporal.getState().undo();
+    expect(useCurveStore.getState().curves[idB]).toBeUndefined();
+    expect(useCurveStore.getState().curves[idA]).toBeUndefined();
+
+    // Second undo reverts the delete: A restored.
+    useCurveStore.temporal.getState().undo();
+    expect(useCurveStore.getState().curves[idA]).toBeDefined();
+    expect(useCurveStore.getState().curves[idA].name).toBe('A');
+  });
+
+  it('delete is undoable after the Toast would have expired', () => {
+    // The Toast undo button now calls temporal.undo(); since the delete is in
+    // zundo history, Ctrl+Z works even past the 8s Toast window.
     const { idA } = seedCurves();
-    const snap = useCurveStore.getState().removeCurvesWithSnapshot([idA]);
-    // Simulate id being re-created with different data
-    useCurveStore.setState((s) => ({
-      curves: { ...s.curves, [idA]: { name: 'A-new', data: [] } },
-    }));
-    useCurveStore.getState().restoreDeletion(snap);
-    expect(useCurveStore.getState().curves[idA].name).toBe('A-new');
+    land();
+    useCurveStore.getState().removeCurves([idA]);
+    land();
+    // Simulate Toast expiry: > 8 seconds pass with no further action.
+    vi.advanceTimersByTime(10_000);
+    expect(useCurveStore.getState().curves[idA]).toBeUndefined();
+    useCurveStore.temporal.getState().undo();
+    expect(useCurveStore.getState().curves[idA]).toBeDefined();
+  });
+});
+
+describe('applyAlignmentOffsets / temporal.undo', () => {
+  beforeEach(() => {
+    useCurveStore.setState(CURVE_STORE_INITIAL);
+    vi.useFakeTimers();
+    useCurveStore.temporal.getState().clear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function land() {
+    vi.advanceTimersByTime(UNDO_COOL_OFF_MS + 1);
+  }
+
+  it('writes all target offsets in one atomic history entry', () => {
+    const a: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[] };
+    const b: CurveData = { name: 'B', data: [[0, 2]] as DataPoint[] };
+    const c: CurveData = { name: 'C', data: [[0, 3]] as DataPoint[] };
+    useCurveStore.getState().addCurves([a, b, c]);
+    const [idA, idB, idC] = Object.keys(useCurveStore.getState().curves);
+    land();
+
+    const before = useCurveStore.temporal.getState().pastStates.length;
+    useCurveStore.getState().applyAlignmentOffsets({
+      [idA]: { xOffset: 1, yOffset: 0 },
+      [idB]: { xOffset: 2, yOffset: 0 },
+      [idC]: { xOffset: 3, yOffset: 0 },
+    });
+    land();
+
+    const offsets = useCurveStore.getState().offsets;
+    expect(offsets[idA].xOffset).toBe(1);
+    expect(offsets[idB].xOffset).toBe(2);
+    expect(offsets[idC].xOffset).toBe(3);
+    // Exactly one new history entry for the whole batch.
+    expect(useCurveStore.temporal.getState().pastStates.length).toBe(before + 1);
+
+    // A single undo reverts ALL targets at once.
+    useCurveStore.temporal.getState().undo();
+    const after = useCurveStore.getState().offsets;
+    expect(after[idA].xOffset).toBe(0);
+    expect(after[idB].xOffset).toBe(0);
+    expect(after[idC].xOffset).toBe(0);
+  });
+
+  it('redo reapplies the alignment offsets', () => {
+    const a: CurveData = { name: 'A', data: [[0, 1]] as DataPoint[] };
+    useCurveStore.getState().addCurves([a]);
+    const [idA] = Object.keys(useCurveStore.getState().curves);
+    land();
+
+    useCurveStore.getState().applyAlignmentOffsets({ [idA]: { xOffset: 7, yOffset: 0 } });
+    land();
+    useCurveStore.temporal.getState().undo();
+    expect(useCurveStore.getState().offsets[idA].xOffset).toBe(0);
+
+    useCurveStore.temporal.getState().redo();
+    expect(useCurveStore.getState().offsets[idA].xOffset).toBe(7);
   });
 });

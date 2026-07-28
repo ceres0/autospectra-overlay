@@ -114,6 +114,37 @@
 
 ---
 
+## curve_data_in_zundo_history
+
+- **日期**：2026-07-28
+- **上下文**：`curveStore` 经 zundo `temporal` 包裹但无 `partialize`，默认追踪整个 state（含 `curves` 完整数据）。原 AGENTS.md 与 `curveStore.ts` 注释声称"raw curve data must not enter undo history"，与无 `partialize` 的实现矛盾——曲线数据其实早已进历史。删除撤销原走独立的 `DeletionSnapshot`/`restoreDeletion` 快照机制，与 `temporal.undo()` 形成两套互相打架的路径。
+- **决策**：方向 1——接受曲线数据以引用形式进入 zundo 历史。`removeCurves`（删除）与 `applyAlignmentOffsets`（对齐）均走 tracked `set` 入历史；Toast 撤销按钮改调 `temporal.undo()`，退役 `DeletionSnapshot`/`restoreDeletion`。curve id 含时间戳保证唯一，`temporal.undo()` 回放前态不会撞同名曲线，故无需原"never clobber"保护。
+- **替代方案**：方向 2（加 `partialize` 排除曲线、删除走旁路 setState 只由 Toast 撤销）会放弃 Ctrl+Z 撤销删除，与用户诉求矛盾；方向 3（墓园机制）改动过大。均否决。
+- **状态**：生效
+- **→ AGENTS.md**：撤销/重做段落已修订为方向 1 表述
+
+---
+
+## uiStore_not_undoable
+
+- **日期**：2026-07-28
+- **上下文**：`state-management` spec 规定 `uiStore` 不挂载 zundo。曾有人把"视图设置（showGrid/showXAxis 等）不可 Ctrl+Z 撤销"误判为 bug。
+- **决策**：`uiStore` 整体不进 zundo 历史——视图设置（showGrid/showXAxis/showYAxis/showLegend/labelStyle/lineStyle/xRange/yZoomRange）与纯 UI 态（面板折叠/interactionMode/selectionMode/selectedCurveId/colorHistory）均不可撤销。这是设计，非 bug：避免 Ctrl+Z 关面板/切模式等噪声淹没真正的数据操作历史。
+- **替代方案**：按字段细分（视图设置可撤销、纯 UI 态不可）——增加复杂度且视图设置撤销价值低，否决。
+- **状态**：生效（已知设计）
+
+---
+
+## undo_cooloff_known_limitation
+
+- **日期**：2026-07-28
+- **上下文**：zundo `handleSet` 的 400ms cool-off（`curveStore.ts:510-524`）会合并 cool-off 窗口内的连续 `set()`——新 state 覆写 `coolOffPending`，定时器到点只 flush 最后一份。对滑块拖拽是预期合并；但对快速离散动作（删除/对齐/切可见性间隔 <400ms）会丢中间帧，使该中间态不可单独撤销。
+- **决策**：本轮不修 cool-off。收窄需回归测试滑块/拖拽连续态，风险收益比不划算。
+- **替代方案（后续 P2 草案）**：给离散动作开 `commitNow` 通道——先 flush 当前 `coolOffPending` 再立即 `handleSet`，绕过合并；滑块仍走原 400ms 窗口。需按 action 标记区分离散 vs 连续，改动中等，留待后续。
+- **状态**：已知限制（未修）
+
+---
+
 ## Tauri 相关决策
 
 以下决策与 Tauri 桌面端相关，不在本文档重复，完整理由见 [TAURI_BUILD.md](TAURI_BUILD.md#技术决策) 和 [TAURI_BUILD.md](TAURI_BUILD.md#已知问题)：

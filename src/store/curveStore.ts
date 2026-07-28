@@ -21,21 +21,15 @@ export interface CurveOffsets {
 }
 
 /**
- * Full snapshot of everything destroyed by a delete operation, captured
- * before removal so a Toast "undo" can restore it exactly. Kept outside
- * zundo history by design (raw curve data must not enter undo history).
- * Held only by the toast closure; released when the toast expires.
+ * Undo-history model (Direction 1): curve data enters zundo history by
+ * reference. The store has no `partialize`, so the whole state — including
+ * `curves` (full CurveData) — is tracked by zundo. zundo stores references,
+ * not deep copies, so memory cost is bounded by `limit` (50 steps).
+ * Deletion/alignment/normalization all go through the tracked `set`, so
+ * `temporal.undo()` can revert any of them. Curve ids embed a timestamp
+ * (`${name}_${Date.now()}_${i}`) which guarantees uniqueness, so replaying a
+ * past state never collides with a curve created later.
  */
-export interface DeletionSnapshot {
-  curves: Record<string, CurveData>;
-  offsets: Record<string, CurveOffsets>;
-  curveScales: Record<string, number>;
-  curveScaleOffsets: Record<string, number>;
-  curveCategory: Record<string, string>;
-  visibleCurves: Record<string, boolean>;
-  stagingOrder: string[];
-}
-
 interface CurveState {
   curves: Record<string, CurveData>;
   offsets: Record<string, CurveOffsets>;
@@ -53,8 +47,7 @@ interface CurveState {
   curveCategory: Record<string, string>;
   // Actions
   addCurves: (newCurves: CurveData[]) => void;
-  removeCurvesWithSnapshot: (ids: string[]) => DeletionSnapshot;
-  restoreDeletion: (snapshot: DeletionSnapshot) => void;
+  removeCurves: (ids: string[]) => void;
   setBaseline: (id: string) => void;
   toggleCurveVisibility: (id: string) => void;
   setAllCurvesVisibility: (visible: boolean) => void;
@@ -74,6 +67,7 @@ interface CurveState {
   removePointLabel: (id: string) => void;
   updateBrace: (id: string, updates: Partial<BraceAnnotation>) => void;
   setCurveOffset: (id: string, offset: Partial<CurveOffsets>) => void;
+  applyAlignmentOffsets: (newOffsets: Record<string, CurveOffsets>) => void;
   toggleCurveLocked: (id: string) => void;
   createCategory: (name: string) => string;
   renameCategory: (id: string, name: string) => void;
@@ -146,30 +140,9 @@ export const useCurveStore = create<CurveState>()(
           return { curves, offsets, curveCategory };
         }),
 
-      removeCurvesWithSnapshot: (ids) => {
-        const state = useCurveStore.getState();
-        const idSet = new Set(ids.filter((id) => id in state.curves));
-        // Capture full pre-delete state for the affected curves (reference
-        // copies only — no structured clone, memory stays flat).
-        const snapshot: DeletionSnapshot = {
-          curves: {},
-          offsets: {},
-          curveScales: {},
-          curveScaleOffsets: {},
-          curveCategory: {},
-          visibleCurves: {},
-          stagingOrder: [...state.stagingOrder],
-        };
-        for (const id of idSet) {
-          snapshot.curves[id] = state.curves[id];
-          if (state.offsets[id]) snapshot.offsets[id] = state.offsets[id];
-          if (id in state.curveScales) snapshot.curveScales[id] = state.curveScales[id];
-          if (id in state.curveScaleOffsets) snapshot.curveScaleOffsets[id] = state.curveScaleOffsets[id];
-          if (state.curveCategory[id]) snapshot.curveCategory[id] = state.curveCategory[id];
-          if (state.visibleCurves[id]) snapshot.visibleCurves[id] = true;
-        }
-
+      removeCurves: (ids) =>
         set((s) => {
+          const idSet = new Set(ids.filter((id) => id in s.curves));
           const curves = { ...s.curves };
           const offsets = { ...s.offsets };
           const curveScales = { ...s.curveScales };
@@ -194,49 +167,6 @@ export const useCurveStore = create<CurveState>()(
             curveCategory,
             stagingOrder,
             baselineId: deriveBaseline(stagingOrder, visibleCurves),
-          };
-        });
-        return snapshot;
-      },
-
-      restoreDeletion: (snapshot) =>
-        set((s) => {
-          const curves = { ...s.curves };
-          const offsets = { ...s.offsets };
-          const curveScales = { ...s.curveScales };
-          const curveScaleOffsets = { ...s.curveScaleOffsets };
-          const visibleCurves = { ...s.visibleCurves };
-          const curveCategory = { ...s.curveCategory };
-          for (const [id, curve] of Object.entries(snapshot.curves)) {
-            // Never clobber a curve that reappeared under the same id.
-            if (id in curves) continue;
-            curves[id] = curve;
-            if (snapshot.offsets[id]) offsets[id] = snapshot.offsets[id];
-            if (id in snapshot.curveScales) curveScales[id] = snapshot.curveScales[id];
-            if (id in snapshot.curveScaleOffsets) curveScaleOffsets[id] = snapshot.curveScaleOffsets[id];
-            if (snapshot.curveCategory[id]) curveCategory[id] = snapshot.curveCategory[id];
-            if (snapshot.visibleCurves[id]) visibleCurves[id] = true;
-          }
-          // Restore staging order in original positions: take the snapshot's
-          // order and keep only ids that currently exist (restored + never
-          // deleted), then append any ids that were staged after the delete.
-          const restoredOrder = snapshot.stagingOrder.filter((id) => id in curves && visibleCurves[id]);
-          for (const id of s.stagingOrder) {
-            if (!restoredOrder.includes(id) && id in curves) restoredOrder.push(id);
-          }
-          // baselineId is always derived from stagingOrder + visibleCurves.
-          // Restoring the original staging positions automatically restores
-          // the pre-delete baseline — and never clobbers a baseline the user
-          // explicitly chose after the delete.
-          return {
-            curves,
-            offsets,
-            curveScales,
-            curveScaleOffsets,
-            visibleCurves,
-            curveCategory,
-            stagingOrder: restoredOrder,
-            baselineId: deriveBaseline(restoredOrder, visibleCurves),
           };
         }),
 
@@ -409,6 +339,8 @@ export const useCurveStore = create<CurveState>()(
         set((state) => ({
           offsets: { ...state.offsets, [id]: { ...state.offsets[id], ...offset } },
         })),
+      applyAlignmentOffsets: (newOffsets) =>
+        set((state) => ({ offsets: { ...state.offsets, ...newOffsets } })),
       toggleCurveLocked: (id) =>
         set((state) => ({ locked: { ...state.locked, [id]: !state.locked[id] } })),
 
