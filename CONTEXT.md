@@ -2,7 +2,7 @@
 
 > 补充 PRD 中未明确定义的术语，用于开发沟通。
 
-**交互模式 (Interaction Mode)**：改变用户与图表交互方式的互斥状态。包含区间标签放置、点标签放置、手动移动、框选缩放 4 种（互斥）；全局缩放与单曲线缩放可共存，但与上述 4 种互斥。
+**交互模式 (Interaction Mode)**：改变用户与图表交互方式的状态，实现为单一 `InteractionMode` 枚举（`src/types/interaction.ts`）：`select | brush | brace | pointLabel | move | zoomGlobal | zoomCurve`，同一时刻仅一个值，全部互斥。其中 brush（框选缩放）/ brace（区间标签放置）/ pointLabel（点标签放置）/ move（手动移动）为操作类模式，zoomGlobal（全局缩放）/ zoomCurve（单曲线缩放）为缩放类模式；「无缩放」对应 `select`。
 _Avoid_: 模式、工具模式
 
 **工具栏 (Toolbar)**：顶部栏，仅容纳需在看图表时快速访问的操作：撤销/重做、交互模式、导出、工作区管理。
@@ -23,13 +23,10 @@ _Avoid_: 参考线、参照线
 **归一化 (Normalization)**：将选定曲线的 Y 轴峰值缩放到与基准线峰值一致的操作。实现方式为写入 `curveScales[id]`（两乘数缩放模型），还原归一化 = 清空所有 `curveScales`。
 _Avoid_: 标准化、正则化
 
-**曲线缩放 (Curve Scale)**：作用于单条曲线 Y 轴的缩放倍率，存储于 `curveScales[id]`。最终倍率 = `globalScale * curveScales[id]`。
+**曲线缩放 (Curve Scale)**：作用于单条曲线 Y 轴的缩放倍率，存储于 `curveScales[id]`。最终倍率 = `globalScale * curveScales[id]`。缩放的交互入口见「交互模式」中的 zoomGlobal / zoomCurve。
 _Avoid_: 单曲线缩放因子、曲线倍率
 
-**缩放模式 (Scale Mode)**：滚轮/拖拽行为的三态枚举：全局缩放（所有曲线等比缩放）、单曲线缩放（仅选中的曲线缩放）、无（不响应缩放操作）。
-_Avoid_: 缩放工具、缩放状态
-
-**区间标签 (Brace)**：在 X 轴方向标注保留时间范围的大括号图形，渲染在 SVG 覆盖层上，随 dataZoom 事件物理粘随。数据结构含 `{ id, startX, endX, label }`。
+**区间标签 (Brace)**：在 X 轴方向标注保留时间范围的大括号图形，渲染在 SVG 覆盖层上，随 dataZoom 事件物理粘随。数据结构含 `{ id, type, startX, endX, label, y }`，其中 `y` 为大括号基线的绝对数据 Y 值，与点标签同一参照系。
 _Avoid_: 大括号、范围标注、Brace 标注
 
 **点标签 (Point Label)**：在曲线特定 X 位置标注的文本标签，悬浮于最高曲线上方，去除外框仅保留文字。

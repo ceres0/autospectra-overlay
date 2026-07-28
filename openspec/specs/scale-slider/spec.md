@@ -1,5 +1,7 @@
 # scale-slider Specification
 
+> 注意：本 spec 其余部分存在与现行代码的命名偏差（如 `globalScaleMode` 布尔、垂直滑条 UI 描述），整体待后续清理；「两个独立缩放按钮」一条已于 2026-07-28 修正为与代码一致的互斥模型。
+
 ## Purpose
 Y 轴缩放滑条，在选中曲线左侧显示垂直滑条，拖拽滑块实时缩放曲线。替代因 ECharts click 事件限制而不可用的峰值拖拽手柄。
 ## Requirements
@@ -114,17 +116,17 @@ Y 轴缩放滑条，在选中曲线左侧显示垂直滑条，拖拽滑块实时
 
 ### Requirement: 两个独立缩放按钮
 
-工具栏 SHALL 提供两个独立按钮：「全局缩放」和「单曲线缩放」，各自独立开关，不互斥。按 Esc 键 SHALL 取消选中曲线但不退出缩放模式。
+工具栏 SHALL 提供两个按钮：「全局缩放」和「单曲线缩放」。二者 SHALL 互斥：系统通过单一 `InteractionMode` 枚举管理交互模式，点击「全局缩放」将 `interactionMode` 设为 `'zoomGlobal'`，点击「单曲线缩放」设为 `'zoomCurve'`，激活其中一个 SHALL 替换另一个及其他所有交互模式。再次点击已激活的按钮 SHALL 退出回 `'select'`。按 Esc 键 SHALL 取消选中曲线（`selectedCurveId` 设为 null）但不退出缩放模式。
 
-#### Scenario: 独立开关
+#### Scenario: 激活全局缩放
 
 - **WHEN** 用户点击「全局缩放」按钮
-- **THEN** `globalScaleMode` 切换 on/off，不影响 `perCurveScaleMode`
+- **THEN** `interactionMode` 设为 `'zoomGlobal'`，滚轮调节 `globalScale`
 
-#### Scenario: 两者同时激活
+#### Scenario: 切换互斥
 
-- **WHEN** 用户先激活「全局缩放」，再激活「单曲线缩放」
-- **THEN** 两者都为 on，滚轮优先作用于选中曲线
+- **WHEN** 用户已激活「全局缩放」，再点击「单曲线缩放」
+- **THEN** `interactionMode` 从 `'zoomGlobal'` 替换为 `'zoomCurve'`，两种缩放模式 SHALL NOT 同时激活
 
 #### Scenario: Esc 取消选中
 

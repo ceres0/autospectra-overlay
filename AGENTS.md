@@ -80,7 +80,7 @@ docs/                  # 项目文档
 
 ## 禁止事项
 
-- 禁止任何将数据（曲线数据、文件名、批次号）发送至外部网络的 `fetch`/`ajax`/`websocket` 行为。
+- 禁止任何将数据（曲线数据、文件名、批次号）发送至外部网络的 `fetch`/`ajax`/`websocket` 行为。**唯一例外**：usage-tracking 埋点（`src/lib/track.ts`）——默认关闭（`VITE_TRACKING=1` 构建时才启用），仅发送白名单字段（`ext`/`count`/`status`/`reason`/`kind`/`errorType`），默认端点为同源相对路径 `/t/api/send`；白名单由 `src/lib/__tests__/track.test.ts` 钉住，完整契约见 `openspec/specs/usage-tracking/spec.md`。
 - 禁止引用外部 CDN 依赖——所有依赖通过 Vite 打包为纯静态资源。
 - 禁止 `engine/`、`parser/` 中引用 React 或 DOM API。
 - 禁止在 Store 中存储派生数据（偏置后的坐标）。
