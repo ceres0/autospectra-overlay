@@ -22,7 +22,7 @@ describe('parseAsc', () => {
 
   it('imports the first channel block and applies sampling and axis multipliers', () => {
     const content = [
-      'Version:\t3', 'Maxchannels:\t2', 'Sample ID:\tDemo',
+      'Version:\t3', 'Maxchannels:\t2', 'Sample ID:\tDemo', 'X Axis Title:\tSeconds',
       'Y Axis Title:\tAU\tPSI', 'Sampling Rate:\t2 Hz\t1 Hz',
       'X Axis Multiplier:\t0.5', 'Y Axis Multiplier:\t0.01\t1',
       '100', '200', '100', '900', '901', '902',
@@ -32,8 +32,18 @@ describe('parseAsc', () => {
     expect(curves[0]).toMatchObject({
       name: 'Demo - AU',
       data: [[0, 1], [0.25, 2], [0.5, 1]],
-      metadata: { maxChannels: '2', yAxisTitle: 'AU', sampleId: 'Demo' },
+      metadata: { maxChannels: '2', xAxisTitle: 'Seconds', yAxisTitle: 'AU', sampleId: 'Demo' },
     });
+  });
+
+  it('rejects incomplete ASC signals and invalid sampling parameters', () => {
+    const header = 'Version:\t3\nMaxchannels:\t1\n';
+    expect(parseAsc('x.asc', header + 'Sample ID:\t\nY Axis Multiplier:\t0.5\n4').curves[0].data).toEqual([[0, 2]]);
+    expect(() => parseAsc('x.asc', header)).toThrow('采样数据');
+    expect(() => parseAsc('x.asc', header + 'Sampling Rate:\t0 Hz\n1\n2')).toThrow('Sampling Rate');
+    expect(() => parseAsc('x.asc', header + 'X Axis Multiplier:\t-1\n1\n2')).toThrow('X Axis Multiplier');
+    expect(() => parseAsc('x.asc', header + '1\n\n2bad')).toThrow('第 5 行');
+    expect(() => parseAsc('x.asc', 'Version:\t3\nMaxchannels:\t-1\n1\n2')).toThrow('Maxchannels');
   });
 
   it.runIf(files.every(available))('parses all three real ASC files without error', () => {

@@ -2,16 +2,10 @@ import type { ParsedFile, CurveData } from '@/types';
 import { detectFormat, isEmpowerV2, EMPOWER_V2_KEYS } from './detectFormat';
 import { parseAsc } from './parseAsc';
 import { parseCdf } from './parseCdf';
+import { ParseError } from './parseError';
+import { sampleValue, splitFields } from './delimited';
 
-export class ParseError extends Error {
-  constructor(
-    message: string,
-    public line: number,
-  ) {
-    super(message);
-    this.name = 'ParseError';
-  }
-}
+export { ParseError };
 
 /**
  * Parse file content into a ParsedFile structure.
@@ -20,17 +14,14 @@ export class ParseError extends Error {
 export function parseFileContent(filename: string, content: string | ArrayBuffer): ParsedFile {
   const ext = filename.toLowerCase().split('.').pop() ?? '';
 
-  if (ext === 'asc') {
-    return parseAsc(filename, content as string);
-  }
-
   if (ext === 'cdf') {
-    return parseCdf(filename, content as ArrayBuffer);
+    if (typeof content === 'string') throw new ParseError('CDF 文件需要二进制数据', 0);
+    return parseCdf(filename, content);
   }
+  if (typeof content !== 'string') throw new ParseError('需要文本格式的采样数据', 0);
+  if (ext === 'asc') return parseAsc(filename, content);
 
-  // Strip UTF-8 BOM, then normalize line endings: \r\n → \n, \r → \n
-  const textContent = content as string;
-  const normalized = textContent.replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const allLines = normalized.split('\n');
 
   // ARW V2 dispatch: the new Empower export structure uses a different
@@ -39,10 +30,10 @@ export function parseFileContent(filename: string, content: string | ArrayBuffer
   // delegates to the V1 pipeline. We pass the RAW content (not the
   // already-normalized `allLines`) because the transform re-normalizes.
   if (isEmpowerV2(allLines, filename)) {
-    return parseEmpowerV2(filename, textContent);
+    return parseEmpowerV2(filename, content);
   }
 
-  const format = detectFormat(allLines);
+  const format = detectFormat(allLines, ext !== 'arw');
 
   // Merge file-level metadata: parsed ARW metadata + original filename
   const metadata: Record<string, string> = { ...format.metadata, fileName: filename };
@@ -50,116 +41,32 @@ export function parseFileContent(filename: string, content: string | ArrayBuffer
   // SampleName drives CurveData.name; fall back to stem of filename
   const sampleName = metadata.SampleName ?? filename.replace(/\.[^.]+$/, '');
 
-  // Extract data lines
-  const dataLines = allLines.slice(format.dataStartLine);
+  const { delimiter, columnCount, headerLine, dataStartLine } = format;
+  if (columnCount < 2) throw new ParseError('未找到采样数据，至少需要时间和响应值两列', 0);
+  const labels = headerLine >= 0 ? splitFields(allLines[headerLine], delimiter, headerLine + 1) : [];
+  const used = new Set<string>();
+  const curves: CurveData[] = Array.from({ length: columnCount - 1 }, (_, index) => {
+    const label = labels[index + 1] || 'Channel' + (index + 1);
+    const base = columnCount === 2 ? sampleName : sampleName + '_' + label;
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = base + ' (' + n + ')';
+    used.add(name);
+    return { name, data: [], metadata };
+  });
 
-  // Get column names
-  const columnNames = getColumnNames(
-    allLines,
-    format.hasHeader,
-    format.headerLine,
-    format.delimiter,
-    format.columnCount,
-  );
-
-  // Parse data rows
-  const curves = parseDataRows(dataLines, format.delimiter, columnNames, filename);
-
-  // Generate unique ID
-  const id = `${filename}_${Date.now()}`;
-
-  return {
-    id,
-    name: sampleName,
-    metadata,
-    curves: curves.map((c, idx) => ({
-      ...c,
-      name:
-        columnNames.length > 2
-          ? `${sampleName}_${columnNames[idx + 1]}`
-          : sampleName,
-      metadata,
-    })),
-  };
-}
-
-function getColumnNames(
-  allLines: string[],
-  hasHeader: boolean,
-  headerLine: number,
-  delimiter: string,
-  columnCount: number,
-): string[] {
-  if (hasHeader && headerLine >= 0) {
-    const headerParts = allLines[headerLine].split(delimiter).map((h) => h.trim());
-    return headerParts;
-  }
-
-  // Auto-generate column names
-  return Array.from({ length: columnCount }, (_, i) =>
-    i === 0 ? 'Time' : `Channel${i}`,
-  );
-}
-
-function parseDataRows(
-  dataLines: string[],
-  delimiter: string,
-  columnNames: string[],
-  filename: string,
-): CurveData[] {
-  if (columnNames.length < 2) {
-    throw new ParseError('数据至少需要 2 列（时间 + 指标）', 0);
-  }
-
-  const isMultiCurve = columnNames.length > 2;
-  const baseName = filename.replace(/\.[^.]+$/, '');
-
-  // Initialize curve data arrays
-  const curveArrays: [number, number][][] = Array.from(
-    { length: isMultiCurve ? columnNames.length - 1 : 1 },
-    () => [],
-  );
-
-  for (let i = 0; i < dataLines.length; i++) {
-    const line = dataLines[i].trim();
-    if (!line) continue;
-
-    const parts = line.split(delimiter);
-    if (parts.length < 2) continue;
-
-    const time = parseFloat(parts[0].trim());
-    if (isNaN(time)) {
-      throw new ParseError(`第 ${i + 1} 行解析失败：'${parts[0].trim()}' 不是有效数字`, i + 1);
+  for (let i = dataStartLine; i < allLines.length; i++) {
+    if (!allLines[i].trim()) continue;
+    const fields = splitFields(allLines[i], delimiter, i + 1);
+    if (fields.length !== columnCount) {
+      throw new ParseError('第 ' + (i + 1) + ' 行列数不符，应为 ' + columnCount + ' 列，实际为 ' + fields.length + ' 列', i + 1);
     }
-
-    if (isMultiCurve) {
-      for (let c = 1; c < parts.length; c++) {
-        const value = parseFloat(parts[c].trim());
-        if (isNaN(value)) {
-          throw new ParseError(
-            `第 ${i + 1} 行第 ${c + 1} 列解析失败：'${parts[c].trim()}' 不是有效数字`,
-            i + 1,
-          );
-        }
-        curveArrays[c - 1].push([time, value]);
-      }
-    } else {
-      const value = parseFloat(parts[1].trim());
-      if (isNaN(value)) {
-        throw new ParseError(
-          `第 ${i + 1} 行解析失败：'${parts[1].trim()}' 不是有效数字`,
-          i + 1,
-        );
-      }
-      curveArrays[0].push([time, value]);
+    const time = sampleValue(fields[0], i + 1, 1);
+    for (let c = 1; c < columnCount; c++) {
+      curves[c - 1].data.push([time, sampleValue(fields[c], i + 1, c + 1)]);
     }
   }
-
-  // Build CurveData array
-  return curveArrays.map((data, idx) => ({
-    name: isMultiCurve ? `${baseName}_${columnNames[idx + 1]}` : baseName,
-    data,
-  }));
+  if (!curves[0].data.length) throw new ParseError('文件不包含采样数据', dataStartLine + 1);
+  return { id: filename + '_' + Date.now(), name: sampleName, metadata, curves };
 }
 
 /**
@@ -246,7 +153,7 @@ export function transformEmpowerV2ToV1(content: string): {
 
   // 解析衔接行（Line 7）：Value7 x1
   const commentsValue = transitionTokens.slice(0, -1).join(' ');
-  const x1 = parseFloat(transitionTokens[transitionTokens.length - 1]);
+  const x1 = sampleValue(transitionTokens[transitionTokens.length - 1], transitionLineIdx + 1, transitionTokens.length);
 
   metadata[knownKeys[knownKeys.length - 1]] = commentsValue;
 
@@ -267,8 +174,8 @@ export function transformEmpowerV2ToV1(content: string): {
       continue;
     }
 
-    const y = parseFloat(tokens[0]);
-    const nextX = parseFloat(tokens[1]);
+    const y = sampleValue(tokens[0], i + 1, 1);
+    const nextX = sampleValue(tokens[1], i + 1, 2);
 
     // 数据点：(currentX, y)
     dataPoints.push([currentX, y]);

@@ -1,7 +1,7 @@
 # file-parser Specification
 
 ## Purpose
-TBD - created by archiving change phase-2-file-parser. Update Purpose after archive.
+定义文件导入和多通道解析流程，规定采样行、分隔符和明确时间表头的识别方法，以及部分字段缺失或文件格式异常时的错误报告方式。
 ## Requirements
 ### Requirement: 文件拖拽上传
 
@@ -44,44 +44,31 @@ TBD - created by archiving change phase-2-file-parser. Update Purpose after arch
 
 ### Requirement: 分隔符自动检测
 
-系统 SHALL 读取文件前 5 行，统计 Tab 和逗号出现次数，取多者为分隔符。
+系统 SHALL 从首个有效采样行确定逗号或 Tab 分隔符。前置注释的分隔符或数量不影响采样行识别。
 
-#### Scenario: Tab 分隔文件
-
-- **WHEN** 文件内容为 `0.0\t0.123\n0.1\t0.456`
-- **THEN** 分隔符检测为 Tab
-
-#### Scenario: 逗号分隔文件
-
-- **WHEN** 文件内容为 `0.0,0.123\n0.1,0.456`
-- **THEN** 分隔符检测为逗号
+#### Scenario: 逗号被注释遮蔽
+- **WHEN** CSV 的前 8 行仅含注释，采样行以逗号分隔
+- **THEN** 仍按逗号解析每个通道
 
 ### Requirement: 列数检测与曲线拆分
 
-系统 SHALL 按检测到的分隔符 split 首行数据，2 列判定为单曲线，≥3 列判定为多曲线（第一列为 Time，后续每列为独立曲线）。
+系统 SHALL 按数据行列数拆分曲线，第一列为 X。两列文件沿用样品名或文件名，多列文件优先采用明确时间表头给出的通道名，缺少表头时使用 Channel1、Channel2 等。数据区每个非空行必须列数一致，每个单元格必须为完整且有限的十进制数（支持科学计数法）。非法行 SHALL 报告物理行号，拒绝部分导入。
 
-#### Scenario: 两列单曲线
+#### Scenario: 多列通道
+- **WHEN** 输入 Time,Shifted,Reference 和多行三列数据
+- **THEN** 返回两条等长曲线，名称分别以 Shifted 和 Reference 结尾
 
-- **WHEN** 数据行有 2 列
-- **THEN** 解析为 1 个 `CurveData`，name 为文件名
-
-#### Scenario: 多列多曲线
-
-- **WHEN** 数据行有 4 列
-- **THEN** 解析为 3 个 `CurveData`（第 1 列为 Time，第 2-4 列为独立曲线），name 为 `文件名_列名`
-
-> **Removed**: 表头检测
-> **Reason**: There is no header detection. Letter-starting lines (e.g., `Time,ChannelA,ChannelB`) are classified as comment/metadata lines by `isCommentLine` (which matches `/^[a-zA-Z]/`) and are skipped. The `detectHeader` function only checks lines that are neither numeric nor comment-classified, so header rows starting with a letter are never detected as headers.
-> **Migration**: Remove the `Requirement: 表头检测` block and its scenarios from the main spec. Column names are auto-generated as `Time, Channel1, Channel2, ...` based on column count. No header row parsing occurs.
+#### Scenario: 不完整采样
+- **WHEN** 数据区第 10 行缺失列、含 1abc 或 1e999
+- **THEN** 解析失败并显示第 10 行，不能返回带缺口的测量序列
 
 ### Requirement: 文件头跳过与元数据标签解析
 
-系统 SHALL 自动跳过以 `#`、`//`、`[`、字母开头的注释/元数据行。以首个纯数字数据行为标签区与数据区的分界。`ParsedFile` 不包含 `tags` 字段；字母起始行被归类为注释/元数据行并跳过，仅 `"key"\t"value"` 格式的引号行进入 `metadata`。
+系统 SHALL 跳过文件头注释与非表头描述行，保留带引号的 ARW 键值元数据。以 Time、RT、Retention Time 或时间、保留时间等时间字段开头的显式表头可以命名其后通道，不能当作采样值。
 
-#### Scenario: 带 # 注释行的文件
-
-- **WHEN** 文件前 2 行为 `# Instrument: HPLC`, `# Date: 2024-01-15`，第 3 行起为数据
-- **THEN** 注释行被跳过，数据从第 3 行开始解析
+#### Scenario: 长元数据
+- **WHEN** 文件有多行注释、样品信息和显式表头
+- **THEN** 元数据与表头各自用于命名，只有后面的数值样本参与分析
 
 ### Requirement: 解析错误提示
 
@@ -148,4 +135,3 @@ TBD - created by archiving change phase-2-file-parser. Update Purpose after arch
 
 - **WHEN** FileReader 触发 onerror 事件
 - **THEN** 系统发送 `track('error', { errorType: 'read_file' })`
-

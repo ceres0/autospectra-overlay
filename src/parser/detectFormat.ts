@@ -1,3 +1,5 @@
+import { decimal, splitFields } from './delimited';
+
 export interface FormatInfo {
   delimiter: '\t' | ',';
   columnCount: number;
@@ -22,62 +24,34 @@ export const EMPOWER_V2_KEYS = [
   'Comments',
 ] as const;
 
-/**
- * Detect file format by scanning all lines for delimiter, data start, and metadata.
- * Returns FormatInfo with detected delimiter, column count, header info, and key-value metadata.
- */
-export function detectFormat(lines: string[]): FormatInfo {
-  const sampleLines = lines.slice(0, 5);
-  const delimiter = detectDelimiter(sampleLines);
-  const dataStartLine = findDataStartLine(lines);
-  const metadata = extractMetadata(lines, dataStartLine);
-  const headerInfo = detectHeader(lines, delimiter, dataStartLine);
+const timeHeading = /^(?:time|rt|retention\s*time|时间|保留时间)(?:\s*(?:\([^)]*\)|\[[^\]]*\]|\/\s*\w+))?$/i;
 
-  return {
-    delimiter,
-    columnCount: headerInfo.columnCount,
-    hasHeader: headerInfo.hasHeader,
-    headerLine: headerInfo.headerLine,
-    dataStartLine,
-    metadata,
-  };
-}
-
-function detectDelimiter(lines: string[]): '\t' | ',' {
-  let tabCount = 0;
-  let commaCount = 0;
-
-  for (const line of lines) {
-    tabCount += (line.match(/\t/g) || []).length;
-    commaCount += (line.match(/,/g) || []).length;
+/** Infer the separator from the signal section, not the number of commas in metadata. */
+export function detectFormat(lines: string[], allowHeading = true): FormatInfo {
+  let dataStartLine = lines.length;
+  let headerLine = -1;
+  let columnCount = 0;
+  let delimiter: FormatInfo['delimiter'] = '\t';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*(?:#|\/\/|\[)/.test(line)) continue;
+    const separator = line.includes('\t') ? '\t' : ',';
+    const split = line.indexOf(separator);
+    if (split < 0) continue;
+    const first = stripQuotes(line.slice(0, split));
+    const isHeading = allowHeading && timeHeading.test(first);
+    if (!isHeading && !decimal.test(first) && !/^[+-]?(NaN|Infinity)$/i.test(first)
+      && !(first === '' && decimal.test(line.split(separator)[1]?.trim()))) continue;
+    delimiter = separator;
+    columnCount = splitFields(line, delimiter, i + 1).length;
+    headerLine = isHeading ? i : -1;
+    dataStartLine = isHeading ? i + 1 : i;
+    break;
   }
-
-  return tabCount >= commaCount ? '\t' : ',';
-}
-
-function isNumericLine(line: string): boolean {
-  if (!line.trim()) return false;
-  const parts = line.split('\t').length > line.split(',').length
-    ? line.split('\t')
-    : line.split(',');
-  return parts.every((p) => {
-    const trimmed = p.trim();
-    if (!trimmed) return true; // empty cell is OK
-    // Match numbers: optional sign, digits, optional decimal, optional scientific notation
-    return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(trimmed);
-  });
-}
-
-function isCommentLine(line: string): boolean {
-  const trimmed = line.trim();
-  if (!trimmed) return false;
-  return (
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('//') ||
-    trimmed.startsWith('[') ||
-    trimmed.startsWith('"') ||
-    /^[a-zA-Z]/.test(trimmed)
-  );
+  return {
+    delimiter, columnCount, headerLine, hasHeader: headerLine >= 0, dataStartLine,
+    metadata: extractMetadata(lines, headerLine < 0 ? dataStartLine : headerLine),
+  };
 }
 
 function stripQuotes(s: string): string {
@@ -105,46 +79,6 @@ function extractMetadata(lines: string[], dataStartLine: number): Record<string,
     }
   }
   return metadata;
-}
-
-function findDataStartLine(lines: string[]): number {
-  for (let i = 0; i < lines.length; i++) {
-    if (isNumericLine(lines[i])) {
-      return i;
-    }
-  }
-  return 0;
-}
-
-function detectHeader(
-  lines: string[],
-  delimiter: '\t' | ',',
-  dataStartLine: number,
-): { hasHeader: boolean; headerLine: number; columnCount: number } {
-  // Check if the line just before data is a header
-  if (dataStartLine > 0) {
-    const candidateLine = lines[dataStartLine - 1];
-    if (candidateLine && !isNumericLine(candidateLine) && !isCommentLine(candidateLine)) {
-      const parts = candidateLine.split(delimiter);
-      return {
-        hasHeader: true,
-        headerLine: dataStartLine - 1,
-        columnCount: parts.length,
-      };
-    }
-  }
-
-  // No header found, use the first data line to determine column count
-  if (dataStartLine < lines.length) {
-    const parts = lines[dataStartLine].split(delimiter);
-    return {
-      hasHeader: false,
-      headerLine: -1,
-      columnCount: parts.length,
-    };
-  }
-
-  return { hasHeader: false, headerLine: -1, columnCount: 0 };
 }
 
 /**

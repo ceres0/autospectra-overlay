@@ -13,7 +13,7 @@ function readCdfFile(filename: string): ArrayBuffer {
 
 // Minimal NetCDF classic file without sample_name. Exercise netcdfjs itself on a
 // clean clone, including big-endian float decoding and the filename fallback.
-function syntheticCdf(): ArrayBuffer {
+function syntheticCdf(interval = 0.25, intensity = 5): ArrayBuffer {
   const bytes = Buffer.alloc(256);
   let cursor = bytes.write('CDF\x01');
   function words(...values: number[]) {
@@ -37,7 +37,7 @@ function syntheticCdf(): ArrayBuffer {
   const dataStart = cursor + 4; // One final offset field before the payload
   bytes.writeUInt32BE(dataStart, signalOffsetField);
   words(dataStart + 12);
-  for (const value of [1, 5, 1, 0.25]) cursor = bytes.writeFloatBE(value, cursor);
+  for (const value of [1, intensity, 1, interval]) cursor = bytes.writeFloatBE(value, cursor);
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + cursor);
 }
 
@@ -50,6 +50,13 @@ describe('parseCdf', () => {
 
   const available = (file: string) => existsSync(join(RAW_DATA_DIR, file));
   const withFirstSample = it.runIf(available(files[0]));
+
+  it('rejects unusable times and non-finite signal values', () => {
+    for (const interval of [0, -1, NaN, Infinity]) {
+      expect(() => parseCdf('x.cdf', syntheticCdf(interval))).toThrow('actual_sampling_interval');
+    }
+    expect(() => parseCdf('x.cdf', syntheticCdf(1, NaN))).toThrow('ordinate_values');
+  });
 
   it('imports a sampled signal and falls back to the filename without sample_name', () => {
     const { curves } = parseFileContent('demo.cdf', syntheticCdf());

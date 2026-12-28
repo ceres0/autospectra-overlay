@@ -1,5 +1,6 @@
 import type { ParsedFile, CurveData, DataPoint } from '@/types';
-import { ParseError } from './parseFile';
+import { ParseError } from './parseError';
+import { decimal, sampleValue } from './delimited';
 
 interface AscHeader {
   sampleId: string;
@@ -26,7 +27,7 @@ function parseAscHeader(lines: string[]): AscHeader {
     const trimmed = line.trim();
     if (!trimmed) continue;
     const tabIdx = trimmed.indexOf('\t');
-    if (tabIdx === -1) break;
+    if (tabIdx === -1) continue;
     const key = trimmed.slice(0, tabIdx).replace(/:$/, '').trim();
     const value = trimmed.slice(tabIdx + 1).trim();
     header[key] = value;
@@ -38,18 +39,31 @@ function parseAscHeader(lines: string[]): AscHeader {
 
   const yAxisTitles = header['Y Axis Title']?.split('\t') ?? [];
   const totalDataPoints = header['Total Data Points']?.split('\t').map(Number) ?? [];
-  const maxChannels = header['Maxchannels'] ? parseInt(header['Maxchannels'], 10) : yAxisTitles.length || 1;
+  const maxChannels = Number(header['Maxchannels']);
+  if (!Number.isSafeInteger(maxChannels) || maxChannels < 1) {
+    throw new ParseError('ASC 缺少有效的 Maxchannels 通道数', 1);
+  }
 
-  const xMultiplier = header['X Axis Multiplier'] ? parseFloat(header['X Axis Multiplier'].split('\t')[0]) : 1;
-  const yMultiplier = header['Y Axis Multiplier'] ? parseFloat(header['Y Axis Multiplier'].split('\t')[0]) : 1;
-  const samplingRateValue = header['Sampling Rate'] ? parseFloat(header['Sampling Rate'].split('\t')[0]) || 1 : 1;
+  function firstChannel(key: string) {
+    if (header[key] === undefined) return 1;
+    let text = header[key].split('\t')[0].trim();
+    if (key === 'Sampling Rate') text = text.replace(/\s*Hz$/i, '');
+    const value = Number(text);
+    if (!decimal.test(text) || !Number.isFinite(value) || (key !== 'Y Axis Multiplier' && value <= 0)) {
+      throw new ParseError('ASC 头部字段 ' + key + ' 无效', 1);
+    }
+    return value;
+  }
+  const xMultiplier = firstChannel('X Axis Multiplier');
+  const yMultiplier = firstChannel('Y Axis Multiplier');
+  const samplingRateValue = firstChannel('Sampling Rate');
 
   return {
     sampleId: header['Sample ID'] ?? '',
     maxChannels,
     samplingRate: header['Sampling Rate'] ?? '',
     samplingRateValue,
-    xAxisTitle: yAxisTitles[0] ?? 'Minutes',
+    xAxisTitle: header['X Axis Title']?.split('\t')[0] ?? 'Minutes',
     yAxisTitles,
     xAxisMultiplier: xMultiplier,
     yAxisMultiplier: yMultiplier,
@@ -67,9 +81,8 @@ function findDataStartLine(lines: string[]): number {
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     if (!trimmed) continue;
-    if (trimmed.includes('\t')) continue;
-    const num = parseFloat(trimmed);
-    if (!isNaN(num)) return i;
+    if (lines[i].includes('\t') && !decimal.test(trimmed)) continue;
+    if (/^[+\-.\d]|^(?:NaN|Infinity)$/i.test(trimmed)) return i;
   }
   return lines.length;
 }
@@ -83,7 +96,9 @@ export function parseAsc(filename: string, content: string): ParsedFile {
 
   const header = parseAscHeader(headerLines);
 
-  const dataLines = allLines.slice(dataStartLine).filter((l) => l.trim() !== '');
+  const dataLines: number[] = [];
+  for (let i = dataStartLine; i < allLines.length; i++) if (allLines[i].trim()) dataLines.push(i);
+  if (!dataLines.length) throw new ParseError('ASC 文件不包含采样数据', dataStartLine + 1);
   const totalPoints = header.totalDataPoints[0] || dataLines.length;
 
   if (dataLines.length % header.maxChannels !== 0) {
@@ -97,16 +112,13 @@ export function parseAsc(filename: string, content: string): ParsedFile {
   const auData: DataPoint[] = [];
 
   for (let i = 0; i < pointsPerChannel; i++) {
-    const lineIdx = i;
-    const rawY = parseFloat(dataLines[lineIdx].trim());
-    if (isNaN(rawY)) {
-      throw new ParseError(
-        `ASC 第 ${dataStartLine + lineIdx + 1} 行不是有效数字: '${dataLines[lineIdx].trim()}'`,
-        dataStartLine + lineIdx + 1,
-      );
-    }
+    const lineIdx = dataLines[i];
+    const rawY = sampleValue(allLines[lineIdx].trim(), lineIdx + 1, 1);
     const x = (i / header.samplingRateValue) * header.xAxisMultiplier;
     const y = rawY * header.yAxisMultiplier;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new ParseError('ASC 第 ' + (lineIdx + 1) + ' 行采样值超出数值范围', lineIdx + 1);
+    }
     auData.push([x, y]);
   }
 

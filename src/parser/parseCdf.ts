@@ -1,5 +1,5 @@
 import type { ParsedFile, CurveData, DataPoint } from '@/types';
-import { ParseError } from './parseFile';
+import { ParseError } from './parseError';
 import { NetCDFReader } from 'netcdfjs';
 
 function getGlobalAttr(reader: NetCDFReader, name: string): string {
@@ -12,26 +12,32 @@ function getDataVar(reader: NetCDFReader, name: string): number[] {
   if (!variable) {
     throw new ParseError(`CDF 文件缺少变量 ${name}`, 0);
   }
-  const data = reader.getDataVariable(name) as Float32Array | Float64Array | number[];
+  const data = reader.getDataVariable(name);
   if (!data || data.length === 0) {
     throw new ParseError(`CDF 变量 ${name} 为空`, 0);
   }
-  return Array.from(data);
+  return data.map(item => {
+    const number = Array.isArray(item) && item.length === 1 ? item[0] : item;
+    if (typeof number !== 'number' || !Number.isFinite(number)) {
+      throw new ParseError('CDF 变量 ' + name + ' 包含无效采样值', 0);
+    }
+    return number;
+  });
 }
 
 function safeGetDataVar(reader: NetCDFReader, name: string): number[] | null {
   const variable = reader.variables.find((v) => v.name === name);
   if (!variable) return null;
-  const data = reader.getDataVariable(name) as Float32Array | Float64Array | number[];
-  if (!data || data.length === 0) return null;
-  return Array.from(data);
+  const data = reader.getDataVariable(name).flat();
+  if (!data.length || !data.every(v => typeof v === 'number' && Number.isFinite(v))) return null;
+  return data.filter(v => typeof v === 'number');
 }
 
 function getPeakName(reader: NetCDFReader): string | null {
   const variable = reader.variables.find((v) => v.name === 'peak_name');
   if (!variable) return null;
   try {
-    const data = reader.getDataVariable('peak_name') as string[];
+    const data = reader.getDataVariable('peak_name');
     if (Array.isArray(data)) {
       return JSON.stringify(data);
     }
@@ -46,7 +52,7 @@ function parseCdfInternal(filename: string, buffer: ArrayBuffer): ParsedFile {
   try {
     reader = new NetCDFReader(buffer);
   } catch (e) {
-    throw new ParseError(`CDF 文件解析失败: ${(e as Error).message}`, 0);
+    throw new ParseError('CDF 文件解析失败：' + (e instanceof Error ? e.message : '文件头无效'), 0);
   }
 
   const sampleName = getGlobalAttr(reader, 'sample_name');
@@ -54,10 +60,13 @@ function parseCdfInternal(filename: string, buffer: ArrayBuffer): ParsedFile {
 
   const ordinateValues = getDataVar(reader, 'ordinate_values');
   const samplingInterval = getDataVar(reader, 'actual_sampling_interval');
+  if (samplingInterval[0] <= 0 || !Number.isFinite((ordinateValues.length - 1) * samplingInterval[0])) {
+    throw new ParseError('CDF 变量 actual_sampling_interval 无效', 0);
+  }
 
   const auData: DataPoint[] = ordinateValues.map((y, i) => {
     const x = i * samplingInterval[0];
-    return [x, y] as DataPoint;
+    return [x, y];
   });
 
   const metadata: Record<string, string> = {
@@ -121,6 +130,6 @@ export function parseCdf(filename: string, buffer: ArrayBuffer): ParsedFile {
     return parseCdfInternal(filename, buffer);
   } catch (e) {
     if (e instanceof ParseError) throw e;
-    throw new ParseError(`CDF 文件解析失败: ${(e as Error).message}`, 0);
+    throw new ParseError('CDF 文件解析失败：' + (e instanceof Error ? e.message : '文件结构无效'), 0);
   }
 }

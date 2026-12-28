@@ -1,26 +1,23 @@
 # robust-data-detection Specification
 
 ## Purpose
-鲁棒的数据起始行检测，支持任意长度的元数据头部。
+规定不同文本格式的数据区识别方式，兼容长元数据、仪器键值对和显式时间列名，防止异常样本被当成元数据或导致通道错位。
 ## Requirements
 ### Requirement: Data start line detection beyond 5-line sample window
-The system SHALL search the entire file to locate the first numeric data line, rather than limiting the search to a fixed 5-line sample window. When the file is identified as ARW V2 at `parseFileContent` entry, the system SHALL skip the generic `findDataStartLine` path entirely and use the V2-specific data-start detection defined in `arw-v2-parsing` (first line matching the two-column numeric pattern after the metadata block). There is no header row detection — `findDataStartLine` returns the first line where `isNumericLine` returns true, and `detectHeader` does not identify header rows for letter-starting lines (they are classified as comments by `isCommentLine`).
 
-#### Scenario: Metadata section longer than 5 lines (V1 / generic)
-- **WHEN** a non-V2 file has 7 metadata lines before the first numeric data line
-- **THEN** `findDataStartLine` returns 7 (0-indexed), correctly identifying line 7 as the first data row
+The parser SHALL scan beyond the first five lines. It shall distinguish an explicit time heading from metadata before parsing rows, and reject incomplete samples following the heading. An unheaded file starts at the first delimited candidate sample. ARW V2 continues to use its own format detector.
 
-#### Scenario: No metadata — data starts at line 0
-- **WHEN** a file has numeric data starting at line 0 without any metadata
-- **THEN** `findDataStartLine` returns 0
+#### Scenario: No header
+- **WHEN** the file starts with numeric samples
+- **THEN** row 1 becomes the first sample
 
-#### Scenario: Data with non-numeric leading lines (no header detection)
-- **WHEN** a file has letter-starting lines like `Time,ChannelA,ChannelB` followed by numeric data
-- **THEN** `findDataStartLine` returns the index of the first numeric data line (skipping the letter-starting lines as non-numeric); `detectHeader` does NOT identify the letter-starting line as a header (it is classified as a comment/metadata line by `isCommentLine`)
+#### Scenario: Long metadata and heading
+- **WHEN** more than five metadata lines precede a Time heading and numeric rows
+- **THEN** the time heading defines channel names and the data rows use their own delimiter
 
-#### Scenario: ARW V2 file bypasses generic detection
-- **WHEN** the input is identified as ARW V2 (see `arw-v2-parsing` 识别规则)
-- **THEN** `findDataStartLine` is not invoked for this file; data start is determined by `parseEmpowerV2` as the first line matching the two-column numeric pattern
+#### Scenario: ARW V2
+- **WHEN** the file is identified as ARW V2
+- **THEN** the V2 detector and transformer retain their separate dispatch
 
 ### Requirement: Quoted metadata line recognition
 The system SHALL recognize lines starting with a double-quote character (`"`) as non-data metadata lines. This rule applies only to the generic detection path; ARW V2 files do not contain quoted lines and are identified by the absence of `"` (see `arw-v2-parsing`).
@@ -43,4 +40,3 @@ The system SHALL strip surrounding double quotes from metadata keys and values b
 #### Scenario: Unquoted value preserved
 - **WHEN** a metadata value is already unquoted (e.g., `au`)
 - **THEN** the value is stored as-is
-
