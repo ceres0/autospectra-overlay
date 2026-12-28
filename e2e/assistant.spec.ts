@@ -61,8 +61,6 @@ test('an alignment plan updates the overlay only after confirmation and can be u
   await page.getByRole('button', { name: '生成计划' }).click();
   await expect(page.getByLabel('先按最大峰对齐')).toBeChecked();
   await expect(page.getByLabel('分析结果')).toHaveCount(0);
-  // Let the staging action leave the store's undo coalescing window.
-  await page.waitForTimeout(450);
   await page.getByRole('button', { name: '运行分析' }).click();
   await expect(page.getByText(/共 6 个峰/)).toBeVisible();
   await expect(page.getByText(/已对齐 · 横移 -0.45/)).toBeVisible();

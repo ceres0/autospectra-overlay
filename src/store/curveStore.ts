@@ -11,9 +11,20 @@ import {
 
 export const UNDO_COOL_OFF_MS = 400; // zundo handleSet cool-off window
 
-let coolOffTimer: ReturnType<typeof setTimeout> | null = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let coolOffPending: any = null;
+// Zustand calls zundo's handleSet synchronously. Only edits marked with the
+// same key may share the pre-gesture snapshot. Discrete actions never defer.
+let editKey: string | undefined;
+let lastEdit: { key: string; time: number } | undefined;
+
+function continuous(key: string | undefined, apply: () => void) {
+  const previous = editKey;
+  editKey = key;
+  try {
+    apply();
+  } finally {
+    editKey = previous;
+  }
+}
 
 export interface CurveOffsets {
   xOffset: number;
@@ -50,6 +61,7 @@ interface CurveState {
   removeCurves: (ids: string[]) => void;
   setBaseline: (id: string) => void;
   toggleCurveVisibility: (id: string) => void;
+  stageCurves: (ids: string[]) => void;
   setAllCurvesVisibility: (visible: boolean) => void;
   setLayerSpacing: (spacing: number) => void;
   setCurveScale: (id: string, scale: number) => void;
@@ -123,7 +135,10 @@ export const useCurveStore = create<CurveState>()(
           const curveCategory = { ...state.curveCategory };
 
           for (let i = 0; i < newCurves.length; i++) {
-            const id = `${newCurves[i].name}_${Date.now()}_${i}`;
+            const prefix = `${newCurves[i].name}_${Date.now()}_`;
+            let suffix = i;
+            while (Object.prototype.hasOwnProperty.call(curves, prefix + suffix)) suffix++;
+            const id = prefix + suffix;
             const curve = { ...newCurves[i] };
             curves[id] = curve;
             offsets[id] = { xOffset: 0, yOffset: 0 };
@@ -201,6 +216,22 @@ export const useCurveStore = create<CurveState>()(
           };
         }),
 
+      stageCurves: (ids) =>
+        set((state) => {
+          const visibleCurves = { ...state.visibleCurves };
+          const stagingOrder = [...state.stagingOrder];
+          const staged = new Set(stagingOrder);
+          let changed = false;
+          for (const id of ids) {
+            if (!state.curves[id] || visibleCurves[id]) continue;
+            visibleCurves[id] = true;
+            changed = true;
+            if (!staged.has(id)) stagingOrder.push(id);
+          }
+          if (!changed) return state;
+          return { visibleCurves, stagingOrder, baselineId: deriveBaseline(stagingOrder, visibleCurves) };
+        }),
+
       setAllCurvesVisibility: (visible) =>
         set((state) => {
           if (visible) {
@@ -219,21 +250,18 @@ export const useCurveStore = create<CurveState>()(
           return { visibleCurves: {}, stagingOrder: [], baselineId: null };
         }),
 
-        setLayerSpacing: (spacing) => set({ layerSpacing: spacing }),
+      setLayerSpacing: (spacing) => continuous('layer', () => set({ layerSpacing: spacing })),
 
       setCurveScale: (id, scale) =>
-        set((state) => ({
+        continuous('scale:' + id, () => set((state) => ({
           curveScales: { ...state.curveScales, [id]: scale },
-        })),
+        }))),
       setCurveScaleOffset: (id, offset) =>
-        set((state) => ({
+        continuous('scale-offset:' + id, () => set((state) => ({
           curveScaleOffsets: { ...state.curveScaleOffsets, [id]: offset },
-        })),
+        }))),
 
-      setGlobalScale: (s) =>
-        set(() => ({
-          globalScale: clampScale(s),
-        })),
+      setGlobalScale: (s) => continuous('global', () => set({ globalScale: clampScale(s) })),
 
       resetGlobalScale: () => set({ globalScale: 1 }),
 
@@ -320,11 +348,11 @@ export const useCurveStore = create<CurveState>()(
         })),
 
       updatePointLabel: (id, updates) =>
-        set((state) => ({
+        continuous('x' in updates || 'y' in updates ? 'point:' + id : undefined, () => set((state) => ({
           pointLabels: state.pointLabels.map((pl) =>
             pl.id === id ? { ...pl, ...updates } : pl,
           ),
-        })),
+        }))),
 
       removePointLabel: (id) =>
         set((state) => ({
@@ -332,13 +360,13 @@ export const useCurveStore = create<CurveState>()(
         })),
 
       updateBrace: (id, updates) =>
-        set((state) => ({
+        continuous('startX' in updates || 'endX' in updates || 'y' in updates ? 'brace:' + id : undefined, () => set((state) => ({
           braces: state.braces.map((b) => (b.id === id ? { ...b, ...updates } : b)),
-        })),
+        }))),
       setCurveOffset: (id, offset) =>
-        set((state) => ({
+        continuous('move:' + id, () => set((state) => ({
           offsets: { ...state.offsets, [id]: { ...state.offsets[id], ...offset } },
-        })),
+        }))),
       applyAlignmentOffsets: (newOffsets) =>
         set((state) => ({ offsets: { ...state.offsets, ...newOffsets } })),
       toggleCurveLocked: (id) =>
@@ -439,21 +467,18 @@ export const useCurveStore = create<CurveState>()(
     }),
     {
       limit: 50,
-      handleSet: (handleSet) => (state) => {
-        if (coolOffTimer) {
-          coolOffPending = state;
-          clearTimeout(coolOffTimer);
-        } else {
-          handleSet(state);
+      handleSet: (save) => (before, _replace, current) => {
+        if (before === current) return;
+        const now = Date.now();
+        if (!editKey || lastEdit?.key !== editKey || now < lastEdit.time || now - lastEdit.time >= UNDO_COOL_OFF_MS) {
+          save(before);
         }
-        coolOffTimer = setTimeout(() => {
-          coolOffTimer = null;
-          if (coolOffPending) {
-            handleSet(coolOffPending);
-            coolOffPending = null;
-          }
-        }, UNDO_COOL_OFF_MS);
+        lastEdit = editKey ? { key: editKey, time: now } : undefined;
       },
     },
   ),
 );
+
+// Undo, redo and clear all terminate a gesture. Saving the first snapshot also
+// triggers this subscription, before handleSet assigns the next edit key.
+useCurveStore.temporal.subscribe(() => { lastEdit = undefined; });

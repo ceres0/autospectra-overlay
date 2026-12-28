@@ -1,7 +1,7 @@
 # alignment-behavior Specification
 
 ## Purpose
-曲线对齐操作的行为规范，包括对齐幂等性、ROI 与可视范围同步、以及缩放状态保留。
+规定曲线对齐的范围、参考坐标、偏移方向和失败处理。对齐必须可重复，保留图表视口和锁定曲线，每批结果形成一条可撤销的操作记录。
 ## Requirements
 ### Requirement: 对齐操作不累积偏移量 (overwrite semantics)
 
@@ -125,10 +125,9 @@ ROI 范围 SHALL 跟随 `uiStore.xRange`。`xRange` 的写入来源 SHALL 为 EC
 - **WHEN** 实现试图用 `useCurveStore.setState({ offsets: newOffsets })` 提交对齐偏置
 - **THEN** 该路径绕过 zundo `handleSet`，对齐不入历史、Ctrl+Z 撤不掉，SHALL 被代码审查拒绝；提交 SHALL 改走 tracked action
 
-#### Scenario: 对齐紧跟前操作受 cool-off 已知限制
-
-- **WHEN** 用户在前一次操作后 <400ms 内立即执行一键对齐
-- **THEN** 受 zundo 400ms cool-off 影响，对齐可能与前操作合并为单条历史（丢中间帧）；该限制为已知设计（见 `undo_cooloff_known_limitation` 决策记录），本轮不修
+#### Scenario: 对齐紧跟前操作
+- **WHEN** 用户入叠后不到 400ms 立即执行对齐再撤销
+- **THEN** 仅撤销横移，曲线保留在叠图区
 
 ### Requirement: 互相关返回矫正位移
 互相关 SHALL 在有充分重叠的有效波形间寻找相关系数最高的位移，返回可直接加到目标横坐标的校正量。空、单点、常量或无有效匹配的 ROI SHALL 跳过偏置写入，保留原值。
@@ -140,4 +139,3 @@ ROI 范围 SHALL 跟随 `uiStore.xRange`。`xRange` 的写入来源 SHALL 为 EC
 #### Scenario: 平坦 ROI
 - **WHEN** 目标信号为常量
 - **THEN** 不写入虚假位移或非有限值
-
