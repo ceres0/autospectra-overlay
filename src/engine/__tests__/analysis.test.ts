@@ -33,16 +33,37 @@ describe('offline skills', () => {
     expect(runAnalysis({ ...input, plan }).rows[0].peaks).toHaveLength(0);
     plan.skill = 'detect';
     const result = runAnalysis({ ...input, plan });
+    expect(result.trace.map(t => t.tool)).toEqual(['read', 'detect']);
     expect(result.rows[0].peaks[0]).not.toHaveProperty('area');
     expect(result.summary).toBeUndefined();
   });
 
   it('rejects bad steps, unknown parameters, invalid numbers and missing data', () => {
+    expect(isAnalysisPlan({ ...defaultPlan, skill: '__proto__' })).toBe(false);
+    expect(isAnalysisPlan({ ...defaultPlan, skill: 'constructor' })).toBe(false);
     expect(isAnalysisPlan({ ...defaultPlan, skill: 'remove' })).toBe(false);
     expect(isAnalysisPlan({ ...defaultPlan, extra: 42 })).toBe(false);
     expect(isAnalysisPlan({ ...defaultPlan, minDistance: NaN })).toBe(false);
     expect(() => runAnalysis({ ...input, curves: [] })).toThrow('叠图');
     expect(() => runAnalysis({ ...input, plan: { ...defaultPlan, align: true } })).toThrow('两条');
+  });
+
+  it('records what ran, distinguishes failed reads from empty peaks, and skips dependent tools', () => {
+    const curves: AnalysisCurve[] = [
+      { ...signal, id: 'invalid', data: [[0, 0], [0, 1], [1, 2]] },
+      { ...signal, id: 'too-short', data: [[0, 0], [1, 2]] },
+      { ...signal, id: 'empty', data: [[0, 0], [1, 0], [2, 0]] },
+      signal,
+    ];
+    const report = runAnalysis({ ...input, curves });
+    expect(report.rows.map(row => row.failedAt)).toEqual(['read', 'detect', undefined, undefined]);
+    expect(report.trace).toEqual([
+      { tool: 'read', succeeded: 3, skipped: 0, failed: 1 },
+      { tool: 'detect', succeeded: 2, skipped: 1, failed: 1 },
+      { tool: 'integrate', succeeded: 1, skipped: 3, failed: 0 },
+      { tool: 'summarize', succeeded: 2, skipped: 2, failed: 0 },
+    ]);
+    expect(report.summary).toEqual({ failures: 2, empty: 1, peakCount: 2 });
   });
 
   it('aligns in the reference frame, preserving locked and invalid targets', () => {
@@ -70,6 +91,7 @@ describe('offline skills', () => {
       error: expect.stringContaining('至少'), xOffset: 8, pointCount: 0, alignment: 'skipped',
     });
     expect(result.rows[1]).toMatchObject({ xOffset: 0, pointCount: 3, alignment: 'aligned', totalArea: 8 });
+    expect(result.trace[1]).toEqual({ tool: 'align', succeeded: 1, skipped: 2, failed: 0 });
     expect(result.summary).toEqual({ failures: 1, empty: 0, peakCount: 2 });
   });
 

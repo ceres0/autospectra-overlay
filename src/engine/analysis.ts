@@ -1,7 +1,7 @@
-import { isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
+import { isAnalysisPlan, planSteps, type AnalysisPlan, type ToolId } from '@/types/analysis';
 import type { DataPoint } from '@/types/curve';
 import { roiMaxPeakAlignment } from './alignment';
-import { detectPeaks, integratePeaks, type Peak, type IntegratedPeak } from './peaks';
+import { detectPeaks, integratePeaks, validateData, type Peak, type IntegratedPeak } from './peaks';
 
 export interface AnalysisCurve {
   id: string;
@@ -24,11 +24,20 @@ export interface CurveResult {
   peaks: (Peak | IntegratedPeak)[];
   totalArea?: number;
   error?: string;
+  failedAt?: CurveTool;
+}
+
+export interface ToolRun {
+  tool: ToolId;
+  succeeded: number;
+  skipped: number;
+  failed: number;
 }
 
 export interface AnalysisResult {
   rows: CurveResult[];
   summary?: ReturnType<typeof summarize>;
+  trace: ToolRun[];
 }
 
 function summarize(rows: CurveResult[]) {
@@ -52,20 +61,54 @@ function countPoints(data: DataPoint[], range?: [number, number]) {
   return data.reduce((n, [x]) => n + Number(x >= range[0] && x <= range[1]), 0);
 }
 
-// Both raw signals are compared in the reference frame. Never reapply a previous shift.
-function align(row: CurveResult, curve: AnalysisCurve, reference: AnalysisCurve, roi?: [number, number]) {
-  if (curve === reference) row.alignment = 'reference';
-  else if (curve.locked) row.alignment = 'locked';
-  else {
-    const [start, end] = rawRange(roi, reference.xOffset) ?? [-Number.MAX_VALUE, Number.MAX_VALUE];
-    const match = roiMaxPeakAlignment.align(reference.data, curve.data, start, end);
-    const shift = reference.xOffset + match.xOffset;
-    if (match.correlationScore > 0 && Number.isFinite(shift)) {
-      row.xOffset = shift;
-      row.alignment = 'aligned';
-    } else row.alignment = 'skipped';
-  }
+type CurveTool = Exclude<ToolId, 'summarize'>;
+interface Context {
+  row: CurveResult;
+  curve: AnalysisCurve;
+  reference?: AnalysisCurve;
+  plan: AnalysisPlan;
+  roi?: [number, number];
 }
+
+const tools: Record<CurveTool, (context: Context) => 'succeeded' | 'skipped'> = {
+  read({ row, curve, roi }) {
+    if (!curve.data.length || !Number.isFinite(curve.xOffset)) throw new Error('至少需要一个有效采样点和有限横移');
+    validateData(curve.data);
+    row.pointCount = countPoints(curve.data, rawRange(roi, curve.xOffset));
+    return 'succeeded';
+  },
+  align({ row, curve, reference, roi }) {
+    if (curve === reference) row.alignment = 'reference';
+    else if (curve.locked) row.alignment = 'locked';
+    else if (!reference) row.alignment = 'skipped';
+    else {
+      // Never reapply a previous shift. Compare both raw signals in the reference frame.
+      const [start, end] = rawRange(roi, reference.xOffset) ?? [-Number.MAX_VALUE, Number.MAX_VALUE];
+      const match = roiMaxPeakAlignment.align(reference.data, curve.data, start, end);
+      const shift = reference.xOffset + match.xOffset;
+      if (match.correlationScore > 0 && Number.isFinite(shift)) {
+        row.xOffset = shift;
+        row.alignment = 'aligned';
+        row.pointCount = countPoints(curve.data, rawRange(roi, shift));
+      } else row.alignment = 'skipped';
+    }
+    return row.alignment === 'aligned' ? 'succeeded' : 'skipped';
+  },
+  detect({ row, curve, plan, roi }) {
+    row.peaks = detectPeaks(curve.data, {
+      minDistance: plan.minDistance,
+      minProminencePct: plan.minProminencePct,
+      range: rawRange(roi, row.xOffset),
+    });
+    return 'succeeded';
+  },
+  integrate({ row, curve }) {
+    const peaks = integratePeaks(curve.data, row.peaks);
+    row.peaks = peaks;
+    row.totalArea = peaks.reduce((sum, peak) => sum + peak.area, 0);
+    return peaks.length ? 'succeeded' : 'skipped';
+  },
+};
 
 export function runAnalysis({ curves, viewport, plan }: AnalysisInput): AnalysisResult {
   if (!isAnalysisPlan(plan)) throw new Error('请检查分析参数');
@@ -74,38 +117,50 @@ export function runAnalysis({ curves, viewport, plan }: AnalysisInput): Analysis
   const roi = plan.scope === 'viewport' ? viewport : undefined;
   if (roi && (!roi.every(Number.isFinite) || roi[1] <= roi[0])) throw new Error('请检查视口范围');
 
-  const reference = curves[curves.length - 1];
-  const rows = curves.map(curve => {
-    const { id, data, xOffset } = curve;
-    const row: CurveResult = { id, xOffset, pointCount: data.length, peaks: [] };
-    try {
-      if (plan.align) align(row, curve, reference, roi);
-      const range = rawRange(roi, row.xOffset);
-      row.pointCount = countPoints(data, range);
-      if (plan.skill === 'inspect') return row;
-      const peaks = detectPeaks(data, {
-        minDistance: plan.minDistance,
-        minProminencePct: plan.minProminencePct,
-        range,
-      });
-      if (plan.skill === 'detect') row.peaks = peaks;
-      else {
-        const integrated = integratePeaks(data, peaks);
-        row.peaks = integrated;
-        row.totalArea = integrated.reduce((sum, peak) => sum + peak.area, 0);
-      }
-    } catch (error) {
-      // A shift is provisional until this curve completes every requested step.
-      if (row.alignment === 'aligned') {
-        row.alignment = 'skipped';
-        row.xOffset = xOffset;
-        row.pointCount = countPoints(data, rawRange(roi, xOffset));
-      }
-      row.error = error instanceof Error ? error.message : '分析失败';
+  const rows: CurveResult[] = curves.map(({ id, data, xOffset }) =>
+    ({ id, xOffset, pointCount: data.length, peaks: [] }));
+  const result: AnalysisResult = { rows, trace: [] };
+  const baseline = curves.length - 1;
+  for (const tool of planSteps(plan)) {
+    const run: ToolRun = { tool, succeeded: 0, skipped: 0, failed: 0 };
+    result.trace.push(run);
+    if (tool === 'summarize') {
+      result.summary = summarize(rows);
+      run.skipped = result.summary.failures;
+      run.succeeded = rows.length - run.skipped;
+      continue;
     }
-    return row;
-  });
-  return { rows, summary: plan.skill === 'report' ? summarize(rows) : undefined };
+
+    const reference = rows[baseline].error ? undefined : curves[baseline];
+    for (const [index, row] of rows.entries()) {
+      if (row.error) {
+        run.skipped++;
+        continue;
+      }
+      const curve = curves[index];
+      try {
+        const outcome = tools[tool]({ row, curve, reference, plan, roi });
+        run[outcome]++;
+      } catch (error) {
+        // A shift is provisional until this curve completes every requested step.
+        if (row.alignment === 'aligned') {
+          row.alignment = 'skipped';
+          row.xOffset = curve.xOffset;
+          row.pointCount = countPoints(curve.data, rawRange(roi, curve.xOffset));
+          const alignment = result.trace.find(step => step.tool === 'align');
+          if (alignment) {
+            alignment.succeeded--;
+            alignment.skipped++;
+          }
+        }
+        row.failedAt = tool;
+        row.error = error instanceof Error ? error.message : '分析失败';
+        row.peaks = [];
+        run.failed++;
+      }
+    }
+  }
+  return result;
 }
 
 export type WorkerResult = { result: AnalysisResult } | { error: string };

@@ -29,7 +29,7 @@ export interface IntegratedPeak extends Peak {
 
 type Candidate = Pick<Peak, 'apex' | 'prominence'>;
 
-function validateData(data: DataPoint[]) {
+export function validateData(data: DataPoint[]) {
   let previous = -Infinity;
   for (const [x, y] of data) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('采样点必须是有限数值');

@@ -60,12 +60,16 @@ export function createApp(db: DatabaseSync, dist: string, model?: string) {
       return;
     }
     if (body.mode === 'ollama') planning = true;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once('close', abort);
     try {
-      const plan = await planInstruction(body.instruction, body.mode, model);
-      res.json({ mode: body.mode, plan });
+      const plan = await planInstruction(body.instruction, body.mode, model, controller.signal);
+      if (!controller.signal.aborted) res.json({ mode: body.mode, plan });
     } catch (error) {
-      next(error);
+      if (!controller.signal.aborted) next(error);
     } finally {
+      res.off('close', abort);
       if (body.mode === 'ollama') planning = false;
     }
   });

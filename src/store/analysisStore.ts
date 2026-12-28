@@ -5,11 +5,15 @@ import { reviseBounds } from '@/engine/review';
 import { defaultPlan, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 import { useCurveStore, useUiStore } from './index';
 import { track } from '@/lib/track';
+import { generatePlan, type PlannerMode } from '@/lib/assistant';
 
 interface Session {
   plan: AnalysisPlan;
   workspaceRevision: number;
   pending: boolean;
+  planning: boolean;
+  propose: (instruction: string, mode: PlannerMode) => Promise<boolean>;
+  cancelPlanning: () => void;
   result?: AnalysisResult;
   error?: string;
   curveIndex: number;
@@ -38,8 +42,17 @@ export function analysisInput(plan: AnalysisPlan): AnalysisInput {
 // It holds only indices and scalar measurements. The raw points stay in curveStore.
 export const useAnalysisStore = create<Session>((set, get) => {
   let current: Worker | undefined;
+  let planner: AbortController | undefined;
+
+  function cancelPlanning() {
+    if (!planner) return;
+    planner.abort();
+    planner = undefined;
+    set({ planning: false });
+  }
 
   function clear() {
+    cancelPlanning();
     current?.terminate();
     current = undefined;
     set({ pending: false, result: undefined, error: undefined, curveIndex: 0, peakIndex: 0 });
@@ -71,12 +84,34 @@ export const useAnalysisStore = create<Session>((set, get) => {
     plan: defaultPlan,
     workspaceRevision: 0,
     pending: false,
+    planning: false,
+    cancelPlanning,
+    async propose(instruction, mode) {
+      if (get().pending || planner) return false;
+      const request = new AbortController();
+      planner = request;
+      set({ planning: true });
+      try {
+        const next = await generatePlan(instruction, mode, request.signal);
+        if (request.signal.aborted) return false;
+        planner = undefined;
+        set({ planning: false });
+        get().configure(next);
+        return true;
+      } catch (error) {
+        if (request.signal.aborted) return false;
+        planner = undefined;
+        set({ planning: false });
+        throw error;
+      }
+    },
     curveIndex: 0,
     peakIndex: 0,
     reviewOpen: false,
     setReviewOpen: reviewOpen => set({ reviewOpen }),
     selectPeak: (curveIndex, peakIndex) => set({ curveIndex, peakIndex }),
     adjustBounds(bounds) {
+      cancelPlanning();
       const { result, plan, curveIndex, peakIndex } = get();
       const row = result?.rows[curveIndex];
       if (!result || !row) return;
@@ -96,6 +131,7 @@ export const useAnalysisStore = create<Session>((set, get) => {
       set({ plan });
     },
     run() {
+      if (planner) return;
       clear();
       const input = analysisInput(get().plan);
       if (!isAnalysisPlan(input.plan)) {

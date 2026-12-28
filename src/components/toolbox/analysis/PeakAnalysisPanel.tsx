@@ -1,6 +1,6 @@
 import { useCurveStore, useUiStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
-import { defaultPlan, isAnalysisPlan, planSteps, toolLabels } from '@/types/analysis';
+import { defaultPlan, isAnalysisPlan, isSkill, planSteps, skills, toolLabels } from '@/types/analysis';
 import PeakReview, { fmt } from './PeakReview';
 import { assistantMode } from '@/lib/assistant';
 import AssistantControls from './AssistantControls';
@@ -8,7 +8,7 @@ import AssistantControls from './AssistantControls';
 const field = 'mt-1 w-full bg-surface-raised border border-line-strong rounded-md px-2 py-1.5 text-ink tabular-nums';
 
 export default function PeakAnalysisPanel() {
-  const { plan, configure, pending, error, result, run, cancel, workspaceRevision } = useAnalysisStore();
+  const { plan, configure, pending, planning, error, result, run, cancel, workspaceRevision } = useAnalysisStore();
   const count = useCurveStore(s => s.stagingOrder.filter(id => s.visibleCurves[id] && s.curves[id]).length);
   const range = useUiStore(s => s.xRange);
   const invalid: boolean = !isAnalysisPlan(plan);
@@ -25,14 +25,11 @@ export default function PeakAnalysisPanel() {
       <fieldset disabled={pending} className="grid grid-cols-2 gap-2 min-w-0">
         <label>分析任务
           <select className={field} value={plan.skill} onChange={({ target: { value } }) => {
-            if (value === 'inspect' || value === 'detect' || value === 'integrate' || value === 'report') {
+            if (isSkill(value)) {
               configure({ ...(invalid ? { ...defaultPlan, scope: plan.scope, align: plan.align } : plan), skill: value });
             }
           }}>
-            <option value="inspect">读取概况</option>
-            <option value="detect">仅识别峰</option>
-            <option value="integrate">逐峰积分</option>
-            <option value="report">积分与汇总</option>
+            {Object.entries(skills).map(([id, skill]) => <option key={id} value={id}>{skill.label}</option>)}
           </select>
         </label>
         <label>分析范围
@@ -72,7 +69,7 @@ export default function PeakAnalysisPanel() {
           : needsReference ? <p>对齐至少需要两条可见曲线。</p>
             : invalid && <p role="alert" className="text-danger-ink">突出度应为 0–100%，最小峰距应为非负数。</p>}
         <button className="rounded-md bg-accent-strong py-2 font-medium text-white disabled:bg-line-strong disabled:text-ink-muted"
-          disabled={!count || invalid || needsReference} onClick={pending ? cancel : run}>
+          disabled={planning || !count || invalid || needsReference} onClick={pending ? cancel : run}>
           {pending ? '取消分析' : result ? '重新分析' : '运行分析'}
         </button>
         {error && <p role="alert" className="text-danger-ink">{error}</p>}

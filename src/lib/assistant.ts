@@ -22,13 +22,14 @@ function isMethod(value: unknown): value is SavedMethod {
     && 'createdAt' in value && Number.isSafeInteger(value.createdAt);
 }
 
-async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: object) {
+async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: object, signal?: AbortSignal) {
   if (!assistantMode()) throw new Error('请在本机助手中使用此功能。');
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(path === 'plan' ? 95_000 : 5_000);
     response = await fetch('/api/v1/' + path, {
       method, mode: 'same-origin', credentials: 'omit', redirect: 'error',
-      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(path === 'plan' ? 95_000 : 5_000),
+      referrerPolicy: 'no-referrer', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -42,8 +43,8 @@ async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: obje
   return data;
 }
 
-export async function generatePlan(instruction: string, mode: PlannerMode) {
-  const data = await call('plan', 'POST', { instruction, mode });
+export async function generatePlan(instruction: string, mode: PlannerMode, signal: AbortSignal) {
+  const data = await call('plan', 'POST', { instruction, mode }, signal);
   if (!data || !('mode' in data) || data.mode !== mode || !('plan' in data) || !isAnalysisPlan(data.plan)) {
     throw new Error('收到无效计划，请检查服务配置。');
   }

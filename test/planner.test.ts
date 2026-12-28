@@ -95,6 +95,31 @@ describe('structured Ollama planner', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('rejects unsupported actions and explicit single-curve or custom ranges before invoking the model', async () => {
+    for (const text of ['给曲线起个名字', '把曲线发到邮箱然后积分', '只分析第一条曲线', '在 2 到 5 分钟内积分', '先做互相关再积分']) {
+      await expect(local(text)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rejects silent omission of alignment and unwanted integration in free-form requests', async () => {
+    mockChat({ supported: true, ...defaultPlan, scope: 'viewport', skill: 'detect' });
+    await expect(local('先对齐再看屏幕里有哪些峰，别积分')).rejects.toMatchObject({ status: 502 });
+    mockChat({ supported: true, ...defaultPlan, scope: 'viewport', skill: 'integrate', align: true });
+    await expect(local('先对齐再看屏幕里有哪些峰，别积分')).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('passes cancellation to Ollama and stops before submitting the instruction', async () => {
+    const controller = new AbortController();
+    request.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
+      options?.signal?.addEventListener('abort', () => reject(new Error('closed')));
+    }));
+    const job = planInstruction('积分', 'ollama', 'qwen2.5:1.5b', controller.signal);
+    controller.abort();
+    await expect(job).rejects.toMatchObject({ name: 'PlannerError' });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('does not forward text to aliases with unknown or remote model metadata', async () => {
     for (const info of [{}, { ...metadata, remote_host: 'remote' },
       { ...metadata, model_info: { remote_host: 'remote' } },
