@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { useCurveStore, useUiStore } from '@/store';
 import BraceOverlay from './BraceOverlay';
+import PeakOverlay from './PeakOverlay';
 import PointLabelOverlay from './PointLabelOverlay';
 import ManualMoveOverlay from './ManualMoveOverlay';
 import HudShortcuts from '@/components/ui/HudShortcuts';
@@ -872,6 +873,7 @@ legend: {
         </div>
       )}
       <HudShortcuts />
+      <PeakOverlay chart={chartInstance} yRange={visibleYRange} yRangeForLayer={yAxisFullRange.yRangeForLayer} />
       <BraceOverlay
         width={chartDims.width}
         height={chartDims.height}

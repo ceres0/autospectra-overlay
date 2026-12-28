@@ -23,6 +23,8 @@ export interface Peak {
 export interface IntegratedPeak extends Peak {
   area: number;
   areaPct: number;
+  /** Only present when the reviewer changed an automatic integration interval. */
+  automatic?: Pick<IntegratedPeak, 'left' | 'right' | 'area'>;
 }
 
 type Candidate = Pick<Peak, 'apex' | 'prominence'>;
@@ -181,6 +183,7 @@ export function integratePeaks(data: DataPoint[], peaks: Peak[]): IntegratedPeak
   });
   return peaks.map((peak, i) => ({
     ...peak,
+    height: correctedHeight(data, peak.left, peak.right, peak.apex),
     area: areas[i],
     areaPct: total > 0 ? (areas[i] / total) * 100 : 0,
   }));

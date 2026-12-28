@@ -24,6 +24,12 @@ export default function AssistantControls({ initialMode }: { initialMode: Planne
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const chosen = methods.find(item => item.id === selected);
+  useEffect(() => {
+    if (pending) {
+      setMessage('');
+      setError('');
+    }
+  }, [pending]);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;

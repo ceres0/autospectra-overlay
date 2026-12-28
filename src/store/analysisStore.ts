@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import AnalysisWorker from '@/workers/analysis.worker?worker';
-import type { AnalysisInput, AnalysisResult, WorkerResult } from '@/engine/analysis';
+import { rawRange, type AnalysisInput, type AnalysisResult, type WorkerResult } from '@/engine/analysis';
+import { reviseBounds } from '@/engine/review';
 import { defaultPlan, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 import { useCurveStore, useUiStore } from './index';
 import { track } from '@/lib/track';
@@ -11,6 +12,12 @@ interface Session {
   pending: boolean;
   result?: AnalysisResult;
   error?: string;
+  curveIndex: number;
+  peakIndex: number;
+  reviewOpen: boolean;
+  setReviewOpen: (open: boolean) => void;
+  selectPeak: (curveIndex: number, peakIndex: number) => void;
+  adjustBounds: (bounds: [number, number] | null) => void;
   configure: (plan: AnalysisPlan) => void;
   run: () => void;
   cancel: () => void;
@@ -35,7 +42,7 @@ export const useAnalysisStore = create<Session>((set, get) => {
   function clear() {
     current?.terminate();
     current = undefined;
-    set({ pending: false, result: undefined, error: undefined });
+    set({ pending: false, result: undefined, error: undefined, curveIndex: 0, peakIndex: 0 });
   }
 
   function finish(input: AnalysisInput, message: WorkerResult) {
@@ -46,15 +53,13 @@ export const useAnalysisStore = create<Session>((set, get) => {
     }
     if (input.plan.align) {
       const state = useCurveStore.getState();
-      const offsets = { ...state.offsets };
-      let changed = false;
+      const offsets: typeof state.offsets = {};
       for (const row of message.result.rows) {
-        if (!row.error && row.alignment === 'aligned' && offsets[row.id]?.xOffset !== row.xOffset) {
-          offsets[row.id] = { xOffset: row.xOffset, yOffset: offsets[row.id]?.yOffset ?? 0 };
-          changed = true;
+        if (!row.error && row.alignment === 'aligned' && state.offsets[row.id]?.xOffset !== row.xOffset) {
+          offsets[row.id] = { xOffset: row.xOffset, yOffset: state.offsets[row.id]?.yOffset ?? 0 };
         }
       }
-      if (changed) {
+      if (Object.keys(offsets).length) {
         state.applyAlignmentOffsets(offsets);
         track('auto_overlay', { status: 'ok' });
       }
@@ -66,6 +71,21 @@ export const useAnalysisStore = create<Session>((set, get) => {
     plan: defaultPlan,
     workspaceRevision: 0,
     pending: false,
+    curveIndex: 0,
+    peakIndex: 0,
+    reviewOpen: false,
+    setReviewOpen: reviewOpen => set({ reviewOpen }),
+    selectPeak: (curveIndex, peakIndex) => set({ curveIndex, peakIndex }),
+    adjustBounds(bounds) {
+      const { result, plan, curveIndex, peakIndex } = get();
+      const row = result?.rows[curveIndex];
+      if (!result || !row) return;
+      const data = useCurveStore.getState().curves[row.id].data;
+      const roi = plan.scope === 'viewport' ? useUiStore.getState().xRange : undefined;
+      const revised = reviseBounds(data, row, peakIndex, bounds, rawRange(roi, row.xOffset));
+      const rows = result.rows.map(r => r === row ? revised : r);
+      set({ result: { ...result, rows } });
+    },
     cancel: clear,
     resetSession() {
       clear();
@@ -104,9 +124,10 @@ useCurveStore.subscribe((state, before) => {
   const session = useAnalysisStore.getState();
   if (state.curves !== before.curves && !Object.keys(state.curves).length) {
     session.configure(defaultPlan);
-  } else if (state.curves !== before.curves || state.offsets !== before.offsets
-    || state.stagingOrder !== before.stagingOrder || state.visibleCurves !== before.visibleCurves
-    || (session.plan.align && state.locked !== before.locked)) {
+  } else if (state.stagingOrder !== before.stagingOrder || state.visibleCurves !== before.visibleCurves
+    || (session.plan.align && state.locked !== before.locked)
+    || ((state.curves !== before.curves || state.offsets !== before.offsets) && state.stagingOrder.some(id =>
+      state.curves[id]?.data !== before.curves[id]?.data || state.offsets[id]?.xOffset !== before.offsets[id]?.xOffset))) {
     session.cancel();
   }
 });

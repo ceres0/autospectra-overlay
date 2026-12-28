@@ -37,3 +37,66 @@ test('offline analysis, review and CSV stay synchronized with the viewport', asy
   await expect(run).toBeDisabled();
   expect(requests).toEqual([]);
 });
+
+test('edits on raw samples preserve automatic measurements and restore them without moving the view', async ({ page }) => {
+  await prepareChartWithFullExtent(page);
+  const panel = page.getByRole('button', { name: '峰分析' });
+  await panel.click();
+  await page.getByRole('button', { name: '运行分析' }).click();
+  const output = page.getByRole('region', { name: '分析结果' });
+  const marker = page.getByTestId('review-apex');
+  await expect(marker).toBeVisible();
+  const initial = await marker.getAttribute('cx');
+  await output.getByRole('button', { name: '调整边界' }).click();
+  await output.getByLabel('左界（原始 X）').fill('22');
+  await output.getByRole('button', { name: '应用并重算' }).click();
+  await expect(output.getByRole('alert')).toContainText('两侧');
+  await expect(output).toContainText('总面积 533');
+  await output.getByLabel('左界（原始 X）').fill('17.1');
+  await output.getByLabel('右界（原始 X）').fill('26');
+  await output.getByRole('button', { name: '应用并重算' }).click();
+  await expect(output).toContainText('总面积 227');
+  await expect(output).toContainText('自动面积 533');
+  await expect(marker).toHaveAttribute('cx', initial!);
+  const downloaded = page.waitForEvent('download');
+  await output.getByRole('button', { name: '导出 CSV' }).click();
+  const csv = await readFile(await (await downloaded).path(), 'utf8');
+  expect(csv).toMatch(/,17,22,26,.*"手动",13,30,533/);
+  await panel.click();
+  await expect(marker).toHaveCount(0);
+  await panel.click();
+  await output.getByRole('button', { name: '恢复自动边界' }).click();
+  await expect(output).toContainText('总面积 533');
+  await expect(output.getByRole('button', { name: '恢复自动边界' })).toHaveCount(0);
+});
+
+test('the selected apex follows an aligned trace across zoom, curve selection and panel resize', async ({ page }) => {
+  await page.goto('');
+  await page.locator('input[type=file]').first().setInputFiles('test/fixtures/demo.csv');
+  await page.getByTitle('将该文件夹全部曲线纳入叠图区').click();
+  await page.getByRole('button', { name: '峰分析' }).click();
+  await page.getByLabel('先按最大峰对齐').check();
+  await page.getByRole('button', { name: '运行分析' }).click();
+  const marker = page.getByTestId('review-apex');
+  const output = page.getByRole('region', { name: '分析结果' });
+  await output.getByRole('button', { name: '6.45', exact: true }).click();
+  await expect(page.getByRole('img', { name: '当前峰与积分基线' })).toContainText('峰 2 · X 6');
+  const xFraction = async () => marker.evaluate(el =>
+    (Number(el.getAttribute('cx')) - 60) / (el.closest('svg')!.getBoundingClientRect().width - 108));
+  await expect.poll(xFraction).toBeCloseTo(0.5, 2);
+  const y1 = Number(await marker.getAttribute('cy'));
+  await setStoreXRange(page, [3, 7]);
+  await expect.poll(xFraction).toBeCloseTo(0.75, 2);
+  await output.getByLabel('复核曲线').selectOption('1');
+  await output.getByRole('button', { name: '6', exact: true }).click();
+  await expect.poll(xFraction).toBeCloseTo(0.75, 2);
+  expect(Number(await marker.getAttribute('cy'))).toBeLessThan(y1);
+  const width = await page.locator('canvas').first().evaluate(el => el.clientWidth);
+  await page.getByRole('button', { name: '折叠数据区' }).click();
+  await expect.poll(() => page.locator('canvas').first().evaluate(el => el.clientWidth)).toBeGreaterThan(width + 100);
+  await expect.poll(xFraction).toBeCloseTo(0.75, 2);
+  await page.getByRole('button', { name: '展开数据区' }).click();
+  await page.getByTitle('移出叠图区（曲线回到原文件夹，不删除）').first().click();
+  await expect(marker).toHaveCount(0);
+  await expect(output).toHaveCount(0);
+});

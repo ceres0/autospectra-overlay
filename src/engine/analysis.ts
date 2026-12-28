@@ -41,7 +41,7 @@ function summarize(rows: CurveResult[]) {
 }
 
 /** Preserve inclusive endpoints when subtracting a display shift, e.g. 0.3 - 0.1. */
-function rawRange(roi: [number, number] | undefined, offset: number): [number, number] | undefined {
+export function rawRange(roi: [number, number] | undefined, offset: number): [number, number] | undefined {
   if (!roi || offset === 0) return roi;
   const tolerance = (x: number) => 4 * Number.EPSILON * Math.max(Math.abs(x), Math.abs(offset));
   return [roi[0] - offset - tolerance(roi[0]), roi[1] - offset + tolerance(roi[1])];
