@@ -2,6 +2,7 @@ import { useStore } from 'zustand';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import { useCurveStore } from '@/store';
 import { useUiStore } from '@/store';
+import { useAnalysisStore } from '@/store/analysisStore';
 import { exportChartImage } from '@/components/chart/exportImage';
 import { buildWorkspaceSnapshot, applyWorkspaceSnapshot } from '@/persistence';
 import Dropdown from '@/components/ui/Dropdown';
@@ -136,6 +137,7 @@ export default function Toolbar() {
         selectedUnstagedIds: [],
         collapsedCategories: {},
       });
+      useAnalysisStore.getState().resetSession();
       useCurveStore.temporal.getState().clear();
     } catch {
       useUiStore.getState().showToast('工作区文件解析失败', 'error');
@@ -146,6 +148,7 @@ export default function Toolbar() {
     if (!confirm('确认新建工作区？曲线数据与分类保留，叠图状态、偏移、缩放、标注、层间距、锁定与视口将被清空。')) return;
     resetWorkspace();
     resetUiForNewWorkspace();
+    useAnalysisStore.getState().resetSession();
     useCurveStore.temporal.getState().clear();
   };
 

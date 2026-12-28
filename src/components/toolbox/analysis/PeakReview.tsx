@@ -19,13 +19,19 @@ function PeakProfile({ data, peak }: { data: DataPoint[]; peak: Peak }) {
   const ys = indices.map(i => data[i][1]);
   const lo = Math.min(...ys);
   const hi = Math.max(...ys);
-  const x = (i: number) => 6 + 238 * (data[i][0] - data[left][0]) / (data[right][0] - data[left][0]);
-  const y = (i: number) => 72 - 62 * (data[i][1] - lo) / (hi - lo);
+  const fraction = (i: number) => (data[i][0] - data[left][0]) / (data[right][0] - data[left][0]);
+  const x = (i: number) => 6 + 238 * fraction(i);
+  const y = (i: number) => 72 - 62 * ((data[i][1] - lo) / (hi - lo));
   const points = indices.map(i => x(i) + ',' + y(i)).join(' ');
+  // SVG Y increases downward. Clip only the fill to the integration baseline.
+  const fill = indices.map(i => {
+    const baseline = y(left) + (y(right) - y(left)) * fraction(i);
+    return x(i) + ',' + Math.min(y(i), baseline);
+  }).join(' ');
   return (
     <figure className="rounded-lg border border-line bg-surface-raised p-2">
       <svg role="img" aria-label="原始峰形与直线基线" viewBox="0 0 250 80" className="w-full h-20">
-        <polygon points={points} className="fill-accent/10" />
+        <polygon points={fill} className="fill-accent/10" />
         <polyline points={points} strokeWidth="1.75" className="fill-none stroke-accent-strong" />
         <line x1={x(left)} x2={x(right)} y1={y(left)} y2={y(right)} strokeDasharray="4 3" className="stroke-ink-muted" />
         <circle cx={x(apex)} cy={y(apex)} r="3" className="fill-accent-strong" />
@@ -37,7 +43,7 @@ function PeakProfile({ data, peak }: { data: DataPoint[]; peak: Peak }) {
   );
 }
 
-const alignLabel = { locked: '已锁定', reference: '基准线', aligned: '已对齐', skipped: '无法匹配，已跳过对齐' };
+const alignLabel = { locked: '已锁定', reference: '基准线', aligned: '已对齐', skipped: '已跳过对齐，保留原横移' };
 const pageSize = 8;
 
 export default function PeakReview() {

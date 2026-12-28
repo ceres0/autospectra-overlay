@@ -40,16 +40,25 @@ function summarize(rows: CurveResult[]) {
   };
 }
 
+/** Preserve inclusive endpoints when subtracting a display shift, e.g. 0.3 - 0.1. */
+function rawRange(roi: [number, number] | undefined, offset: number): [number, number] | undefined {
+  if (!roi || offset === 0) return roi;
+  const tolerance = (x: number) => 4 * Number.EPSILON * Math.max(Math.abs(x), Math.abs(offset));
+  return [roi[0] - offset - tolerance(roi[0]), roi[1] - offset + tolerance(roi[1])];
+}
+
+function countPoints(data: DataPoint[], range?: [number, number]) {
+  if (!range) return data.length;
+  return data.reduce((n, [x]) => n + Number(x >= range[0] && x <= range[1]), 0);
+}
+
 // Both raw signals are compared in the reference frame. Never reapply a previous shift.
 function align(row: CurveResult, curve: AnalysisCurve, reference: AnalysisCurve, roi?: [number, number]) {
   if (curve === reference) row.alignment = 'reference';
   else if (curve.locked) row.alignment = 'locked';
   else {
-    const match = roiMaxPeakAlignment.align(
-      reference.data, curve.data,
-      roi ? roi[0] - reference.xOffset : -Number.MAX_VALUE,
-      roi ? roi[1] - reference.xOffset : Number.MAX_VALUE,
-    );
+    const [start, end] = rawRange(roi, reference.xOffset) ?? [-Number.MAX_VALUE, Number.MAX_VALUE];
+    const match = roiMaxPeakAlignment.align(reference.data, curve.data, start, end);
     const shift = reference.xOffset + match.xOffset;
     if (match.correlationScore > 0 && Number.isFinite(shift)) {
       row.xOffset = shift;
@@ -71,13 +80,13 @@ export function runAnalysis({ curves, viewport, plan }: AnalysisInput): Analysis
     const row: CurveResult = { id, xOffset, pointCount: data.length, peaks: [] };
     try {
       if (plan.align) align(row, curve, reference, roi);
-      if (roi) row.pointCount = data.reduce((n, [x]) =>
-        n + Number(x >= roi[0] - row.xOffset && x <= roi[1] - row.xOffset), 0);
+      const range = rawRange(roi, row.xOffset);
+      row.pointCount = countPoints(data, range);
       if (plan.skill === 'inspect') return row;
       const peaks = detectPeaks(data, {
         minDistance: plan.minDistance,
         minProminencePct: plan.minProminencePct,
-        range: roi && [roi[0] - row.xOffset, roi[1] - row.xOffset],
+        range,
       });
       if (plan.skill === 'detect') row.peaks = peaks;
       else {
@@ -86,6 +95,12 @@ export function runAnalysis({ curves, viewport, plan }: AnalysisInput): Analysis
         row.totalArea = integrated.reduce((sum, peak) => sum + peak.area, 0);
       }
     } catch (error) {
+      // A shift is provisional until this curve completes every requested step.
+      if (row.alignment === 'aligned') {
+        row.alignment = 'skipped';
+        row.xOffset = xOffset;
+        row.pointCount = countPoints(data, rawRange(roi, xOffset));
+      }
       row.error = error instanceof Error ? error.message : '分析失败';
     }
     return row;

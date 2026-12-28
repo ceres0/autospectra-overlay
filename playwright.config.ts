@@ -21,7 +21,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
-  webServer: {
+  webServer: [{
     // Pin a dedicated port (strictPort) so a stale/leftover dev server on the
     // default 5173 never collides with the e2e loop.
     command: 'npm run dev -- --port 5180 --strictPort',
@@ -30,5 +30,12 @@ export default defineConfig({
     timeout: 60_000,
     stdout: 'ignore',
     stderr: 'pipe',
-  },
+  }, {
+    // Exercise the actual production entry point without reading the user's local methods.
+    command: 'npm run assistant',
+    env: { ASSISTANT_PORT: '5181', ASSISTANT_DB: ':memory:', OLLAMA_MODEL: '', VITE_TRACKING: '0' },
+    url: 'http://127.0.0.1:5181/autospectra-overlay/',
+    reuseExistingServer: false,
+    timeout: 120_000,
+  }],
 });

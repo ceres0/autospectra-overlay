@@ -68,6 +68,9 @@ analytics.db
 analytics.db-wal
 analytics.db-shm
 
+# Local analysis methods
+methods.sqlite*
+
 # RAW DATA
 raw_data/
 

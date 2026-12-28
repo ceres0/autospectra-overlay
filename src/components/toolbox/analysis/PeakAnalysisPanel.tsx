@@ -2,15 +2,18 @@ import { useCurveStore, useUiStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { defaultPlan, isAnalysisPlan, planSteps, toolLabels } from '@/types/analysis';
 import PeakReview, { fmt } from './PeakReview';
+import { assistantMode } from '@/lib/assistant';
+import AssistantControls from './AssistantControls';
 
 const field = 'mt-1 w-full bg-surface-raised border border-line-strong rounded-md px-2 py-1.5 text-ink tabular-nums';
 
 export default function PeakAnalysisPanel() {
-  const { plan, configure, pending, error, result, run, cancel } = useAnalysisStore();
+  const { plan, configure, pending, error, result, run, cancel, workspaceRevision } = useAnalysisStore();
   const count = useCurveStore(s => s.stagingOrder.filter(id => s.visibleCurves[id] && s.curves[id]).length);
   const range = useUiStore(s => s.xRange);
   const invalid: boolean = !isAnalysisPlan(plan);
   const needsReference = plan.align && count < 2;
+  const mode = assistantMode();
 
   return (
     <div className="flex flex-col gap-3 pt-1 text-xs text-ink-muted">
@@ -18,6 +21,7 @@ export default function PeakAnalysisPanel() {
         <span>可见曲线 · {count} 条</span>
         <span className="text-ink-muted">原始信号</span>
       </div>
+      {mode && <AssistantControls initialMode={mode} key={workspaceRevision} />}
       <fieldset disabled={pending} className="grid grid-cols-2 gap-2 min-w-0">
         <label>分析任务
           <select className={field} value={plan.skill} onChange={({ target: { value } }) => {
@@ -63,6 +67,7 @@ export default function PeakAnalysisPanel() {
         {plan.align && <p>以末条可见曲线为基准，跳过锁定曲线。</p>}
       </div>
       <div className="flex flex-col gap-1.5">
+        <p aria-label="执行计划" className="leading-relaxed">{planSteps(plan).map(step => toolLabels[step]).join(' → ')}</p>
         {!count ? <p>请在左侧勾选曲线加入叠图区。</p>
           : needsReference ? <p>对齐至少需要两条可见曲线。</p>
             : invalid && <p role="alert" className="text-danger-ink">突出度应为 0–100%，最小峰距应为非负数。</p>}
@@ -70,7 +75,6 @@ export default function PeakAnalysisPanel() {
           disabled={!count || invalid || needsReference} onClick={pending ? cancel : run}>
           {pending ? '取消分析' : result ? '重新分析' : '运行分析'}
         </button>
-        {result && <p className="leading-relaxed">{planSteps(plan).map(step => toolLabels[step]).join(' → ')}</p>}
         {error && <p role="alert" className="text-danger-ink">{error}</p>}
       </div>
       {result && <PeakReview />}

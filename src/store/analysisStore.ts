@@ -7,12 +7,14 @@ import { track } from '@/lib/track';
 
 interface Session {
   plan: AnalysisPlan;
+  workspaceRevision: number;
   pending: boolean;
   result?: AnalysisResult;
   error?: string;
   configure: (plan: AnalysisPlan) => void;
   run: () => void;
   cancel: () => void;
+  resetSession: () => void;
 }
 
 export function analysisInput(plan: AnalysisPlan): AnalysisInput {
@@ -47,7 +49,7 @@ export const useAnalysisStore = create<Session>((set, get) => {
       const offsets = { ...state.offsets };
       let changed = false;
       for (const row of message.result.rows) {
-        if (row.alignment === 'aligned' && offsets[row.id]?.xOffset !== row.xOffset) {
+        if (!row.error && row.alignment === 'aligned' && offsets[row.id]?.xOffset !== row.xOffset) {
           offsets[row.id] = { xOffset: row.xOffset, yOffset: offsets[row.id]?.yOffset ?? 0 };
           changed = true;
         }
@@ -62,8 +64,13 @@ export const useAnalysisStore = create<Session>((set, get) => {
 
   return {
     plan: defaultPlan,
+    workspaceRevision: 0,
     pending: false,
     cancel: clear,
+    resetSession() {
+      clear();
+      set(s => ({ plan: defaultPlan, workspaceRevision: s.workspaceRevision + 1 }));
+    },
     configure(plan) {
       clear();
       set({ plan });

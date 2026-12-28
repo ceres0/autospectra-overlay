@@ -16,6 +16,16 @@ describe('offline skills', () => {
     expect(result.summary).toEqual({ peakCount: 1, empty: 0, failures: 0 });
   });
 
+  it('keeps decimal endpoints when translating an inclusive viewport back to raw time', () => {
+    const curve: AnalysisCurve = {
+      ...signal, data: [[0, 0], [0.1, 2], [0.2, 0], [0.20001, 50]], xOffset: 0.1,
+    };
+    const result = runAnalysis({
+      curves: [curve], viewport: [0.1, 0.3], plan: { ...defaultPlan, scope: 'viewport' },
+    });
+    expect(result.rows[0]).toMatchObject({ pointCount: 3, peaks: [{ apex: 1 }], totalArea: 0.2 });
+  });
+
   it('allows reading or detection without running integration', () => {
     const plan = { ...defaultPlan };
     plan.skill = 'inspect';
@@ -44,6 +54,23 @@ describe('offline skills', () => {
       [0, 'aligned'], [8, 'locked'], [8, 'skipped'], [2, 'reference'],
     ]);
     expect(signal.xOffset).toBe(8);
+  });
+
+  it('rolls back the offset and viewport count only for targets that fail after alignment', () => {
+    const reference: AnalysisCurve = { ...signal, id: 'ref', xOffset: 0, data: [[0, 0], [1, 8], [2, 0]] };
+    const result = runAnalysis({
+      curves: [
+        { ...signal, id: 'short', data: [[0, 2], [1, 1]] },
+        { ...reference, id: 'valid', xOffset: 4 },
+        reference,
+      ],
+      viewport: [0, 2], plan: { ...defaultPlan, align: true, scope: 'viewport' },
+    });
+    expect(result.rows[0]).toMatchObject({
+      error: expect.stringContaining('至少'), xOffset: 8, pointCount: 0, alignment: 'skipped',
+    });
+    expect(result.rows[1]).toMatchObject({ xOffset: 0, pointCount: 3, alignment: 'aligned', totalArea: 8 });
+    expect(result.summary).toEqual({ failures: 1, empty: 0, peakCount: 2 });
   });
 
   it('isolates invalid curves and quotes spreadsheet formulas, commas and double quotes', () => {
