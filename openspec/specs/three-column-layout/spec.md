@@ -60,6 +60,7 @@ TBD - created by archiving change phase-1-project-scaffold. Update Purpose after
 系统 SHALL 在右侧工具箱区域显示以下控制组件（按从上到下顺序）：
 - 元数据展示面板（MetadataPanel）：显示选中曲线的文件元数据，默认显示占位提示
 - 自动叠图控制（AlignmentControls）：包含算法选择、ROI 范围、一键对齐按钮、归一化按钮（含确认提示）、重置缩放按钮
+- 峰分析（PeakAnalysisPanel）：可见曲线检测、积分、复核与汇总，默认折叠
 - 层间距控制（LayerSpacingPanel）：控制 Y 轴层间距
 - 标签样式控制（LabelStyleControls）：控制区间标签的字体、颜色等样式
 - 曲线样式控制（CurveStylePanel）：控制曲线线条的全局默认粗细/线型/颜色及单条覆盖
@@ -72,7 +73,7 @@ TBD - created by archiving change phase-1-project-scaffold. Update Purpose after
 #### Scenario: 工具箱内容与顺序
 
 - **WHEN** 页面加载完成，右侧工具箱展开
-- **THEN** 从上到下依次显示「元数据」面板、「自动叠图」面板、「层间距」面板、「标签样式」面板、「曲线样式」面板、「显示设置」面板
+- **THEN** 从上到下依次显示「元数据」面板、「自动叠图」面板、「峰分析」面板、「层间距」面板、「标签样式」面板、「曲线样式」面板、「显示设置」面板
 
 #### Scenario: 默认展开项
 

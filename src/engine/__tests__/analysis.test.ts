@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { runAnalysis, type AnalysisCurve, type AnalysisInput } from '../analysis';
+import { defaultPlan, isAnalysisPlan, planSteps } from '@/types/analysis';
+import { peakCsv } from '@/lib/peakCsv';
+
+const signal: AnalysisCurve = {
+  id: 'a', xOffset: 8, locked: false, data: [[0, 1], [1, 4], [2, 1], [3, 7], [4, 1]],
+};
+const input: AnalysisInput = { curves: [signal], viewport: [8, 10], plan: defaultPlan };
+
+describe('offline skills', () => {
+  it('keeps raw indices and applies the display offset only to the viewport', () => {
+    expect(runAnalysis(input).rows[0].totalArea).toBe(9);
+    const result = runAnalysis({ ...input, plan: { ...defaultPlan, scope: 'viewport' } });
+    expect(result.rows[0]).toMatchObject({ pointCount: 3, peaks: [{ apex: 1 }], totalArea: 3 });
+    expect(result.summary).toEqual({ peakCount: 1, empty: 0, failures: 0 });
+  });
+
+  it('allows reading or detection without running integration', () => {
+    const plan = { ...defaultPlan };
+    plan.skill = 'inspect';
+    expect(planSteps(plan)).toEqual(['read']);
+    expect(runAnalysis({ ...input, plan }).rows[0].peaks).toHaveLength(0);
+    plan.skill = 'detect';
+    const result = runAnalysis({ ...input, plan });
+    expect(result.rows[0].peaks[0]).not.toHaveProperty('area');
+    expect(result.summary).toBeUndefined();
+  });
+
+  it('rejects bad steps, unknown parameters, invalid numbers and missing data', () => {
+    expect(isAnalysisPlan({ ...defaultPlan, skill: 'remove' })).toBe(false);
+    expect(isAnalysisPlan({ ...defaultPlan, extra: 42 })).toBe(false);
+    expect(isAnalysisPlan({ ...defaultPlan, minDistance: NaN })).toBe(false);
+    expect(() => runAnalysis({ ...input, curves: [] })).toThrow('叠图');
+    expect(() => runAnalysis({ ...input, plan: { ...defaultPlan, align: true } })).toThrow('两条');
+  });
+
+  it('aligns in the reference frame, preserving locked and invalid targets', () => {
+    const reference: AnalysisCurve = { ...signal, id: 'ref', xOffset: 2, data: [[0, 0], [1, 8], [2, 0]] };
+    const curves = [signal, { ...signal, id: 'locked', locked: true },
+      { ...signal, id: 'flat', data: reference.data.map(([x]): [number, number] => [x, 1]) }, reference];
+    const result = runAnalysis({ ...input, curves, plan: { ...defaultPlan, align: true } });
+    expect(result.rows.map(r => [r.xOffset, r.alignment])).toEqual([
+      [0, 'aligned'], [8, 'locked'], [8, 'skipped'], [2, 'reference'],
+    ]);
+    expect(signal.xOffset).toBe(8);
+  });
+
+  it('isolates invalid curves and quotes spreadsheet formulas, commas and double quotes', () => {
+    const batch = { ...input, curves: [signal, { ...signal, id: 'bad', data: [] }] };
+    const result = runAnalysis(batch);
+    expect(result.summary).toEqual({ peakCount: 2, empty: 0, failures: 1 });
+    const csv = peakCsv(batch, result, { a: { data: signal.data, name: '  =a,"b"' }, bad: { name: 'B', data: [] } });
+    expect(csv).toContain(`"'  =a,""b"""`);
+    expect(csv).toContain('至少');
+    expect(csv.split('\r\n')).toHaveLength(4);
+  });
+});

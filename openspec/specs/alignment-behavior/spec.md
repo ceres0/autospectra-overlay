@@ -130,3 +130,14 @@ ROI 范围 SHALL 跟随 `uiStore.xRange`。`xRange` 的写入来源 SHALL 为 EC
 - **WHEN** 用户在前一次操作后 <400ms 内立即执行一键对齐
 - **THEN** 受 zundo 400ms cool-off 影响，对齐可能与前操作合并为单条历史（丢中间帧）；该限制为已知设计（见 `undo_cooloff_known_limitation` 决策记录），本轮不修
 
+### Requirement: 互相关返回矫正位移
+互相关 SHALL 在有充分重叠的有效波形间寻找相关系数最高的位移，返回可直接加到目标横坐标的校正量。空、单点、常量或无有效匹配的 ROI SHALL 跳过偏置写入，保留原值。
+
+#### Scenario: 向右漂移
+- **WHEN** 目标峰相对参考峰右移两步，ROI 覆盖两峰
+- **THEN** 目标左移两步，重复对齐结果不变
+
+#### Scenario: 平坦 ROI
+- **WHEN** 目标信号为常量
+- **THEN** 不写入虚假位移或非有限值
+

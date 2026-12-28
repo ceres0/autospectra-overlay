@@ -37,7 +37,8 @@ const textColorInput = (page: import('@playwright/test').Page) =>
   page.locator('label', { hasText: '文字颜色' }).locator('xpath=following-sibling::div/input[@type="color"]');
 
 test('文字颜色: native change event commits the color to the store (RED pre-fix, GREEN post-fix)', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('');
+  await page.getByRole('button', { name: '标签样式' }).click();
   await expect(page.getByText('文字颜色')).toBeVisible();
   const input = textColorInput(page);
   await expect(input).toBeVisible();
@@ -48,8 +49,10 @@ test('文字颜色: native change event commits the color to the store (RED pre-
   // `input` events must NOT commit (desired; non-discriminating pre/post-fix
   // because synthetics don't reach React onChange, but documents the contract).
   await input.evaluate((el: HTMLInputElement) => {
-    el.value = '#aaaaaa';
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let i = 1; i <= 5; i++) {
+      el.value = '#' + i + '00000';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
   });
   expect(await readLabelColor(page)).toBe(initial);
 

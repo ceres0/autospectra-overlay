@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parseFileContent, transformEmpowerV2ToV1 } from '@/parser/parseFile';
 import { isEmpowerV2 } from '@/parser/detectFormat';
@@ -211,8 +211,8 @@ describe('isEmpowerV2 - negative cases', () => {
 });
 
 describe('parseEmpowerV2 - real data from raw_data directory', () => {
-  it('parses empower_raw2407.arw correctly', () => {
-    const rawPath = join(process.cwd(), 'raw_data', 'empower_raw2407.arw');
+  const rawPath = join(process.cwd(), 'raw_data', 'empower_raw2407.arw');
+  it.runIf(existsSync(rawPath))('parses empower_raw2407.arw correctly', () => {
     const content = readFileSync(rawPath, 'utf-8');
     const result = parseFileContent('empower_raw2407.arw', content);
 

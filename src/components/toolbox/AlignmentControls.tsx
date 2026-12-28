@@ -12,7 +12,7 @@ function applyOffset(
   offset: CurveOffsets,
 ): [number, number][] {
   if (offset.xOffset === 0 && offset.yOffset === 0) return data;
-  return data.map(([x, y]) => [x + offset.xOffset, y + offset.yOffset] as [number, number]);
+  return data.map(([x, y]) => [x + offset.xOffset, y + offset.yOffset]);
 }
 
 function alignWithWorker(
@@ -51,64 +51,78 @@ export default function AlignmentControls() {
   const xRange = useUiStore((s) => s.xRange);
 
   const [algorithm, setAlgorithm] = useState<'roi-peak' | 'cross-correlation'>('roi-peak');
-  const [roiStart, setRoiStart] = useState(0);
-  const [roiEnd, setRoiEnd] = useState(10);
+  const [roiStart, setRoiStart] = useState(String(xRange[0]));
+  const [roiEnd, setRoiEnd] = useState(String(xRange[1]));
   const [progress, setProgress] = useState<number | null>(null);
   const [showNormalizeConfirm, setShowNormalizeConfirm] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
-  const visibleIds = stagingOrder.filter((id) => visibleCurves[id]);
-  const baselineCurve = baselineId ? curves[baselineId] : null;
+  const visibleIds = stagingOrder.filter((id) => visibleCurves[id] && curves[id]);
+  const baselineCurve = baselineId && visibleIds.includes(baselineId) ? curves[baselineId] : null;
 
   // Sync ROI to current X-axis visible range
   useEffect(() => {
-    setRoiStart(xRange[0]);
-    setRoiEnd(xRange[1]);
+    setRoiStart(String(xRange[0]));
+    setRoiEnd(String(xRange[1]));
   }, [xRange]);
 
   const handleAlign = async () => {
-    if (!baselineCurve || visibleIds.length < 2) return;
+    if (!baselineId || !baselineCurve || visibleIds.length < 2) return;
+    const start = Number(roiStart);
+    const end = Number(roiEnd);
+    const { showToast } = useUiStore.getState();
+    if (!roiStart || !roiEnd || !Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+      showToast('请填写有效的 ROI，起始值需小于结束值', 'error');
+      return;
+    }
+
+    const { offsets, locked } = useCurveStore.getState();
+    const targetIds = visibleIds.filter((id) => id !== baselineId && !locked[id]);
+    if (!targetIds.length) {
+      showToast('其余叠图曲线均已锁定', 'info');
+      return;
+    }
 
     setProgress(0);
-    const targetIds = visibleIds.filter((id) => id !== baselineId);
-
-    const newOffsets = { ...useCurveStore.getState().offsets };
-    const locked = useCurveStore.getState().locked;
-    const baselineOffset = newOffsets[baselineId!] ?? { xOffset: 0, yOffset: 0 };
-    const adjBaseline = applyOffset(baselineCurve.data, baselineOffset);
-
     try {
-      if (algorithm === 'roi-peak') {
-        for (let i = 0; i < targetIds.length; i++) {
-          const targetCurve = curves[targetIds[i]];
-          if (locked[targetIds[i]]) continue;
-          const targetOffset = newOffsets[targetIds[i]] ?? { xOffset: 0, yOffset: 0 };
-          const adjTarget = applyOffset(targetCurve.data, {
-            xOffset: baselineOffset.xOffset,
-            yOffset: targetOffset.yOffset,
-          });
-          const result = roiMaxPeakAlignment.align(adjBaseline, adjTarget, roiStart, roiEnd);
-          newOffsets[targetIds[i]] = { ...targetOffset, xOffset: result.xOffset + baselineOffset.xOffset };
-          setProgress(((i + 1) / targetIds.length) * 100);
+      const changes: Record<string, CurveOffsets> = {};
+      const baselineOffset = offsets[baselineId] ?? { xOffset: 0, yOffset: 0 };
+      const adjBaseline = applyOffset(baselineCurve.data, baselineOffset);
+      let skipped = 0;
+      for (const [index, id] of targetIds.entries()) {
+        const targetOffset = offsets[id] ?? { xOffset: 0, yOffset: 0 };
+        // Both inputs use the baseline X frame so repeated alignment is idempotent.
+        const adjTarget = applyOffset(curves[id].data, {
+          xOffset: baselineOffset.xOffset,
+          yOffset: targetOffset.yOffset,
+        });
+        const result = algorithm === 'roi-peak'
+          ? roiMaxPeakAlignment.align(adjBaseline, adjTarget, start, end)
+          : await alignWithWorker(adjBaseline, adjTarget, start, end, 120);
+        const xOffset = baselineOffset.xOffset + result.xOffset;
+        if (!Number.isFinite(result.correlationScore) || result.correlationScore <= 0 || !Number.isFinite(xOffset)) {
+          skipped++;
+        } else if (xOffset !== targetOffset.xOffset) {
+          changes[id] = { ...targetOffset, xOffset };
         }
-      } else {
-        for (let i = 0; i < targetIds.length; i++) {
-          const targetCurve = curves[targetIds[i]];
-          if (locked[targetIds[i]]) continue;
-          const targetOffset = newOffsets[targetIds[i]] ?? { xOffset: 0, yOffset: 0 };
-          const adjTarget = applyOffset(targetCurve.data, {
-            xOffset: baselineOffset.xOffset,
-            yOffset: targetOffset.yOffset,
-          });
-          const result = await alignWithWorker(adjBaseline, adjTarget, roiStart, roiEnd, 120);
-          newOffsets[targetIds[i]] = { ...targetOffset, xOffset: result.xOffset + baselineOffset.xOffset };
-          setProgress(((i + 1) / targetIds.length) * 100);
-        }
+        setProgress(((index + 1) / targetIds.length) * 100);
       }
 
-      useCurveStore.getState().applyAlignmentOffsets(newOffsets);
+      // Do not commit stale worker results over manual edits or a new workspace.
+      const current = useCurveStore.getState();
+      if (current.curves !== curves || current.stagingOrder !== stagingOrder ||
+          current.visibleCurves !== visibleCurves || current.offsets !== offsets ||
+          current.locked !== locked || current.baselineId !== baselineId) {
+        showToast('叠图状态已变更，请重新对齐', 'info');
+        return;
+      }
+      if (skipped) {
+        showToast(`ROI 内有 ${skipped} 条曲线无法匹配，已保留原偏移`, 'info');
+        if (skipped === targetIds.length) return;
+      }
+      if (Object.keys(changes).length) current.applyAlignmentOffsets(changes);
       track('auto_overlay', { status: 'ok' });
-} catch (err) {
+    } catch (err) {
       console.error('对齐失败:', err);
       track('error', { errorType: 'overlay' });
       useUiStore.getState().showToast('对齐失败', 'error');
@@ -122,11 +136,12 @@ export default function AlignmentControls() {
       <h3 className="text-sm font-medium text-ink-muted">自动叠图</h3>
 
       <div>
-        <label className="text-xs text-ink-faint">算法</label>
+        <label htmlFor="alignment-method" className="text-xs text-ink-faint">算法</label>
         <select
+          id="alignment-method"
           className="w-full mt-1 px-2 py-1 text-xs border border-line-strong rounded-md"
           value={algorithm}
-          onChange={(e) => setAlgorithm(e.target.value as 'roi-peak' | 'cross-correlation')}
+          onChange={(e) => setAlgorithm(e.target.value === 'roi-peak' ? 'roi-peak' : 'cross-correlation')}
         >
           <option value="roi-peak">ROI 最大峰对齐</option>
           <option value="cross-correlation">互相关波形对齐</option>
@@ -135,22 +150,24 @@ export default function AlignmentControls() {
 
       <div className="flex gap-2">
         <div className="flex-1">
-          <label className="text-xs text-ink-faint">ROI 起始</label>
+          <label htmlFor="alignment-start" className="text-xs text-ink-faint">ROI 起始</label>
           <input
+            id="alignment-start"
             type="number"
             step={0.1}
             value={roiStart}
-            onChange={(e) => setRoiStart(parseFloat(e.target.value) || 0)}
+            onChange={(e) => setRoiStart(e.target.value)}
             className="w-full mt-1 px-1 py-0.5 text-xs border border-line-strong rounded-md"
           />
         </div>
         <div className="flex-1">
-          <label className="text-xs text-ink-faint">ROI 结束</label>
+          <label htmlFor="alignment-end" className="text-xs text-ink-faint">ROI 结束</label>
           <input
+            id="alignment-end"
             type="number"
             step={0.1}
             value={roiEnd}
-            onChange={(e) => setRoiEnd(parseFloat(e.target.value) || 10)}
+            onChange={(e) => setRoiEnd(e.target.value)}
             className="w-full mt-1 px-1 py-0.5 text-xs border border-line-strong rounded-md"
           />
         </div>

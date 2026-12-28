@@ -5,6 +5,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import { ChevronLeftIcon, ChevronRightIcon, AlignmentIcon, LabelStyleIcon, CurveStyleIcon } from '@/components/ui/icons';
 import MetadataPanel from '@/components/toolbox/MetadataPanel';
 import AlignmentControls from '@/components/toolbox/AlignmentControls';
+import PeakAnalysisPanel from '@/components/toolbox/analysis/PeakAnalysisPanel';
 import LabelStyleControls from '@/components/toolbox/LabelStyleControls';
 import CurveStylePanel from '@/components/toolbox/CurveStylePanel';
 import DisplaySettingsPanel from '@/components/toolbox/DisplaySettingsPanel';
@@ -141,6 +142,11 @@ export default function RightPanel({ overlay, onToggle, width, isDragging }: Rig
               title: '自动叠图',
               content: <AlignmentControls />,
               defaultExpanded: true,
+            },
+            {
+              id: 'peaks',
+              title: '峰分析',
+              content: <PeakAnalysisPanel />,
             },
             {
               id: 'layerSpacing',

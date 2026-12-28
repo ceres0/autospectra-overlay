@@ -1,14 +1,44 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parseCdf } from '@/parser/parseCdf';
-import { ParseError } from '@/parser/parseFile';
+import { parseFileContent, ParseError } from '@/parser/parseFile';
 
 const RAW_DATA_DIR = join(__dirname, '..', '..', '..', 'raw_data', 'cdf');
 
 function readCdfFile(filename: string): ArrayBuffer {
   const buffer = readFileSync(join(RAW_DATA_DIR, filename));
   return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+}
+
+// Minimal NetCDF classic file without sample_name. Exercise netcdfjs itself on a
+// clean clone, including big-endian float decoding and the filename fallback.
+function syntheticCdf(): ArrayBuffer {
+  const bytes = Buffer.alloc(256);
+  let cursor = bytes.write('CDF\x01');
+  function words(...values: number[]) {
+    for (const value of values) cursor = bytes.writeUInt32BE(value, cursor);
+  }
+  function name(value: string) {
+    words(value.length);
+    bytes.write(value, cursor);
+    cursor += Math.ceil(value.length / 4) * 4;
+  }
+
+  words(0, 10, 1); // No records, one dimension
+  name('points');
+  words(3, 0, 0, 11, 2); // Dimension size, no attributes, two variables
+  name('ordinate_values');
+  words(1, 0, 0, 0, 5, 12); // dimension 0, no attributes, float[3]
+  const signalOffsetField = cursor;
+  words(0);
+  name('actual_sampling_interval');
+  words(0, 0, 0, 5, 4); // scalar, no attributes, float
+  const dataStart = cursor + 4; // One final offset field before the payload
+  bytes.writeUInt32BE(dataStart, signalOffsetField);
+  words(dataStart + 12);
+  for (const value of [1, 5, 1, 0.25]) cursor = bytes.writeFloatBE(value, cursor);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + cursor);
 }
 
 describe('parseCdf', () => {
@@ -18,7 +48,20 @@ describe('parseCdf', () => {
     'Labchip_2020-07-31_14-29-42_Data_E2.cdf',
   ];
 
-  it('parses all three real CDF files without error', () => {
+  const available = (file: string) => existsSync(join(RAW_DATA_DIR, file));
+  const withFirstSample = it.runIf(available(files[0]));
+
+  it('imports a sampled signal and falls back to the filename without sample_name', () => {
+    const { curves } = parseFileContent('demo.cdf', syntheticCdf());
+    expect(curves).toHaveLength(1);
+    expect(curves[0]).toMatchObject({
+      name: 'demo',
+      data: [[0, 1], [0.25, 5], [0.5, 1]],
+      metadata: { actualSamplingInterval: '0.25', fileName: 'demo.cdf' },
+    });
+  });
+
+  it.runIf(files.every(available))('parses all three real CDF files without error', () => {
     for (const file of files) {
       const buffer = readCdfFile(file);
       const result = parseCdf(file, buffer);
@@ -27,7 +70,7 @@ describe('parseCdf', () => {
     }
   });
 
-  it('extracts ordinate_values as chromatographic signal', () => {
+  withFirstSample('extracts ordinate_values as chromatographic signal', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
@@ -37,7 +80,7 @@ describe('parseCdf', () => {
     expect(result.curves[0].data[0][1]).toBeCloseTo(58.11, 1);
   });
 
-  it('generates X axis from index * actual_sampling_interval', () => {
+  withFirstSample('generates X axis from index * actual_sampling_interval', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
@@ -47,14 +90,14 @@ describe('parseCdf', () => {
     expect(data[data.length - 1][0]).toBeCloseTo(2512 * 0.01667, 2);
   });
 
-  it('uses sample_name as curve name', () => {
+  withFirstSample('uses sample_name as curve name', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
     expect(result.curves[0].name).toBe('A2');
   });
 
-  it('extracts global attributes as metadata', () => {
+  withFirstSample('extracts global attributes as metadata', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
@@ -66,7 +109,7 @@ describe('parseCdf', () => {
     expect(meta.detectorMethodName).toBe('HT Protein Express 200');
   });
 
-  it('extracts scalar variables as metadata', () => {
+  withFirstSample('extracts scalar variables as metadata', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
@@ -77,7 +120,7 @@ describe('parseCdf', () => {
     expect(meta.detectorMinimumValue).toBeDefined();
   });
 
-  it('includes peak data as JSON in metadata', () => {
+  withFirstSample('includes peak data as JSON in metadata', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
 
@@ -94,12 +137,9 @@ describe('parseCdf', () => {
     expect(() => parseCdf('bad.cdf', badBuffer)).toThrow(ParseError);
   });
 
-  it('falls back to filename when sample_name is missing', () => {
-    // Create a minimal NetCDF with no sample_name global attr
-    // This tests the fallback path
+  withFirstSample('prioritizes sample_name over the filename', () => {
     const buffer = readCdfFile(files[0]);
     const result = parseCdf(files[0], buffer);
-    // sample_name is present in real files, so this tests the normal path
     expect(result.curves[0].name).toBe('A2');
   });
 });

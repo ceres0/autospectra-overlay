@@ -1,0 +1,16 @@
+{
+  "minProminencePct": 5,
+  "minDistance": 0,
+  "rtTolerance": 0.1,
+  "areaTolerancePct": 5,
+  "curves": [
+    {
+      "data": [[0, 0], [1, 10], [2, 0], [3, 5], [4, 0]],
+      "labels": [{ "rt": 1, "area": 10 }, { "rt": 3.05, "area": 6 }]
+    },
+    {
+      "data": [[0, 0], [1, 2], [2, 0]],
+      "labels": []
+    }
+  ]
+}

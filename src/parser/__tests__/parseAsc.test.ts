@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parseAsc } from '@/parser/parseAsc';
-import { ParseError } from '@/parser/parseFile';
+import { parseFileContent, ParseError } from '@/parser/parseFile';
 
 const RAW_DATA_DIR = join(__dirname, '..', '..', '..', 'raw_data', 'asc');
 
@@ -17,7 +17,26 @@ describe('parseAsc', () => {
     'A20190502 1#  NR 4-23-2020 8-58-50 PM.asc',
   ];
 
-  it('parses all three real ASC files without error', () => {
+  const available = (file: string) => existsSync(join(RAW_DATA_DIR, file));
+  const withFirstSample = it.runIf(available(files[0]));
+
+  it('imports the first channel block and applies sampling and axis multipliers', () => {
+    const content = [
+      'Version:\t3', 'Maxchannels:\t2', 'Sample ID:\tDemo',
+      'Y Axis Title:\tAU\tPSI', 'Sampling Rate:\t2 Hz\t1 Hz',
+      'X Axis Multiplier:\t0.5', 'Y Axis Multiplier:\t0.01\t1',
+      '100', '200', '100', '900', '901', '902',
+    ].join('\r\n');
+    const { curves } = parseFileContent('sample.asc', content);
+    expect(curves).toHaveLength(1);
+    expect(curves[0]).toMatchObject({
+      name: 'Demo - AU',
+      data: [[0, 1], [0.25, 2], [0.5, 1]],
+      metadata: { maxChannels: '2', yAxisTitle: 'AU', sampleId: 'Demo' },
+    });
+  });
+
+  it.runIf(files.every(available))('parses all three real ASC files without error', () => {
     for (const file of files) {
       const content = readAscFile(file);
       const result = parseAsc(file, content);
@@ -26,7 +45,7 @@ describe('parseAsc', () => {
     }
   });
 
-  it('extracts AU channel only (1 channel out of 4)', () => {
+  withFirstSample('extracts AU channel only (1 channel out of 4)', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 
@@ -34,7 +53,7 @@ describe('parseAsc', () => {
     expect(result.curves[0].data.length).toBe(4201);
   });
 
-  it('extracts header metadata correctly', () => {
+  withFirstSample('extracts header metadata correctly', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 
@@ -47,7 +66,7 @@ describe('parseAsc', () => {
     expect(meta.sampleId).toContain('A20190502');
   });
 
-  it('generates X axis from (index / samplingRate) * X_Axis_Multiplier', () => {
+  withFirstSample('generates X axis from (index / samplingRate) * X_Axis_Multiplier', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 
@@ -57,7 +76,7 @@ describe('parseAsc', () => {
     expect(data[data.length - 1][0]).toBeCloseTo(4200 / 2 * 0.016667, 2);
   });
 
-  it('AU channel data is continuous with no cross-channel jumps', () => {
+  withFirstSample('AU channel data is continuous with no cross-channel jumps', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 
@@ -70,7 +89,7 @@ describe('parseAsc', () => {
     expect(maxJump).toBeLessThan(0.01);
   });
 
-  it('applies Y axis multiplier to raw values', () => {
+  withFirstSample('applies Y axis multiplier to raw values', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 
@@ -81,7 +100,7 @@ describe('parseAsc', () => {
     expect(data[1][1]).toBeCloseTo(0.000081, 8);
   });
 
-  it('names curve as {Sample ID} - AU', () => {
+  withFirstSample('names curve as {Sample ID} - AU', () => {
     const content = readAscFile(files[0]);
     const result = parseAsc(files[0], content);
 

@@ -1,4 +1,36 @@
-import type { AlignmentAlgorithm, AlignmentResult } from '@/types';
+import type { AlignmentAlgorithm, AlignmentResult, DataPoint } from '@/types';
+
+function noMatch(): AlignmentResult {
+  return { xOffset: 0, correlationScore: 0 };
+}
+
+/** Keep samples on their original time axis. A gap caused by an invalid
+ * observation would otherwise become a fabricated signal during resampling. */
+function extractROI(data: DataPoint[], start: number, end: number) {
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return null;
+  const points: DataPoint[] = [];
+  let maxX = 0;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const point of data) {
+    const [x, y] = point;
+    if (!Number.isFinite(x)) return null;
+    if (x < start || x > end) continue;
+    if (!Number.isFinite(y) || (points.length && x <= points[points.length - 1][0])) return null;
+    points.push(point);
+    minY = Math.min(minY, y);
+    if (y > maxY) {
+      maxY = y;
+      maxX = x;
+    }
+  }
+  if (points.length < 2 || minY === maxY) return null;
+  const origin = points[0][0];
+  const span = points[points.length - 1][0] - origin;
+  const step = span / (points.length - 1);
+  if (!Number.isFinite(step) || step <= 0) return null;
+  return { points, origin, span, step, minY, maxY, maxX };
+}
 
 /**
  * ROI Max Peak Alignment:
@@ -8,108 +40,98 @@ import type { AlignmentAlgorithm, AlignmentResult } from '@/types';
 export const roiMaxPeakAlignment: AlignmentAlgorithm = {
   name: 'ROI 最大峰对齐',
   align(refData, targetData, roiStart, roiEnd) {
-    const refPeak = findMaxPeakInROI(refData, roiStart, roiEnd);
-    const targetPeak = findMaxPeakInROI(targetData, roiStart, roiEnd);
+    const ref = extractROI(refData, roiStart, roiEnd);
+    const target = extractROI(targetData, roiStart, roiEnd);
+    if (!ref || !target) return noMatch();
 
-    if (!refPeak || !targetPeak) {
-      return { xOffset: 0, correlationScore: 0 };
-    }
-
-    const xOffset = refPeak.x - targetPeak.x;
-    return { xOffset, correlationScore: 1 };
+    const xOffset = ref.maxX - target.maxX;
+    return Number.isFinite(xOffset) ? { xOffset, correlationScore: 1 } : noMatch();
   },
 };
 
-function findMaxPeakInROI(
-  data: [number, number][],
-  roiStart: number,
-  roiEnd: number,
-): { x: number; y: number } | null {
-  let maxY = -Infinity;
-  let maxX = 0;
-
-  for (const [x, y] of data) {
-    if (x >= roiStart && x <= roiEnd && y > maxY) {
-      maxY = y;
-      maxX = x;
-    }
-  }
-
-  return maxY === -Infinity ? null : { x: maxX, y: maxY };
-}
-
 /**
- * Cross-correlation alignment result.
- * Computed in a Web Worker for performance.
+ * Search in steps of the coarser sampling interval. Pearson correlation is
+ * calculated on each overlap so changes of baseline and gain cancel out.
  */
 export function crossCorrelate(
-  refData: [number, number][],
-  targetData: [number, number][],
+  refData: DataPoint[],
+  targetData: DataPoint[],
   roiStart: number,
   roiEnd: number,
   searchRange: number = 120,
 ): AlignmentResult {
   const refROI = extractROI(refData, roiStart, roiEnd);
   const targetROI = extractROI(targetData, roiStart, roiEnd);
+  if (!refROI || !targetROI || !Number.isFinite(searchRange) || searchRange < 0) return noMatch();
 
-  if (refROI.length === 0 || targetROI.length === 0) {
-    return { xOffset: 0, correlationScore: 0 };
-  }
-
-  // Normalize both signals
-  const refNorm = normalize(refROI);
-  const targetNorm = normalize(targetROI);
-
-  // Cross-correlation over search range
-  let bestOffset = 0;
-  let bestScore = -Infinity;
-
-  for (let offset = -searchRange; offset <= searchRange; offset++) {
-    const score = correlationScore(refNorm, targetNorm, offset);
-    if (score > bestScore) {
-      bestScore = score;
-      bestOffset = offset;
+  const step = Math.max(refROI.step, targetROI.step);
+  const ref = resample(refROI, step);
+  const target = resample(targetROI, step);
+  // Two samples alone always give |r| = 1, even on unrelated tails.
+  const minOverlap = Math.max(3, Math.ceil(Math.max(ref.length, target.length) / 2));
+  if (Math.min(ref.length, target.length) < minOverlap) return noMatch();
+  const originDelta = refROI.origin - targetROI.origin;
+  const minLag = Math.max(minOverlap - ref.length, Math.ceil(originDelta / step - searchRange));
+  const maxLag = Math.min(target.length - minOverlap, Math.floor(originDelta / step + searchRange));
+  let best = noMatch();
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    // ref[i] matches target[i + lag]. Return the correction applied to target.
+    const xOffset = originDelta - lag * step;
+    const score = correlationScore(ref, target, lag);
+    if (!Number.isFinite(xOffset) || !Number.isFinite(score) || score <= 0) continue;
+    const tied = Math.abs(score - best.correlationScore) <= 1e-12;
+    if (!best.correlationScore || (tied ? Math.abs(xOffset) < Math.abs(best.xOffset) : score > best.correlationScore)) {
+      best = { xOffset, correlationScore: score };
     }
   }
-
-  // Convert index offset to X-axis offset
-  // Assuming uniform sampling, compute the per-step X delta
-  const xStep = (refROI[refROI.length - 1][0] - refROI[0][0]) / (refROI.length - 1);
-  return { xOffset: bestOffset * xStep, correlationScore: bestScore };
+  return best;
 }
 
-function extractROI(
-  data: [number, number][],
-  roiStart: number,
-  roiEnd: number,
-): [number, number][] {
-  return data.filter(([x]) => x >= roiStart && x <= roiEnd);
-}
-
-function normalize(data: [number, number][]): number[] {
-  const values = data.map(([, y]) => y);
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const std = Math.sqrt(
-    values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length,
-  );
-  return values.map((v) => (std === 0 ? 0 : (v - mean) / std));
+function resample(roi: NonNullable<ReturnType<typeof extractROI>>, step: number) {
+  const { points, origin, span, minY, maxY } = roi;
+  // Bound the signal before interpolation and squaring to avoid overflow.
+  const range = maxY - minY;
+  const scale = (y: number) => Number.isFinite(range)
+    ? (y - minY) / range
+    : y / Math.max(Math.abs(minY), Math.abs(maxY));
+  const values = new Float64Array(Math.min(points.length, 1 + Math.floor(span / step + 1e-9)));
+  let right = 1;
+  for (let i = 0; i < values.length; i++) {
+    const x = Math.min(span, i * step);
+    while (right < points.length - 1 && points[right][0] - origin < x) right++;
+    const [x0, y0] = points[right - 1];
+    const [x1, y1] = points[right];
+    const t = (x - (x0 - origin)) / (x1 - x0);
+    values[i] = scale(y0) + t * (scale(y1) - scale(y0));
+  }
+  return values;
 }
 
 function correlationScore(
-  ref: number[],
-  target: number[],
-  offset: number,
+  ref: Float64Array,
+  target: Float64Array,
+  lag: number,
 ): number {
-  let sum = 0;
-  let count = 0;
-
-  for (let i = 0; i < ref.length; i++) {
-    const targetIdx = i + offset;
-    if (targetIdx >= 0 && targetIdx < target.length) {
-      sum += ref[i] * target[targetIdx];
-      count++;
-    }
+  const start = Math.max(0, -lag);
+  const end = Math.min(ref.length, target.length - lag);
+  let refSum = 0;
+  let targetSum = 0;
+  for (let i = start; i < end; i++) {
+    refSum += ref[i] - ref[start];
+    targetSum += target[i + lag] - target[start + lag];
   }
-
-  return count > 0 ? sum / count : 0;
+  const refMean = ref[start] + refSum / (end - start);
+  const targetMean = target[start + lag] + targetSum / (end - start);
+  let covariance = 0;
+  let refVariance = 0;
+  let targetVariance = 0;
+  for (let i = start; i < end; i++) {
+    const a = ref[i] - refMean;
+    const b = target[i + lag] - targetMean;
+    covariance += a * b;
+    refVariance += a * a;
+    targetVariance += b * b;
+  }
+  if (!refVariance || !targetVariance) return 0;
+  return Math.min(1, covariance / (Math.sqrt(refVariance) * Math.sqrt(targetVariance)));
 }

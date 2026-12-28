@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "evaluate": "node scripts/evaluate.ts",
     "build": "tsc --noEmit && vite build",
     "build:server": "tsc --noEmit && vite build",
     "preview": "vite preview",
