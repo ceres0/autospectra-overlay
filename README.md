@@ -30,9 +30,11 @@ npm run assistant
 
 ![漂移信号经本机服务复核，确认修改后保留初始与修订面积](docs/images/agent-recovery.png)
 
-「执行决策」默认由本机确定性策略处理。多种异常同时出现时，可勾选「按恢复偏好选择」，填写“先找回弱峰，再补全边界”，锁定必须保留的设置并限制调整次数。规则无法判断时，默认交人工复核。也可显式选用 Qwen3.8 Flash 或 Ollama 辅助取舍。每次云端请求单独授权，改动阈值、范围和位移另需人工批准。
+「执行决策」默认由本机确定性策略处理。多种异常同时出现时，可勾选「按恢复偏好选择」，填写“先找回弱峰，再补全边界”，锁定必须保留的设置并限制调整次数。规则无法判断时，默认交人工复核。也可显式选用 Qwen3.8 Flash 或 Ollama 辅助取舍。每次云端请求单独授权，定量调整默认逐项批准。
 
-[用双曲线示例体验两轮重规划](docs/HYBRID_DECISIONS.md) · [模型逐步与分支决策对照](docs/FEEDBACK_POLICY.md)
+**一次授权，多轮重算**。在偏好模式中可以为当前任务勾选「启用单次自动修订」，指定是否允许扩大到全程、最低突出度和最大位移改变量。系统按本机观测在权限内重测，每类至多一次，超界或无法解决时停止。结果需手动载入。自动修订不会授权模型外发或下一次任务。
+
+[双曲线自动修订与 144 条合成任务实测](docs/AUTOMATIC_RECOVERY.md) · [逐项确认的两轮重规划](docs/HYBRID_DECISIONS.md) · [模型逐步与分支决策对照](docs/FEEDBACK_POLICY.md)
 
 [部署、同源 API、断点恢复与隐私边界](docs/AGENT_SERVICE.md) · [253 条规划回归和 48 条执行专项对照](docs/EXECUTION_BENCHMARK.md)
 
@@ -95,6 +97,12 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite all --mode rules,aut
 ```
 
 第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条离线预检 133 条合成指令的云端准入情况，不调用模型。第四条在同一批指令上比较本机路径，核验参数、工具顺序、位移、峰数与面积，报告完成率、误接收率与规划耗时。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
+
+[自动完成专项](docs/AUTOMATIC_RECOVERY.md)对比了固定顺序、增强规则、Ollama 和 Flash 混合策略，单列工作台人工介入、数值错误、停止反例与外发授权。镜像保留组中，加入逐曲线检查后，本机正确完成由 12/18 提高至 18/18，6 条反例均按预期停止。该结果仅代表构造的合成任务。可用以下命令离线重放，打开 `agent-run-auto/index.html` 查看每轮曲线、修订和数值差异。
+
+```sh
+uv run --offline --locked --directory backend python -m bench.authorized_report --published --out ../agent-run-auto
+```
 
 [88 条合成多目标恢复实验](docs/HYBRID_DECISIONS.md)区分了理解陌生偏好和随观测改变动作的能力。相对规则拿不准时回到固定顺序的对照，Flash 混合策略在 16 条末轮保留题中多通过 1 题，在 16 条观测反转题中少通过 1 题。安装后端依赖后，以下命令在本机重放 528 条执行记录，不调用模型。打开 `agent-run-priority/index.html` 即可逐题查看。
 
