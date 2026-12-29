@@ -143,3 +143,45 @@ def test_manual_mode_and_explicit_stop_never_auto_approve(tmp_path):
         body.update(requestId="another-request", policy="cloud")
         held = wait(client, start(client, body), "review")
         assert not held["turn"] and not held["automatic"] and not held["choices"]
+
+
+@pytest.mark.parametrize(("floor", "status"), [(18, "succeeded"), (25, "succeeded"), (25.001, "review")])
+def test_safe_floor_is_a_bound_not_a_target_to_bypass(tmp_path, floor, status):
+    body = request()
+    body["grant"]["minProminencePct"] = floor
+    with serve(cfg(tmp_path), tasks=True) as client:
+        done = wait(client, start(client, body), status)
+        assert all(s["plan"]["minProminencePct"] >= floor for s in done["snapshots"])
+        if status == "succeeded":
+            assert done["snapshots"][-1]["plan"]["minProminencePct"] == floor
+            assert done["snapshots"][-1]["measurement"]["rows"][1]["totalArea"] == 210
+        else:
+            assert "lower_threshold" not in [s["kind"] for s in done["automatic"]]
+
+
+def test_outside_amplitude_changes_priority_before_using_the_last_threshold_edit(tmp_path):
+    body = request()
+    signal = body["analysis"]["curves"][1]["data"]
+    signal[-1][1] = 1681
+    with serve(cfg(tmp_path), tasks=True) as client:
+        done = wait(client, start(client, body), "succeeded")
+        assert [r["kind"] for r in done["automatic"]] == ["expand_scope", "lower_threshold"]
+        assert "相对突出度" in done["routing"][0]["reason"]
+        assert done["snapshots"][-1]["plan"]["minProminencePct"] == 5
+
+
+def test_expanding_scope_cannot_change_horizontal_offsets_without_permission(tmp_path):
+    body = request()
+    body["analysis"]["plan"]["align"] = True
+    body["analysis"]["curves"][1] = deepcopy(body["analysis"]["curves"][0])
+    body["analysis"]["curves"][0]["locked"] = False
+    body["analysis"]["curves"][0]["data"][-1][1] = 2000
+    body["grant"] = dict(confirmed=True, resolveAll=True, expandToFull=True)
+    with serve(cfg(tmp_path), tasks=True) as client:
+        result = wait(client, start(client, body), "review")
+        assert not result["automatic"] and result["snapshots"][0]["plan"]["scope"] == "viewport"
+        assert any(f["code"] == "truncated" for f in result["snapshots"][0]["findings"])
+        body["requestId"] = "allowed-scope-test"
+        body["grant"]["maxShiftDelta"] = 12
+        changed = wait(client, start(client, body), "review")
+        assert changed["automatic"][0]["offsetDeltas"] == {"0": -12.0}

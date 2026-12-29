@@ -32,7 +32,7 @@ PROFILES = {
     "local": "ollama",
     "cloud": "cloud",
 }
-VERSIONS = ("initial",)
+VERSIONS = ("initial", "bounded")
 
 
 def fingerprint(ticket, provider, model, thinking):

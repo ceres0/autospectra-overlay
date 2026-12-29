@@ -103,7 +103,53 @@ def permitted(state: State, ctx: Context, proposal: Proposal) -> bool:
     return True
 
 
-def select(state: State, ctx: Context, options, strategy) -> RouteRecord:
+def bounded_proposal(state: State, ctx: Context, proposal: Proposal | None) -> Proposal | None:
+    """Never relax the floor. Preserve a less invasive feasible correction."""
+    if not ctx.grant or not proposal or proposal.kind != B or ctx.revision_policy == "initial":
+        return proposal
+    floor = ctx.grant.minProminencePct
+    if floor is None or proposal.plan.minProminencePct >= floor:
+        return proposal
+    weakest = min(
+        (
+            entry["value"]
+            for entry in state["findings"]
+            if entry["code"] == "weak_peaks" and entry.get("value") is not None
+        ),
+        default=0,
+    )
+    if floor > weakest or floor >= state["plan"]["minProminencePct"]:
+        return None
+    plan = proposal.plan.model_copy(update={"minProminencePct": floor})
+    return proposal.model_copy(
+        update={"plan": plan, "reason": "常规建议低于授权下限。下限仍能覆盖最弱候选，按下限重测全部曲线。"}
+    )
+
+
+def affects_threshold(state: State, ctx: Context, threshold: float) -> bool:
+    """A fixed absolute prominence can fall below the percentage after expanding.
+
+    Compare dynamic ranges only. Never look at an oracle, extra model data, or
+    a counterfactual peak table. Recalculate the proposal after any scope change.
+    """
+    for finding in state["findings"]:
+        if finding["code"] != "weak_peaks" or finding.get("value") is None:
+            continue
+        i = finding["index"]
+        if i not in ctx.signals:
+            ctx.signals[i] = Signal.load(ctx.data.curves[i])
+        s = ctx.signals[i]
+        window = s.cut(ctx.data.viewport, state["current"]["rows"][i]["xOffset"])
+
+        def span(signal):
+            return float(signal.y.max()) - float(signal.y.min())
+
+        if threshold * span(s) > finding["value"] * span(window):
+            return True
+    return False
+
+
+def select(state: State, ctx: Context, options, strategy, threshold=None) -> RouteRecord:
     def route(source, action, reason):
         return RouteRecord(
             source=source, available=options, cycle=state["replans"], selected=action, reason=reason
@@ -117,6 +163,14 @@ def select(state: State, ctx: Context, options, strategy) -> RouteRecord:
         return route("fixed", options[0], "按本机固定顺序处理预授权范围内的异常。")
     if len(options) == 1:
         return route("rules", options[0], "仅有一项修订符合当前观测和预授权。")
+    if (
+        ctx.revision_policy != "initial"
+        and A in options
+        and B in options
+        and threshold is not None
+        and affects_threshold(state, ctx, threshold)
+    ):
+        return route("rules", A, "放宽范围可能改变候选峰相对突出度，先确定范围并重新估算阈值。")
     rank = priority(
         ctx.recovery.compact(), {f["code"] for f in state["findings"]}, bool(state["suggested"])
     )
@@ -127,6 +181,10 @@ def select(state: State, ctx: Context, options, strategy) -> RouteRecord:
             choice,
             rank.reason if choice in rank.order else "优先项已处理，继续修订其余可恢复异常。",
         )
+    if ctx.revision_policy != "initial" and state.get("changed") and state.get("routing"):
+        old = state["routing"][-1]
+        if set(options).issubset(old["available"]):
+            return route("fixed", options[0], "已处理首次取舍，剩余可行项没有新增分歧，按本机顺序继续。")
     if strategy == "hybrid":
         return route("model", None, rank.reason)
     return route("fixed", options[0], "偏好顺序不明确，依照本次解决全部异常的授权采用固定顺序。")

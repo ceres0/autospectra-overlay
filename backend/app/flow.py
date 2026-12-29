@@ -54,7 +54,7 @@ class Context:
     recovery: Recovery | None = None
     grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
-    revision_policy: Literal["initial"] = "initial"
+    revision_policy: Literal["initial", "bounded"] = "bounded"
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -419,7 +419,7 @@ def authorize_choice(state: State, ctx: Context, pick: Choice):
             return True, {"action": "retry", "route": "replan", "message": "重试临时故障。"}
         return reject("故障类型或预算不允许这项操作。")
     if action in {"expand_scope", "lower_threshold", "use_correlation"}:
-        if complete and state["replans"] < ctx.limits.max_replans and propose(state, action):
+        if complete and state["replans"] < ctx.limits.max_replans and proposal_for(state, ctx, action):
             return True, {
                 "route": "replan",
                 "action": action,
@@ -522,6 +522,10 @@ def evaluate(state: State, runtime: Runtime[Context]):
     return {**update, **finish("succeeded", "已完成本机分析。")}
 
 
+def proposal_for(state: State, ctx: Context, action: str | None) -> Proposal | None:
+    return authorization.bounded_proposal(state, ctx, propose(state, action))
+
+
 def allowed_changes(state: State, ctx: Context):
     p = ctx.recovery
     if (
@@ -536,7 +540,7 @@ def allowed_changes(state: State, ctx: Context):
     for k in ORDER:
         if p.locked(k) or k in state.get("changed", []):
             continue
-        proposal = propose(state, k)
+        proposal = proposal_for(state, ctx, k)
         if proposal and (not ctx.grant or authorization.permitted(state, ctx, proposal)):
             options.append(k)
     return options
@@ -547,8 +551,15 @@ def resolve_preference(state: State, ctx: Context):
         return finish("failed", "缺少任务恢复设置。")
     strategy = ctx.comparison or ("rules" if ctx.policy == "deterministic" else "hybrid")
     available = allowed_changes(state, ctx)
+    cutoff = (
+        proposal_for(state, ctx, "lower_threshold")
+        if ctx.grant and "lower_threshold" in available
+        else None
+    )
     record = (
-        authorization.select(state, ctx, available, strategy)
+        authorization.select(
+            state, ctx, available, strategy, cutoff.plan.minProminencePct if cutoff else None
+        )
         if ctx.grant
         else dispatch(
             ctx.recovery, available, {x["code"] for x in state["findings"]}, state["replans"], strategy
@@ -631,7 +642,7 @@ def replan(state: State, runtime: Runtime[Context]):
         return {"route": "plan", "retries": state["retries"] + 1, "fault": "", "elapsed": ctx.elapsed()}
     if ctx.cadence == "hybrid" and state["action"] not in allowed_changes(state, ctx):
         return finish("review", "调整已被锁定或不再可行。")
-    proposal = propose(state, None if state["action"] == "assess" else state["action"])
+    proposal = proposal_for(state, ctx, None if state["action"] == "assess" else state["action"])
     if not proposal or state["steps"] >= ctx.limits.max_steps:
         if all(r.get("error") for r in state["current"]["rows"]):
             return finish("failed", "全部曲线均无法测量。")
