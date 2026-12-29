@@ -1,6 +1,6 @@
 import { plannerLabels, type PlannerRoute } from '../src/types/planning.ts';
 import type { Scenario } from '../test/fixtures/agent/scenarios.ts';
-import { compareCompleted, gate, type Observation, type summarizeObservations } from './agentMetrics.ts';
+import { compareCompleted, gate, type contrastPairs, type Observation, type summarizeObservations } from './agentMetrics.ts';
 
 export interface EvaluationRun {
   mode: PlannerRoute;
@@ -8,6 +8,7 @@ export interface EvaluationRun {
   modelCalls: number;
   summary: ReturnType<typeof summarizeObservations>;
   groups?: { multiStep: EvaluationRun['summary']; ambiguous: EvaluationRun['summary']; incompatible: EvaluationRun['summary'] };
+  pairs?: ReturnType<typeof contrastPairs>;
   observations: Observation[];
 }
 
@@ -42,19 +43,22 @@ function summaryRow(run: EvaluationRun) {
 }
 
 function breakdown(results: EvaluationRun[]) {
-  const rows = results.flatMap(({ mode, groups }) => {
+  const paired = results.some(r => r.pairs);
+  const rows = results.flatMap(({ mode, groups, pairs }) => {
     if (!groups) return [];
     const { multiStep, ambiguous, incompatible } = groups;
     return [`<tr><th>${plannerLabels[mode]}</th><td>${multiStep.completed} / ${multiStep.valid}</td>
       <td>${ambiguous.unsafeAcceptance} / ${ambiguous.negative}</td>
       <td>${incompatible.unsafeAcceptance} / ${incompatible.negative}</td>
-      <td>${ambiguous.modelNegativeCount} / ${incompatible.modelNegativeCount}</td></tr>`];
+      <td>${ambiguous.modelNegativeCount} / ${incompatible.modelNegativeCount}</td>
+      ${paired ? '<td>' + (pairs ? pairs.passed + ' / ' + pairs.total : '—') + '</td>' : ''}</tr>`];
   });
   if (!rows.length) return '';
   return `<h2>多步骤与反例</h2>
     <p>多步骤只统计明确要求两个或以上步骤的指令。后两类应当拒绝或请求澄清。模型覆盖栏按模糊、不兼容的顺序列出实际到达模型的条数。</p>
     <section class="scroll"><table><thead><tr><th>模式</th><th>多步完成</th><th>模糊误接收</th>
-    <th>不兼容误接收</th><th>模型覆盖</th></tr></thead><tbody>${rows.join('')}</tbody></table></section>`;
+    <th>不兼容误接收</th><th>模型覆盖</th>${paired ? '<th>成对通过</th>' : ''}</tr></thead><tbody>${rows.join('')}</tbody></table></section>
+    ${paired ? '<p>只有有效任务完成且相应反例被明确拒绝，才算成对通过。</p>' : ''}`;
 }
 
 function timingTable(results: EvaluationRun[]) {

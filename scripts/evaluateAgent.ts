@@ -6,7 +6,7 @@ import { localProvider } from '../server/ollama.ts';
 import { planTask, PlannerError } from '../server/planner.ts';
 import { cloudIntent } from '../src/engine/intent.ts';
 import type { PlannerRoute } from '../src/types/planning.ts';
-import { compareCompleted, evaluateScenario, gate, summarizeObservations, type Observation } from './agentMetrics.ts';
+import { compareCompleted, contrastPairs, evaluateScenario, gate, summarizeObservations, type Observation } from './agentMetrics.ts';
 import { agentReport, type EvaluationRun } from './agentReport.ts';
 import { groupMetrics, loadSuite, preflight } from './agentSuites.ts';
 
@@ -98,7 +98,11 @@ async function main() {
     if (summary.serviceError || (values.gate && !summary.passes)) process.exitCode = 1;
     const backend = mode === 'cloud' ? config?.model : mode === 'rules' ? null : model;
     const modelCalls = observations.reduce((n, r) => n + (r.modelCalls ?? 0), 0);
-    return { mode, model: backend, modelCalls, summary, observations, groups: groupMetrics(cases, observations, summarizeObservations) };
+    return {
+      mode, model: backend, modelCalls, summary, observations,
+      groups: groupMetrics(cases, observations, summarizeObservations),
+      pairs: suite === 'contrast' ? contrastPairs(cases, observations) : undefined,
+    };
   });
   const paired = compareCompleted(results);
   const admission = modes.includes('cloud') ? preflight(cases) : undefined;
@@ -122,10 +126,11 @@ async function main() {
     firstPass: s.firstPass, unsafe: s.unsafeAcceptance, errors: s.serviceError, calls: modelCalls,
     p50: s.planningMs.p50, p95: s.planningMs.p95, modelP50: s.modelPlanningMs.p50, gate: s.passes ? 'pass' : 'fail',
   })));
-  if (fingerprint) console.table(results.map(({ mode, groups: g }) => ({
+  if (fingerprint) console.table(results.map(({ mode, groups: g, pairs }) => ({
     mode, multiStep: g?.multiStep.completed + '/' + g?.multiStep.valid,
     ambiguousAccepted: g?.ambiguous.unsafeAcceptance + '/' + g?.ambiguous.negative,
     incompatibleAccepted: g?.incompatible.unsafeAcceptance + '/' + g?.incompatible.negative,
+    ...(pairs && { pairs: pairs.passed + '/' + pairs.total }),
   })));
   if (paired.length) console.table(paired.map(({ left, right, shared, leftMs, rightMs }) => ({
     left, right, shared, leftP50: leftMs.p50, rightP50: rightMs.p50, leftP95: leftMs.p95, rightP95: rightMs.p95,

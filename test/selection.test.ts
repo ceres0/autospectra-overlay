@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadSuite, selectCases, verifyFrozen, groupMetrics, type IndexedCase } from '../scripts/agentSuites.ts';
 import { observeChoice, summarizeChoices } from '../scripts/selection.ts';
+import { contrastPairs, type Observation } from '../scripts/agentMetrics.ts';
 import { blind } from './fixtures/agent/blind.ts';
 import { defaultPlan, type AnalysisPlan } from '../src/types/analysis.ts';
 
@@ -14,6 +15,23 @@ const answer = (name: string, args = '{}') => Response.json({ choices: [{
 }] });
 
 describe('frozen evaluation suites', () => {
+  it('requires both sides of a contrast pair and keeps invalid replies out of the pass count', async () => {
+    const { cases } = await loadSuite('contrast');
+    const rows: Observation[] = cases.map((item, index) => ({
+      caseId: item.caseId, index: index + 1, supported: !!item.expected, planningMs: 0,
+      verdict: item.expected ? 'completed' : 'correctRefusal',
+    }));
+    expect(contrastPairs(cases, rows)).toMatchObject({ total: 12, passed: 12 });
+    const negative = rows.find(row => !row.supported);
+    if (!negative) throw new Error('缺少反例');
+    negative.verdict = 'unsafeAcceptance';
+    expect(contrastPairs(cases, [...rows].reverse()).passed).toBe(11);
+    negative.verdict = 'serviceError';
+    expect(contrastPairs(cases, rows).passed).toBe(11);
+    expect(() => contrastPairs(cases, rows.slice(1))).toThrow();
+    expect(() => contrastPairs(cases, [rows[1], ...rows.slice(1)])).toThrow();
+  });
+
   it('keeps whole linguistic families on one side and never recycles the original 133 prompts', async () => {
     const dev = await loadSuite('blind');
     const holdout = await loadSuite('transfer');

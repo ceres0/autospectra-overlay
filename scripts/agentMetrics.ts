@@ -3,6 +3,7 @@ import { runAnalysis, type AnalysisInput, type AnalysisResult } from '../src/eng
 import type { AnalysisPlan, ToolId } from '../src/types/analysis.ts';
 import type { PlannedTask, PlannerMode, PlannerRoute, TokenUsage } from '../src/types/planning.ts';
 import type { Scenario } from '../test/fixtures/agent/scenarios.ts';
+import type { IndexedCase } from './agentSuites.ts';
 import { PlannerError } from '../server/provider.ts';
 
 export const gate = { minimumCompletion: 0.9, minimumRejection: 1 };
@@ -119,6 +120,30 @@ export function latency(values: number[]) {
   const percentile = (p: number) => sorted.length ? Number(sorted[Math.ceil(sorted.length * p) - 1].toFixed(3)) : null;
   const mean = values.length ? Number((values.reduce((n, v) => n + v, 0) / values.length).toFixed(3)) : null;
   return { n: values.length, mean, p50: percentile(0.50), p95: percentile(0.95) };
+}
+
+/** Both members must pass. Fail closed on incomplete or duplicate measurements
+ * instead of dropping the failed half and silently changing the denominator. */
+export function contrastPairs(cases: IndexedCase[], rows: Observation[]) {
+  const lookup = new Map(rows.map(r => [r.caseId, r]));
+  if (lookup.size !== rows.length || cases.length !== rows.length) throw new Error('成对测量不完整或重复。');
+  const groups = new Map<string, { positive?: Observation; negative?: Observation }>();
+  for (const item of cases) {
+    const row = lookup.get(item.caseId);
+    if (!row || !item.family || !!item.expected !== row.supported) throw new Error('成对指令与结果不匹配。');
+    const members = groups.get(item.family) ?? {};
+    const side = item.expected ? 'positive' : 'negative';
+    if (members[side]) throw new Error('同组须恰有一条有效请求和一条反例。');
+    members[side] = row;
+    groups.set(item.family, members);
+  }
+  const details = [...groups].map(([family, { positive, negative }]) => {
+    if (!positive || !negative) throw new Error('缺少成对指令。');
+    const passed = positive.verdict === 'completed' && negative.verdict === 'correctRefusal';
+    return { family, positive: positive.caseId, negative: negative.caseId, passed };
+  });
+  const passed = details.filter(r => r.passed).length;
+  return { total: details.length, passed, rate: details.length ? passed / details.length : null, details };
 }
 
 /** Compare response times on an identical denominator. A fast refusal or

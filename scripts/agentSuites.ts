@@ -16,6 +16,7 @@ export interface IndexedCase extends Scenario, Partial<Omit<BlindCase, keyof Sce
 const fingerprints = {
   blind: 'f64b0aacf532d9ef93067885c0c60895678cb26a676057a6f6f3578957942236',
   transfer: 'c310ebd38e4ffbe9becb41456be98c329466ff19c7018cd489bebf6bca0d2e29',
+  contrast: 'c39d7edf70503d414bca75c54afd972dd9b8e0c39c15ad7284a1785506149a50',
 };
 
 export function verifyFrozen(suite: keyof typeof fingerprints, rows: BlindCase[]) {
@@ -26,9 +27,10 @@ export function verifyFrozen(suite: keyof typeof fingerprints, rows: BlindCase[]
 
 // Load only the selected batch. Historical "all" remains exactly 133 cases.
 export async function loadSuite(suite: string): Promise<{ cases: IndexedCase[]; fingerprint?: string }> {
-  if (suite !== 'blind' && suite !== 'transfer') return { cases: selectCases(suite) };
-  const rows = suite === 'blind'
-    ? (await import('../test/fixtures/agent/blind.ts')).blind
+  if (suite !== 'blind' && suite !== 'transfer' && suite !== 'contrast') return { cases: selectCases(suite) };
+  const rows = suite === 'contrast'
+    ? (await import('../test/fixtures/agent/contrast.ts')).contrast
+    : suite === 'blind' ? (await import('../test/fixtures/agent/blind.ts')).blind
     : (await import('../test/fixtures/agent/transfer.ts')).transfer;
   const fingerprint = verifyFrozen(suite, rows);
   return { fingerprint, cases: rows.map((item, i) => ({ ...item, caseId: suite + '/' + (i + 1) })) };
@@ -49,7 +51,7 @@ export function groupMetrics<T extends { index: number }, R>(
  * can enter a cloud evaluation via a command-line option. */
 export function selectCases(suite: string): IndexedCase[] {
   const selected = Object.entries(suites).filter(([key]) => suite === 'all' || suite === key);
-  if (!selected.length) throw new Error('选择 --suite blind、transfer、all、regression、challenge、holdout 或 audit。');
+  if (!selected.length) throw new Error('选择 --suite blind、transfer、contrast、all、regression、challenge、holdout 或 audit。');
   return selected.flatMap(([name, cases]) =>
     cases.map((item, i) => ({ ...item, caseId: name + '/' + (i + 1) })));
 }
