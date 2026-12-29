@@ -252,7 +252,11 @@ def select(state: State, ctx: Context, options, strategy, threshold=None) -> Rou
         return route(
             "guard", H, restriction(state, ctx) or "没有可在预授权数值界限和观测条件内执行的修订。"
         )
-    if ctx.revision_policy == "aware" and strategy != "fixed" and len(options) > 1:
+    if (
+        ctx.revision_policy in {"aware", "verify_only", "verified"}
+        and strategy != "fixed"
+        and len(options) > 1
+    ):
         if suggestion := shared_effect(state, ctx, options):
             return route("rules", *suggestion)
     if strategy == "fixed" or not ctx.recovery.brief:
@@ -278,7 +282,7 @@ def select(state: State, ctx: Context, options, strategy, threshold=None) -> Rou
             rank.reason if choice in rank.order else "优先项已处理，继续修订其余可恢复异常。",
         )
     if (
-        ctx.revision_policy in ("selective", "aware")
+        ctx.revision_policy in ("selective", "aware", "verify_only", "verified")
         and (preferred := comparison(ctx.recovery.compact())) in options
     ):
         return route("rules", preferred, "两个可行目标有明确比较关系，按用户强调的目标优先。")

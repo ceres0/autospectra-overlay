@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
-from . import authorization
+from . import authorization, verification
 from .decisions import LABELS, Cadence, Choice, Judgement, Policy, Ticket, project
 from .feedback_model import RESERVE
 from .numeric import Signal
@@ -22,6 +22,7 @@ from .schemas import (
     Difference,
     Finding,
     Measurement,
+    MeasurementCheck,
     Observation,
     Plan,
     Proposal,
@@ -54,7 +55,9 @@ class Context:
     recovery: Recovery | None = None
     grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
-    revision_policy: Literal["initial", "bounded", "selective", "aware"] = "aware"
+    revision_policy: Literal["initial", "bounded", "selective", "aware", "verify_only", "verified"] = (
+        "verified"
+    )
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -112,6 +115,7 @@ class State(TypedDict, total=False):
     routing: list[dict]
     changed: list[str]
     automatic: list[dict]
+    verification: list[dict]
 
 
 def signature(plan: Plan, strategy: str) -> str:
@@ -141,6 +145,7 @@ def initial(data: AnalysisInput) -> State:
         routing=[],
         changed=[],
         automatic=[],
+        verification=[],
         turn=None,
     )
 
@@ -506,6 +511,13 @@ def evaluate(state: State, runtime: Runtime[Context]):
     if next_tool(state, ctx):
         return {"route": "plan"}
     if ctx.cadence == "hybrid" and state["findings"]:
+        if (
+            ctx.grant
+            and ctx.revision_policy == "verified"
+            and not verification.active_check(state)
+            and "lower_threshold" in allowed_changes(state, ctx)
+        ):
+            return {"route": "check_threshold", "elapsed": ctx.elapsed()}
         return resolve_preference(state, ctx)
     snapshots = [*state["snapshots"], snapshot(state)]
     issues = state["findings"]
@@ -519,11 +531,52 @@ def evaluate(state: State, runtime: Runtime[Context]):
         return {**update, **finish("failed", "没有可用曲线，请检查采样点与范围。")}
     if failed or (issues and ctx.version == "v3"):
         return {**update, **finish("review", "保留原始测量，请人工检查异常曲线或未检出项。")}
+    if ctx.grant and ctx.revision_policy in {"verify_only", "verified"}:
+        return {**update, "route": "check_final"}
     return {**update, **finish("succeeded", "已完成本机分析。")}
 
 
+def check_node(state: State, runtime: Runtime[Context]):
+    """Verifier is a checkpointed local gate. It never approves a measurement."""
+    ctx = runtime.context
+    final = state["route"] == "check_final"
+    started = ctx.clock()
+    try:
+        ctx.check(True)
+        if final:
+            check = verification.final_check(state, ctx, Snapshot.model_validate(state["snapshots"][-1]))
+        else:
+            request = proposal_for(state, ctx, "lower_threshold")
+            if not request or not ctx.grant or not authorization.permitted(state, ctx, request):
+                return finish("review", "阈值修订条件已变化，未应用。")
+            check = verification.inspect_cutoff(state, ctx, request)
+        ctx.check(True)
+    except RunStopped as stop:
+        return stopped(stop.reason)
+    except (ValueError, FloatingPointError, ArithmeticError):
+        check = MeasurementCheck(
+            cycle=state["replans"],
+            kind="final" if final else "threshold",
+            outcome="blocked",
+            reason="数值核验未能完成，保留当前结果供人工复核。",
+        )
+    event(ctx, state, "verified", check.reason, durationMs=(ctx.clock() - started) * 1000)
+    update = {
+        "verification": [*state.get("verification", []), check.model_dump()],
+        "elapsed": ctx.elapsed(),
+    }
+    if final:
+        return {**update, **finish("succeeded" if check.outcome == "passed" else "review", check.reason)}
+    return {**update, "route": "evaluate"}
+
+
 def proposal_for(state: State, ctx: Context, action: str | None) -> Proposal | None:
-    return authorization.bounded_proposal(state, ctx, propose(state, action))
+    request = authorization.bounded_proposal(state, ctx, propose(state, action))
+    return (
+        verification.checked_proposal(state, request)
+        if ctx.grant and ctx.revision_policy == "verified"
+        else request
+    )
 
 
 def allowed_changes(state: State, ctx: Context):
@@ -565,6 +618,9 @@ def resolve_preference(state: State, ctx: Context):
             ctx.recovery, available, {x["code"] for x in state["findings"]}, state["replans"], strategy
         )
     )
+    check = verification.active_check(state)
+    if not available and check and check.outcome == "blocked":
+        record.reason = check.reason
     route = [*state.get("routing", []), record.model_dump()]
     if record.source == "model":
         if ctx.policy == "deterministic":
@@ -649,6 +705,12 @@ def replan(state: State, runtime: Runtime[Context]):
         return finish("review", "没有可安全自动执行的调整，保留现有结果供人工复核。")
     event(ctx, state, "proposed", proposal.reason)
     if ctx.grant:
+        if (
+            ctx.revision_policy == "verified"
+            and proposal.kind == "lower_threshold"
+            and not verification.active_check(state)
+        ):
+            return finish("review", "缺少本轮预检，未降低突出度。")
         try:
             ctx.check(True)
         except RunStopped as stop:
@@ -671,7 +733,9 @@ def resume_measurement(state: State, ctx: Context, request: Proposal):
     original = Plan.model_validate(state["plan"])
     same_scope = original.scope == request.plan.scope
     healthy = all(not row.error for row in previous.rows)
-    reuse_inputs = bool(ctx.grant and ctx.revision_policy in ("selective", "aware"))
+    reuse_inputs = bool(
+        ctx.grant and ctx.revision_policy in ("selective", "aware", "verify_only", "verified")
+    )
     if (
         same_scope
         and healthy
@@ -764,6 +828,8 @@ def build_graph(saver):
         ("execute", executor),
         ("observe", observe),
         ("evaluate", evaluate),
+        ("check_threshold", check_node),
+        ("check_final", check_node),
         ("choose", choose_next),
         ("replan", replan),
         ("confirm", confirm),
@@ -777,7 +843,9 @@ def build_graph(saver):
     for node, targets in {
         "plan": ["execute", "evaluate"],
         "execute": ["observe"],
-        "evaluate": ["plan", "replan", "choose"],
+        "evaluate": ["plan", "replan", "choose", "check_threshold", "check_final"],
+        "check_threshold": ["evaluate"],
+        "check_final": [],
         "choose": ["execute", "replan"],
         "replan": ["plan", "confirm"],
         "confirm": ["plan"],
@@ -797,4 +865,5 @@ def public_output(state: State) -> dict:
         "choices": state.get("choices", []),
         "routing": state.get("routing", []),
         "automatic": state.get("automatic", []),
+        "verification": state.get("verification", []),
     }

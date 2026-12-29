@@ -26,6 +26,7 @@ STAGES = {
     "observed",
     "replanned",
     "evaluated",
+    "verified",
     "proposed",
     "retry",
     "model",

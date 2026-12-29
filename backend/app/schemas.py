@@ -248,6 +248,29 @@ class Respond(Strict):
     action: Reply
 
 
+class CheckFinding(Strict):
+    index: int = Field(ge=0, lt=128)
+    code: Literal[
+        "extra", "changed", "ambiguous", "missing", "integral", "alignment", "limits", "unavailable"
+    ]
+    originalCount: int = Field(ge=0)
+    candidateCount: int = Field(ge=0)
+    extraProminencePct: float | None = None
+
+
+class MeasurementCheck(Strict):
+    cycle: int = Field(ge=0, le=3)
+    kind: Literal["threshold", "final"]
+    outcome: Literal["passed", "adjusted", "deferred", "blocked"]
+    reason: str = Field(max_length=164)
+    proposedPct: float | None = None
+    chosenPct: float | None = None
+    ceilingPct: float | None = None
+    protectedRows: int = Field(default=0, ge=0, le=128)
+    checks: int = Field(default=0, ge=0)
+    findings: list[CheckFinding] = Field(default_factory=list, max_length=128)
+
+
 class Event(Strict):
     seq: int
     at: int
@@ -258,6 +281,7 @@ class Event(Strict):
         "tool",
         "observed",
         "evaluated",
+        "verified",
         "retry",
         "proposed",
         "decision",
@@ -294,6 +318,7 @@ class TaskInfo(Strict):
 
 
 class TaskView(TaskInfo):
+    verification: list[MeasurementCheck] = Field(default_factory=list, max_length=4)
     automatic: list[AppliedRevision] = Field(default_factory=list, max_length=3)
     routing: list[RouteRecord] = Field(default_factory=list)
     snapshots: list[Snapshot]
