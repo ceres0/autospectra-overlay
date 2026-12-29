@@ -1,20 +1,25 @@
 import { create } from 'zustand';
 import AnalysisWorker from '@/workers/analysis.worker?worker';
-import { rawRange, type AnalysisInput, type AnalysisResult, type WorkerResult } from '@/engine/analysis';
+import { rawRange, type AnalysisInput, type AnalysisResult, type WorkerMessage, type WorkerResult,
+  type Timings, type ToolProgress } from '@/engine/analysis';
 import { reviseBounds } from '@/engine/review';
 import { defaultPlan, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 import { useCurveStore, useUiStore } from './index';
 import { track } from '@/lib/track';
-import { generatePlan, type PlannerMode } from '@/lib/assistant';
+import { generatePlan } from '@/lib/assistant';
+import type { PlanRequest, PlanningReceipt } from '@/types/planning';
 
 interface Session {
   plan: AnalysisPlan;
   workspaceRevision: number;
   pending: boolean;
   planning: boolean;
-  propose: (instruction: string, mode: PlannerMode) => Promise<boolean>;
+  propose: (request: PlanRequest) => Promise<boolean>;
+  receipt?: PlanningReceipt;
   cancelPlanning: () => void;
   result?: AnalysisResult;
+  progress?: ToolProgress;
+  timings?: Timings;
   error?: string;
   curveIndex: number;
   peakIndex: number;
@@ -55,7 +60,8 @@ export const useAnalysisStore = create<Session>((set, get) => {
     cancelPlanning();
     current?.terminate();
     current = undefined;
-    set({ pending: false, result: undefined, error: undefined, curveIndex: 0, peakIndex: 0 });
+    set({ pending: false, result: undefined, error: undefined, progress: undefined,
+      timings: undefined, curveIndex: 0, peakIndex: 0 });
   }
 
   function finish(input: AnalysisInput, message: WorkerResult) {
@@ -77,7 +83,7 @@ export const useAnalysisStore = create<Session>((set, get) => {
         track('auto_overlay', { status: 'ok' });
       }
     }
-    set({ result: message.result });
+    set({ result: message.result, timings: message.timings });
   }
 
   return {
@@ -86,17 +92,18 @@ export const useAnalysisStore = create<Session>((set, get) => {
     pending: false,
     planning: false,
     cancelPlanning,
-    async propose(instruction, mode) {
+    async propose(task) {
       if (get().pending || planner) return false;
       const request = new AbortController();
       planner = request;
       set({ planning: true });
       try {
-        const next = await generatePlan(instruction, mode, request.signal);
+        const next = await generatePlan(task, request.signal);
         if (request.signal.aborted) return false;
         planner = undefined;
         set({ planning: false });
-        get().configure(next);
+        get().configure(next.plan);
+        set({ receipt: next.receipt });
         return true;
       } catch (error) {
         if (request.signal.aborted) return false;
@@ -124,11 +131,11 @@ export const useAnalysisStore = create<Session>((set, get) => {
     cancel: clear,
     resetSession() {
       clear();
-      set(s => ({ plan: defaultPlan, workspaceRevision: s.workspaceRevision + 1 }));
+      set(s => ({ plan: defaultPlan, receipt: undefined, workspaceRevision: s.workspaceRevision + 1 }));
     },
     configure(plan) {
       clear();
-      set({ plan });
+      set({ plan, receipt: undefined });
     },
     run() {
       if (planner) return;
@@ -142,8 +149,10 @@ export const useAnalysisStore = create<Session>((set, get) => {
         const worker = new AnalysisWorker();
         current = worker;
         set({ pending: true });
-        worker.onmessage = (event: MessageEvent<WorkerResult>) => {
-          if (worker === current) finish(input, event.data);
+        worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
+          if (worker !== current) return;
+          if ('progress' in data) set({ progress: data.progress });
+          else finish(input, data);
         };
         worker.onerror = worker.onmessageerror = () => {
           if (worker === current) finish(input, { error: '分析中断，请重试。' });

@@ -4,15 +4,54 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { isAnalysisPlan } from '../src/types/analysis.ts';
 import { openMethods } from './methods.ts';
-import { planInstruction, PlannerError } from './planner.ts';
+import { planTask, PlannerError, type Providers } from './planner.ts';
+import { localProvider } from './ollama.ts';
+import { object, type ModelProvider } from './provider.ts';
+import type { PlanRequest } from '../src/types/planning.ts';
 
 const base = '/autospectra-overlay/';
 
-export function createApp(db: DatabaseSync, dist: string, model?: string) {
+function planRequest(body: unknown): PlanRequest {
+  if (object(body) && typeof body.instruction === 'string') {
+    const { mode, instruction, approval } = body;
+    if ((mode === 'rules' || mode === 'ollama' || mode === 'auto') && Object.keys(body).length === 2) return { mode, instruction };
+    if (mode === 'cloud') {
+      if (!object(approval)) throw new PlannerError(403, '请先确认云端预览。');
+      if (Object.keys(body).length === 3 && Object.keys(approval).length === 2 &&
+        typeof approval.host === 'string' && typeof approval.intent === 'string') {
+        return { mode, instruction, approval: { host: approval.host, intent: approval.intent } };
+      }
+    }
+  }
+  throw new PlannerError(400, '请检查指令、解析模式和授权字段。');
+}
+
+function singleFlight(provider: ModelProvider): ModelProvider {
+  let active = false;
+  return {
+    mode: provider.mode,
+    async propose(...args) {
+      if (active) throw new PlannerError(429, '该模型正在处理另一条指令，请稍后重试。');
+      active = true;
+      try {
+        return await provider.propose(...args);
+      } finally {
+        active = false;
+      }
+    },
+  };
+}
+
+export function createApp(db: DatabaseSync, dist: string, model?: string, cloud?: Providers['cloud']) {
   const app = express();
   const methods = openMethods(db);
+  const providers = {
+    local: singleFlight(localProvider(model)),
+    cloud: cloud && { host: cloud.host, provider: singleFlight(cloud.provider) },
+  };
+  const hostAttribute = cloud ? ' data-cloud-host="' + cloud.host + '"' : '';
   const html = readFileSync(join(dist, 'index.html'), 'utf8').replace('</head>',
-    '<meta name="autospectra-assistant" content="' + (model ? 'ollama' : 'rules') + '"></head>');
+    '<meta name="autospectra-assistant" content="' + (model ? 'ollama' : 'rules') + '"' + hostAttribute + '></head>');
 
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -46,31 +85,21 @@ export function createApp(db: DatabaseSync, dist: string, model?: string) {
     next();
   }, express.json({ limit: '4kb', inflate: false }));
 
-  let planning = false;
   api.post('/plan', async (req, res, next) => {
-    const body: unknown = req.body;
-    if (!body || typeof body !== 'object' || Object.keys(body).length !== 2 ||
-        !('instruction' in body) || typeof body.instruction !== 'string' ||
-        !('mode' in body) || (body.mode !== 'rules' && body.mode !== 'ollama')) {
-      res.status(400).json({ error: '请求只能包含指令和解析模式。' });
-      return;
-    }
-    if (body.mode === 'ollama' && planning) {
-      res.status(429).json({ error: '本机模型正在处理另一条指令，请稍后重试。' });
-      return;
-    }
-    if (body.mode === 'ollama') planning = true;
     const controller = new AbortController();
     const abort = () => controller.abort();
     res.once('close', abort);
     try {
-      const plan = await planInstruction(body.instruction, body.mode, model, controller.signal);
-      if (!controller.signal.aborted) res.json({ mode: body.mode, plan });
+      const request = planRequest(req.body);
+      const { plan, receipt } = await planTask(request, providers, controller.signal);
+      if (!controller.signal.aborted) {
+        res.set('X-Analysis-Receipt', JSON.stringify(receipt));
+        res.json({ mode: request.mode, plan });
+      }
     } catch (error) {
       if (!controller.signal.aborted) next(error);
     } finally {
       res.off('close', abort);
-      if (body.mode === 'ollama') planning = false;
     }
   });
 

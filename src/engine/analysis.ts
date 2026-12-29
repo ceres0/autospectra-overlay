@@ -1,7 +1,7 @@
-import { isAnalysisPlan, planSteps, type AnalysisPlan, type ToolId } from '@/types/analysis';
+import { isAnalysisPlan, planSteps, type AnalysisPlan, type ToolId } from '../types/analysis.ts';
 import type { DataPoint } from '@/types/curve';
-import { roiMaxPeakAlignment } from './alignment';
-import { detectPeaks, integratePeaks, validateData, type Peak, type IntegratedPeak } from './peaks';
+import { roiMaxPeakAlignment } from './alignment.ts';
+import { detectPeaks, integratePeaks, validateData, type Peak, type IntegratedPeak } from './peaks.ts';
 
 export interface AnalysisCurve {
   id: string;
@@ -38,6 +38,19 @@ export interface AnalysisResult {
   rows: CurveResult[];
   summary?: ReturnType<typeof summarize>;
   trace: ToolRun[];
+}
+
+export interface ToolProgress {
+  tool: ToolId;
+  step: number;
+  steps: number;
+  processed: number;
+  total: number;
+}
+
+export interface Timings {
+  durationMs: number;
+  tools: Partial<Record<ToolId, number>>;
 }
 
 function summarize(rows: CurveResult[]) {
@@ -110,7 +123,9 @@ const tools: Record<CurveTool, (context: Context) => 'succeeded' | 'skipped'> = 
   },
 };
 
-export function runAnalysis({ curves, viewport, plan }: AnalysisInput): AnalysisResult {
+export function runAnalysis(
+  { curves, viewport, plan }: AnalysisInput, onProgress?: (event: ToolProgress) => void,
+): AnalysisResult {
   if (!isAnalysisPlan(plan)) throw new Error('请检查分析参数');
   if (!curves.length) throw new Error('请先将曲线加入叠图区');
   if (plan.align && curves.length < 2) throw new Error('对齐至少需要两条可见曲线');
@@ -121,18 +136,27 @@ export function runAnalysis({ curves, viewport, plan }: AnalysisInput): Analysis
     ({ id, xOffset, pointCount: data.length, peaks: [] }));
   const result: AnalysisResult = { rows, trace: [] };
   const baseline = curves.length - 1;
-  for (const tool of planSteps(plan)) {
+  const steps = planSteps(plan);
+  // A large batch sends at most 22 messages per tool, not one per sample.
+  const stride = Math.ceil(rows.length / 20);
+  for (const [i, tool] of steps.entries()) {
+    const notify = (processed: number) => onProgress?.({
+      tool, processed, total: rows.length, step: i + 1, steps: steps.length,
+    });
+    notify(0);
     const run: ToolRun = { tool, succeeded: 0, skipped: 0, failed: 0 };
     result.trace.push(run);
     if (tool === 'summarize') {
       result.summary = summarize(rows);
       run.skipped = result.summary.failures;
       run.succeeded = rows.length - run.skipped;
+      notify(rows.length);
       continue;
     }
 
     const reference = rows[baseline].error ? undefined : curves[baseline];
     for (const [index, row] of rows.entries()) {
+      if (index > 0 && index % stride === 0) notify(index);
       if (row.error) {
         run.skipped++;
         continue;
@@ -159,8 +183,10 @@ export function runAnalysis({ curves, viewport, plan }: AnalysisInput): Analysis
         run.failed++;
       }
     }
+    notify(rows.length);
   }
   return result;
 }
 
-export type WorkerResult = { result: AnalysisResult } | { error: string };
+export type WorkerResult = { result: AnalysisResult; timings: Timings } | { error: string };
+export type WorkerMessage = WorkerResult | { progress: ToolProgress };

@@ -62,6 +62,14 @@ test('edits on raw samples preserve automatic measurements and restore them with
   await output.getByRole('button', { name: '导出 CSV' }).click();
   const csv = await readFile(await (await downloaded).path(), 'utf8');
   expect(csv).toMatch(/,17,22,26,.*"手动",13,30,533/);
+  const saved = page.waitForEvent('download');
+  await output.getByRole('button', { name: '保存报告' }).click();
+  const report = await saved;
+  expect(report.suggestedFilename()).toBe('analysis.md');
+  const markdown = await readFile(await report.path(), 'utf8');
+  expect(markdown).toContain('| 533 | 227 | 100.00% | 人工调整 |');
+  expect(markdown).toContain('本机计算耗时');
+  expect(markdown).not.toContain('sample');
   await panel.click();
   await expect(marker).toHaveCount(0);
   await panel.click();
@@ -99,4 +107,22 @@ test('the selected apex follows an aligned trace across zoom, curve selection an
   await page.getByTitle('移出叠图区（曲线回到原文件夹，不删除）').first().click();
   await expect(marker).toHaveCount(0);
   await expect(output).toHaveCount(0);
+});
+
+test('a failed viewport suggests full range, waits for approval and recovers without network calls', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST') posts.push(r.url()); });
+  await prepareChartWithFullExtent(page);
+  await page.getByRole('button', { name: '峰分析' }).click();
+  await page.getByLabel('分析范围').selectOption('viewport');
+  await setStoreXRange(page, [20, 21]);
+  const run = page.getByRole('button', { name: '运行分析' });
+  await run.click();
+  await expect(page.getByText(/识别峰失败/)).toBeVisible();
+  await page.getByRole('button', { name: '改用全程，不再对齐' }).click();
+  await expect(page.getByLabel('分析范围')).toHaveValue('full');
+  await expect(page.getByLabel('分析结果')).toHaveCount(0);
+  await run.click();
+  await expect(page.getByText(/总面积 533/)).toBeVisible();
+  expect(posts).toEqual([]);
 });

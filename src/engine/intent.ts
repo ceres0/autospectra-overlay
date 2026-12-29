@@ -1,0 +1,67 @@
+import { defaultPlan, type AnalysisPlan } from '../types/analysis.ts';
+
+type Settings = Pick<AnalysisPlan, 'minProminencePct' | 'minDistance'>;
+type Slots = { ok: true; settings: Settings; masked: string } | { ok: false; error: string };
+const numberField = /(?:最小|最低)?(突出度|峰间距|峰距)(?:阈值)?(?:设为|设置为|改为|改成|调到|为|:|=)?([+-]?(?:\d+(?:\.\d+)?|\.\d+))(%?)/g;
+
+/** Bind numerical literals locally, independent of the language model.
+ * A missing or ambiguous value must never silently become a default. */
+export function readSettings(instruction: string, base: Settings = defaultPlan): Slots {
+  const settings: Settings = { minProminencePct: base.minProminencePct, minDistance: base.minDistance };
+  const seen = new Set<keyof Settings>();
+  const normalized = instruction.normalize('NFKC').replace(/\s+/g, '');
+  if (/\d\s+\d/.test(instruction.normalize('NFKC'))) return { ok: false, error: '参数数字之间不能包含空格。' };
+  let error = '';
+  const masked = normalized.replace(numberField, (_match, name: string, raw: string, unit: string) => {
+    const prominence = name === '突出度';
+    const key = prominence ? 'minProminencePct' : 'minDistance';
+    const value = Number(raw);
+    if (seen.has(key)) error = '同一参数只能指定一次。';
+    if ((unit === '%') !== prominence) error = '突出度请使用百分比，峰距请使用原始横轴单位的数值。';
+    if (!Number.isFinite(value) || value < 0 || (prominence && value > 100)) {
+      error = '突出度应在 0% 到 100% 之间，峰距应为非负有限数。';
+    }
+    seen.add(key);
+    settings[key] = value;
+    return prominence ? '〈高〉' : '〈距〉';
+  });
+  if (error) return { ok: false, error };
+  if (/(?:突出度|峰间?距)|[0-9%]|〈[高距]〉(?:秒|分钟|分|毫|[a-z])/i.test(masked)
+    || /[〈〉]/.test(instruction)) {
+    return { ok: false, error: '仅支持数值峰距和百分比突出度。请移除其他数字或不明确的参数。' };
+  }
+  return { ok: true, settings, masked };
+}
+
+// Every token below is authored here. Do not copy free-form fragments or strip
+// unrecognized identifiers and then act on the remaining partial command.
+const vocabulary = [
+  '按最大峰', '最大峰', '对齐', '叠齐', '校齐', '横移', '移动', '保持', '原来的',
+  '曲线', '采样点', '概况', '信息', '读取', '采样点数', '通道', '数据', '色谱', '图上', '叠图区',
+  '叠图', '识别', '寻找', '查找', '找出', '检测', '寻峰', '找峰', '峰值', '有效', '峰',
+  '统计', '计算', '自动', '积分', '面积', '汇总', '生成', '报告', '结果', '分析',
+  '全程', '全范围', '全部范围', '完整范围', '当前', '可见', '可视', '显示', '视口',
+  '屏幕', '眼前', '区域', '范围', '部分', '内', '里面', '里', '中', '上',
+  '不需要', '不要', '不用', '无需', '不做', '跳过', '不要做', '不', '别', '仅需', '仅', '只需', '只',
+  '先', '再', '然后', '接着', '最后', '并且', '并', '以及', '和', '后', '以后', '再做',
+  '看看', '查看', '看', '查一下', '列出', '列一下', '给出', '给我', '帮忙', '帮我', '我想',
+  '一下', '一次', '一遍', '一份', '算一算', '算出', '算', '求', '跑', '出来', '做', '进行', '给',
+  '请', '你', '我', '要', '可以', '吗', '就好', '就行', '就', '了', '对', '在', '按', '将', '把',
+  '的', '都', '所有', '全部', '这些', '每条', '各条', '各个', '每个', '各', '有', '哪些', '多少', '个',
+  '〈高〉', '〈距〉',
+].sort((a, b) => b.length - a.length);
+
+export function cloudIntent(instruction: string): { ok: true; intent: string } | { ok: false; error: string } {
+  const parsed = readSettings(instruction);
+  if (!parsed.ok) return parsed;
+  const tokens: string[] = [];
+  let rest = parsed.masked.replace(/[,;、。.!?]/g, '，');
+  while (rest) {
+    const word = rest[0] === '，' ? '，' : vocabulary.find(w => rest.startsWith(w));
+    if (!word) return { ok: false, error: '指令含未获准外发的内容。请改用本机模式，或只保留分析动作、范围和参数。' };
+    tokens.push(word === '〈高〉' ? '指定突出度' : word === '〈距〉' ? '指定峰距' : word);
+    rest = rest.slice(word.length);
+  }
+  if (!tokens.length) return { ok: false, error: '请输入分析需求。' };
+  return { ok: true, intent: tokens.join(' ') };
+}

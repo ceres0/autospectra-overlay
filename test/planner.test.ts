@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { planInstruction } from '../server/planner.ts';
+import { planInstruction, planTask } from '../server/planner.ts';
+import { localProvider } from '../server/ollama.ts';
+import type { PlanRequest } from '../src/types/planning.ts';
 import { defaultPlan, planSteps } from '../src/types/analysis.ts';
 
 const request = vi.fn<typeof fetch>();
@@ -67,6 +69,22 @@ describe('explicit local rules', () => {
 });
 
 describe('structured Ollama planner', () => {
+  it('selects one skill in automatic mode and binds explicit parameters locally', async () => {
+    const providers = { local: localProvider('qwen2.5:1.5b') };
+    const task: PlanRequest = { mode: 'auto', instruction: '想知道屏幕里有哪些峰，突出度 9%，峰距 0.05' };
+    mockChat({ skill: 'detect' });
+    const { plan, receipt } = await planTask(task, providers);
+    expect(plan).toEqual({ skill: 'detect', scope: 'viewport', align: false, minProminencePct: 9, minDistance: 0.05 });
+    expect(receipt.mode).toBe('ollama');
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body)).format.required).toEqual(['skill']);
+    for (const bad of [{ skill: 'delete' }, { skill: 'detect', align: true }, { skill: 'detect', minDistance: 1 }]) {
+      mockChat(bad);
+      await expect(planTask(task, providers)).rejects.toMatchObject({ status: 502 });
+    }
+    mockChat({ skill: 'decline' });
+    await expect(planTask(task, providers)).rejects.toMatchObject({ status: 422 });
+  });
+
   it('verifies local model metadata before passing user text to the structured chat endpoint', async () => {
     const text = '可以帮我看看各个峰的面积吗？';
     const plan = { ...defaultPlan, skill: 'integrate' };
@@ -140,7 +158,7 @@ describe('structured Ollama planner', () => {
 
   it('enforces the semantic refusal flag and validates every model field', async () => {
     mockChat({ supported: false, ...defaultPlan });
-    await expect(local('今天吃什么')).rejects.toMatchObject({ status: 422 });
+    await expect(local('这些峰是否异常')).rejects.toMatchObject({ status: 422 });
     for (const plan of [defaultPlan, ...[
       { skill: 'upload' }, { scope: 'one' }, { minDistance: -1 }, { minProminencePct: 101 },
       { align: 'no' }, { execute: true },

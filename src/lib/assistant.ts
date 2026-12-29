@@ -1,12 +1,16 @@
 import { isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
+import { isReceipt, type PlannedTask, type PlanRequest } from '@/types/planning';
 
-export type PlannerMode = 'rules' | 'ollama';
-
-export function assistantMode(): PlannerMode | undefined {
+export function assistantMode(): 'rules' | 'ollama' | undefined {
   if (typeof window === 'undefined' || window.location.protocol !== 'http:'
     || window.location.hostname !== '127.0.0.1' || '__TAURI_INTERNALS__' in window) return;
   const mode = document.querySelector('meta[name="autospectra-assistant"]')?.getAttribute('content');
   if (mode === 'rules' || mode === 'ollama') return mode;
+}
+
+export function configuredCloudHost() {
+  if (!assistantMode()) return;
+  return document.querySelector('meta[name="autospectra-assistant"]')?.getAttribute('data-cloud-host') || undefined;
 }
 
 interface SavedMethod {
@@ -40,15 +44,25 @@ async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: obje
   const data: unknown = await response.json().catch(() => null);
   if (!data || typeof data !== 'object') throw new Error('本机服务返回格式异常。');
   if (!response.ok) throw new Error('error' in data && typeof data.error === 'string' ? data.error : '请求失败。');
+  if (path === 'plan') {
+    const encoded = response.headers.get('X-Analysis-Receipt');
+    if (!encoded) return;
+    try {
+      const receipt: unknown = JSON.parse(encoded);
+      return { ...data, receipt };
+    } catch { return; }
+  }
   return data;
 }
 
-export async function generatePlan(instruction: string, mode: PlannerMode, signal: AbortSignal) {
-  const data = await call('plan', 'POST', { instruction, mode }, signal);
-  if (!data || !('mode' in data) || data.mode !== mode || !('plan' in data) || !isAnalysisPlan(data.plan)) {
+export async function generatePlan(request: PlanRequest, signal: AbortSignal): Promise<PlannedTask> {
+  const data = await call('plan', 'POST', request, signal);
+  if (!data || !('mode' in data) || data.mode !== request.mode || !('plan' in data) || !isAnalysisPlan(data.plan)
+    || !('receipt' in data) || !isReceipt(data.receipt)
+    || (request.mode === 'auto' ? data.receipt.mode === 'cloud' : data.receipt.mode !== request.mode)) {
     throw new Error('收到无效计划，请检查服务配置。');
   }
-  return data.plan;
+  return { plan: data.plan, receipt: data.receipt };
 }
 
 export async function loadMethods(): Promise<SavedMethod[]> {

@@ -8,7 +8,7 @@ import AssistantControls from './AssistantControls';
 const field = 'mt-1 w-full bg-surface-raised border border-line-strong rounded-md px-2 py-1.5 text-ink tabular-nums';
 
 export default function PeakAnalysisPanel() {
-  const { plan, configure, pending, planning, error, result, run, cancel, workspaceRevision } = useAnalysisStore();
+  const { plan, configure, pending, planning, progress, error, result, run, cancel, workspaceRevision } = useAnalysisStore();
   const count = useCurveStore(s => s.stagingOrder.filter(id => s.visibleCurves[id] && s.curves[id]).length);
   const range = useUiStore(s => s.xRange);
   const invalid: boolean = !isAnalysisPlan(plan);
@@ -65,6 +65,13 @@ export default function PeakAnalysisPanel() {
       </div>
       <div className="flex flex-col gap-1.5">
         <p aria-label="执行计划" className="leading-relaxed">{planSteps(plan).map(step => toolLabels[step]).join(' → ')}</p>
+        {pending && progress && (
+          <div role="status" className="space-y-1 tabular-nums">
+            <p>第 {progress.step}/{progress.steps} 步 · {toolLabels[progress.tool]} · {progress.processed}/{progress.total} 条</p>
+            <progress aria-label="分析进度" max={progress.steps} className="w-full h-1.5 accent-accent-strong"
+              value={progress.step - 1 + progress.processed / progress.total} />
+          </div>
+        )}
         {!count ? <p>请在左侧勾选曲线加入叠图区。</p>
           : needsReference ? <p>对齐至少需要两条可见曲线。</p>
             : invalid && <p role="alert" className="text-danger-ink">突出度应为 0–100%，最小峰距应为非负数。</p>}

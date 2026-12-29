@@ -33,7 +33,7 @@ export default defineConfig({
   }, {
     // Exercise the actual production entry point without reading the user's local methods.
     command: 'npm run assistant',
-    env: { ASSISTANT_PORT: '5181', ASSISTANT_DB: ':memory:', OLLAMA_MODEL: '', VITE_TRACKING: '0' },
+    env: { ASSISTANT_PORT: '5181', ASSISTANT_DB: ':memory:', OLLAMA_MODEL: '', ASO_CLOUD_ENABLED: '0', VITE_TRACKING: '0' },
     url: 'http://127.0.0.1:5181/autospectra-overlay/',
     reuseExistingServer: false,
     timeout: 120_000,

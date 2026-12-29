@@ -51,6 +51,9 @@ test('invalid requests and unsupported instructions cannot silently select anoth
     await rejected(await request.post(planning, { data: { ...command, instruction } }), 422);
   }
   await rejected(await request.post(planning, { data: { ...command, mode: 'ollama' } }), 503);
+  await rejected(await request.post(planning, {
+    data: { ...command, mode: 'cloud', approval: { host: 'tools.example', intent: '全程 积分' } },
+  }), 503);
 });
 
 test('the loopback API validates the request origin, host, encoding and size', async ({ request }) => {
