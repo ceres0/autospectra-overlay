@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING
 
 from .numeric import Signal, max_shift
-from .preferences import A, B, C, H, RouteRecord, priority
+from .preferences import A, B, C, H, RouteRecord, concepts, priority
 from .schemas import AppliedRevision, Plan, Proposal
 
 if TYPE_CHECKING:
@@ -149,6 +149,28 @@ def affects_threshold(state: State, ctx: Context, threshold: float) -> bool:
     return False
 
 
+def comparison(text: str) -> str | None:
+    """Resolve one explicit comparison only; nested conditions stay unresolved."""
+    if re.search("如果|若|假如|除非|否则|只在|才可|条件|当|同时|是否|有问题|存在|没有", text):
+        return None
+    pair = concepts(text)
+    if len(pair) != 2 or H in pair:
+        return None
+    if m := re.fullmatch("(.+?)优先于(.+)", text):
+        if concepts(m[1]) == [pair[0]] and concepts(m[2]) == [pair[1]]:
+            return pair[0]
+    if m := re.fullmatch("(.+?)(?:或者|或|和|与)(.+?)，(?:更在意|更看重|优先)(前者|后者)", text):
+        if concepts(m[1]) == [pair[0]] and concepts(m[2]) == [pair[1]]:
+            return pair[int(m[3] == "后者")]
+    clauses = text.split("，")
+    if len(clauses) != 2 or any(len(concepts(c)) != 1 for c in clauses):
+        return None
+    marked = [c for c in clauses if re.match("^(?:也|但)?更(?:在意|看重|重视|关心)", c)]
+    if len(marked) == 1:
+        return concepts(marked[0])[0]
+    return None
+
+
 def select(state: State, ctx: Context, options, strategy, threshold=None) -> RouteRecord:
     def route(source, action, reason):
         return RouteRecord(
@@ -181,6 +203,8 @@ def select(state: State, ctx: Context, options, strategy, threshold=None) -> Rou
             choice,
             rank.reason if choice in rank.order else "优先项已处理，继续修订其余可恢复异常。",
         )
+    if ctx.revision_policy == "selective" and (preferred := comparison(ctx.recovery.compact())) in options:
+        return route("rules", preferred, "两个可行目标有明确比较关系，按用户强调的目标优先。")
     if ctx.revision_policy != "initial" and state.get("changed") and state.get("routing"):
         old = state["routing"][-1]
         if set(options).issubset(old["available"]):

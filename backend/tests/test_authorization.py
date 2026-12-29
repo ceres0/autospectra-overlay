@@ -109,7 +109,7 @@ def test_cloud_preapproval_is_never_implied_and_survives_reopen(tmp_path):
         observed.append(json.loads(r.content))
         return choice("lower_threshold")
 
-    body = request("与面积相比，更看重弱峰")
+    body = request("尽量补齐边界和找回弱峰")
     body["policy"] = "cloud"
     settings = cfg(tmp_path)
     with serve(settings, handler, tasks=True) as client:
@@ -185,3 +185,31 @@ def test_expanding_scope_cannot_change_horizontal_offsets_without_permission(tmp
         body["grant"]["maxShiftDelta"] = 12
         changed = wait(client, start(client, body), "review")
         assert changed["automatic"][0]["offsetDeltas"] == {"0": -12.0}
+
+
+@pytest.mark.parametrize(
+    ("brief", "first"),
+    [
+        ("找回弱峰优先于补全边界", "lower_threshold"),
+        ("先考虑补足峰尾或者减少漏检，更在意后者", "lower_threshold"),
+        ("即使要找回弱峰，也更看重补足面积", "expand_scope"),
+        ("与弱峰相比，更关心边界", "expand_scope"),
+    ],
+)
+def test_explicit_comparison_can_avoid_provider(tmp_path, brief, first):
+    body = request(brief)
+    body["policy"] = "cloud"
+    with serve(cfg(tmp_path), tasks=True) as client:
+        done = wait(client, start(client, body), "succeeded")
+        assert not done["choices"] and done["automatic"][0]["kind"] == first
+
+
+def test_do_not_rank_conditional_or_multiple_comparisons():
+    from app.authorization import comparison
+
+    for text in (
+        "如果有弱峰则更看重位置，否则补足边界",
+        "更在意边界，更看重弱峰",
+        "若有位置偏差，更重视弱峰",
+    ):
+        assert comparison(text) is None

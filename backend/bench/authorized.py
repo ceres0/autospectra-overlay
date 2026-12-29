@@ -32,7 +32,7 @@ PROFILES = {
     "local": "ollama",
     "cloud": "cloud",
 }
-VERSIONS = ("initial", "bounded")
+VERSIONS = ("initial", "bounded", "selective")
 
 
 def fingerprint(ticket, provider, model, thinking):
@@ -203,7 +203,18 @@ def summarize(rows):
     }
 
 
-def run(suite, versions, profiles, out, *, config, limit=40, allow_cloud=False, transport=None):
+def run(
+    suite,
+    versions,
+    profiles,
+    out,
+    *,
+    config,
+    limit=40,
+    allow_cloud=False,
+    transport=None,
+    offline_only=False,
+):
     cases = load(suite)
     check(
         versions and set(versions) <= set(VERSIONS) and len(versions) == len(set(versions)),
@@ -215,11 +226,14 @@ def run(suite, versions, profiles, out, *, config, limit=40, allow_cloud=False, 
     )
     check(1 <= limit <= 96, "Set a generation limit in [1,96] per provider")
     cloud = "cloud" in profiles
-    check(
-        allow_cloud == cloud and (not cloud or config.cloud_host),
-        "Explicit batch consent and a configured model required",
-    )
-    check("local" not in profiles or config.ollama, "Ollama is not configured")
+    if offline_only:
+        check(not allow_cloud and transport is None, "Offline routing checks cannot authorize providers")
+    else:
+        check(
+            allow_cloud == cloud and (not cloud or config.cloud_host),
+            "Explicit batch consent and a configured model required",
+        )
+        check("local" not in profiles or config.ollama, "Ollama is not configured")
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     pairs = [(v, p) for v in versions for p in profiles if p != "manual" or v == versions[0]]
     counts = Counter()
@@ -236,6 +250,7 @@ def run(suite, versions, profiles, out, *, config, limit=40, allow_cloud=False, 
                 label = version + "/" + profile
 
                 def ask(ticket, turn, provider, case=case, cache=cache, label=label):
+                    check(not offline_only, "This branch needs a model. No call was made.")
                     model = config.cloud_model if provider == "cloud" else config.ollama
                     digest = fingerprint(ticket, provider, model, config.thinking)
                     key = (turn, provider, digest)
@@ -291,6 +306,9 @@ def main():
     p.add_argument("--limit", type=int, default=40)
     p.add_argument("--out", type=Path)
     p.add_argument("--preflight", action="store_true")
+    p.add_argument(
+        "--offline-only", action="store_true", help="Fail before any generation, even in hybrid mode"
+    )
     args = p.parse_args()
     if args.preflight:
         if args.allow_cloud:
@@ -304,7 +322,8 @@ def main():
         args.versions.split(","),
         args.profiles.split(","),
         args.out,
-        config=Settings.from_env(),
+        config=Settings() if args.offline_only else Settings.from_env(),
+        offline_only=args.offline_only,
         limit=args.limit,
         allow_cloud=args.allow_cloud,
     )

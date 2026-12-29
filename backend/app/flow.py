@@ -54,7 +54,7 @@ class Context:
     recovery: Recovery | None = None
     grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
-    revision_policy: Literal["initial", "bounded"] = "bounded"
+    revision_policy: Literal["initial", "bounded", "selective"] = "selective"
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -671,16 +671,25 @@ def resume_measurement(state: State, ctx: Context, request: Proposal):
     original = Plan.model_validate(state["plan"])
     same_scope = original.scope == request.plan.scope
     healthy = all(not row.error for row in previous.rows)
+    reuse_inputs = bool(ctx.grant and ctx.revision_policy == "selective")
     if (
         same_scope
         and healthy
         and request.kind == "lower_threshold"
-        and all(issue["code"] in {"weak_peaks", "empty_signal"} for issue in state["findings"])
+        and (
+            reuse_inputs
+            or all(issue["code"] in {"weak_peaks", "empty_signal"} for issue in state["findings"])
+        )
     ):
         previous.trace = [
             step for step in previous.trace if step.tool in ("read", "align", "align_correlation")
         ]
-    elif same_scope and healthy and original.scope == "full" and request.kind == "use_correlation":
+    elif (
+        same_scope
+        and healthy
+        and (reuse_inputs or original.scope == "full")
+        and request.kind == "use_correlation"
+    ):
         previous.trace = [step for step in previous.trace if step.tool == "read"]
         for row, curve in zip(previous.rows, ctx.data.curves, strict=True):
             row.xOffset = curve.xOffset
@@ -714,6 +723,13 @@ def apply_revision(state: State, ctx: Context, request: Proposal, *, automatic: 
         return finish("review", "计划重复或已达到调整上限。")
     measurement = resume_measurement(state, ctx, request)
     reused = [t.tool for t in measurement.trace]
+    # A lower cutoff cannot fix low-confidence alignment. If alignment was
+    # reused, carry that finding and rerun its diagnosis after the new peaks.
+    retained = (
+        [issue for issue in state["findings"] if issue["code"] == "low_alignment"]
+        if "align" in reused or "align_correlation" in reused
+        else []
+    )
     prefix = "已按本任务预授权修改。" if automatic else "已确认修改。"
     event(ctx, state, "replanned", prefix + f"保留初始结果，复用 {len(reused)} 个未受影响的步骤。")
     return {
@@ -730,7 +746,7 @@ def apply_revision(state: State, ctx: Context, request: Proposal, *, automatic: 
         "suggested": {},
         "current": measurement.model_dump(),
         "reused": reused,
-        "findings": [],
+        "findings": retained,
         "proposal": None,
         "status": "running",
         "last": None,
