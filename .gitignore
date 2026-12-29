@@ -74,6 +74,7 @@ methods.sqlite*
 # Machine-specific measurements from the agent evaluation CLI
 /agent-run/
 /agent-run-*/
+/agent-run-*.json
 
 # RAW DATA
 raw_data/
