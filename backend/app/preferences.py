@@ -72,7 +72,7 @@ class Recovery(Strict):
     lockScope: bool = False
     lockThreshold: bool = False
     lockAlignment: bool = False
-    maxChanges: int = Field(default=2, ge=0, le=2)
+    maxChanges: int = Field(default=2, ge=0, le=3)
 
     @field_validator("brief")
     @classmethod
@@ -89,6 +89,7 @@ class Recovery(Strict):
 class PriorityFeedback(Strict):
     settings: Recovery
     changed: list[Decision] = Field(max_length=2)
+    resolveAll: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
     def message(self):
         p = self.settings
@@ -98,6 +99,8 @@ class PriorityFeedback(Strict):
             "已批准过：" + ("、".join(MODE_LABELS[k] for k in self.changed) or "无"),
             "剩余修订机会：" + ("最后一次" if p.maxChanges - len(self.changed) == 1 else "可分次处理"),
         ]
+        if self.resolveAll:
+            pieces.append("目标是解决全部可恢复问题，偏好只用于排序。优先项已完成时继续处理其他异常。")
         return "\n".join(pieces)
 
 

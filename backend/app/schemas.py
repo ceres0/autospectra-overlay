@@ -83,6 +83,43 @@ class AnalysisInput(Strict):
         return self
 
 
+class RevisionGrant(Strict):
+    """Scope of a single explicitly approved local analysis. Never a provider credential."""
+
+    confirmed: Literal[True]
+    resolveAll: Literal[True]
+    expandToFull: bool = False
+    minProminencePct: float | None = Field(default=None, ge=0, lt=100)
+    maxShiftDelta: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def explicit(cls, value):
+        if not isinstance(value, dict) or any(
+            value.get(k) is not True for k in ("confirmed", "resolveAll")
+        ):
+            raise ValueError("Explicit task-scoped approval required")
+        return value
+
+    @model_validator(mode="after")
+    def not_empty(self):
+        if not self.expandToFull and self.minProminencePct is None and self.maxShiftDelta is None:
+            raise ValueError("No preapproved revision")
+        return self
+
+
+class AppliedRevision(Strict):
+    cycle: int = Field(ge=1, le=3)
+    kind: Decision
+    source: Literal["fixed", "rules", "model"]
+    affected: list[int]
+    before: Plan
+    after: Plan
+    strategy: Strategy
+    offsetDeltas: dict[str, float]
+    reason: str
+
+
 class CreateTask(Strict):
     requestId: Key
     confirmLocal: Literal[True]
@@ -90,6 +127,7 @@ class CreateTask(Strict):
     cadence: Cadence = "branch"
     recovery: Recovery | None = None
     analysis: AnalysisInput
+    grant: RevisionGrant | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -97,6 +135,25 @@ class CreateTask(Strict):
         if not isinstance(v, dict) or v.get("confirmLocal") is not True:
             raise ValueError("Local execution requires explicit consent")
         return v
+
+    @model_validator(mode="after")
+    def authorize(self):
+        grant, recovery, plan = self.grant, self.recovery, self.analysis.plan
+        if grant is None:
+            if recovery and recovery.maxChanges > 2:
+                raise ValueError("Manual revision cap exceeded")
+            return self
+        if self.cadence != "hybrid" or not recovery or not recovery.maxChanges or plan.skill == "inspect":
+            raise ValueError("Grant requires a bounded recovery task")
+        if grant.expandToFull and (plan.scope != "viewport" or recovery.lockScope):
+            raise ValueError("Scope grant conflicts with the plan")
+        if grant.minProminencePct is not None and (
+            recovery.lockThreshold or grant.minProminencePct >= plan.minProminencePct
+        ):
+            raise ValueError("Threshold grant conflicts with the plan")
+        if grant.maxShiftDelta is not None and (not plan.align or recovery.lockAlignment):
+            raise ValueError("Shift grant conflicts with the plan")
+        return self
 
 
 class Peak(Strict):
@@ -224,12 +281,14 @@ class TaskInfo(Strict):
     updatedAt: int
     initialPlan: Plan
     canRecover: bool
+    grant: RevisionGrant | None = None
     policy: Policy = "deterministic"
     cadence: Cadence = "branch"
     recovery: Recovery | None = None
 
 
 class TaskView(TaskInfo):
+    automatic: list[AppliedRevision] = Field(default_factory=list, max_length=3)
     routing: list[RouteRecord] = Field(default_factory=list)
     snapshots: list[Snapshot]
     proposal: Proposal | None = None

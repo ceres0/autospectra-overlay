@@ -1,0 +1,146 @@
+"""Purely local effect checks for an explicitly bounded, single task grant."""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import TYPE_CHECKING
+
+from .numeric import Signal, max_shift
+from .preferences import A, B, C, H, RouteRecord, priority
+from .schemas import AppliedRevision, Plan, Proposal
+
+if TYPE_CHECKING:
+    from .flow import Context, State
+
+# Never turn an instruction to stop, preserve or avoid a change into permission.
+VETO = re.compile("人工|复核|保留(?!时间)|保持|维持|原样|现状|不|别|只顾|只要|只有|仅")
+FATAL = {"invalid_curve", "invalid_reference", "insufficient_samples", "numeric_error"}
+
+
+def restriction(state: State, ctx: Context) -> str | None:
+    p = ctx.recovery
+    if not ctx.grant or not p or ctx.cadence != "hybrid":
+        return "没有本任务的自动修订授权。"
+    if VETO.search(p.compact()):
+        return "偏好中有保留、复核或限制性要求，需要人工判断。"
+    if any(x["code"] in FATAL for x in state["findings"]):
+        return "存在无法自动修复的曲线，保留结果供复核。"
+    if state["replans"] >= min(ctx.limits.max_replans, p.maxChanges):
+        return "已达到授权修订次数，仍有质量问题。"
+    return None
+
+
+def movements(state: State, ctx: Context, proposal: Proposal) -> dict[str, float]:
+    """Expanding a viewport can also change maximum alignment. Forecast that effect."""
+    rows = state["current"]["rows"]
+    if proposal.kind == C:
+        return {key: value - rows[int(key)]["xOffset"] for key, value in proposal.candidateOffsets.items()}
+    if proposal.kind != A or not proposal.plan.align:
+        return {}
+
+    def signal(i):
+        if i not in ctx.signals:
+            ctx.signals[i] = Signal.load(ctx.data.curves[i])
+        return ctx.signals[i]
+
+    ref = len(rows) - 1
+    result = {}
+    for i, curve in enumerate(ctx.data.curves[:-1]):
+        if curve.locked or str(i) in state["offsets"]:
+            continue
+        shift = max_shift(signal(ref), signal(i))
+        actual = curve.xOffset if shift is None else ctx.data.curves[ref].xOffset + shift
+        if actual != rows[i]["xOffset"]:
+            result[str(i)] = actual - rows[i]["xOffset"]
+    return result
+
+
+def permitted(state: State, ctx: Context, proposal: Proposal) -> bool:
+    p = ctx.recovery
+    g = ctx.grant
+    if not p or not g or restriction(state, ctx) or p.locked(proposal.kind):
+        return False
+    if proposal.kind in state.get("changed", []):
+        return False
+    before = Plan.model_validate(state["plan"])
+    wanted = before.model_copy()
+    if proposal.kind == A:
+        if before.scope != "viewport" or not g.expandToFull:
+            return False
+        wanted.scope = "full"
+    elif proposal.kind == B:
+        n = proposal.plan.minProminencePct
+        if g.minProminencePct is None or not 0 < n < before.minProminencePct or n < g.minProminencePct:
+            return False
+        wanted.minProminencePct = n
+    elif proposal.kind == C:
+        if not before.align or state["strategy"] != "maximum" or not proposal.candidateOffsets:
+            return False
+        if proposal.candidateOffsets != state["suggested"]:
+            return False
+    if proposal.plan != wanted or proposal.strategy != (
+        "correlation" if proposal.kind == C else state["strategy"]
+    ):
+        return False
+    if proposal.kind != C and proposal.candidateOffsets:
+        return False
+    try:
+        shifts = movements(state, ctx, proposal)
+    except (ValueError, OverflowError, FloatingPointError):
+        return False
+    for key, delta in shifts.items():
+        i = int(key)
+        if not 0 <= i < len(ctx.data.curves) - 1 or ctx.data.curves[i].locked or p.lockAlignment:
+            return False
+        if not math.isfinite(delta) or g.maxShiftDelta is None or abs(delta) > g.maxShiftDelta:
+            return False
+        if state["snapshots"]:
+            original = state["snapshots"][0]["measurement"]["rows"][i]["xOffset"]
+            current = state["current"]["rows"][i]["xOffset"]
+            if abs((current - original) + delta) > g.maxShiftDelta:
+                return False
+    return True
+
+
+def select(state: State, ctx: Context, options, strategy) -> RouteRecord:
+    def route(source, action, reason):
+        return RouteRecord(
+            source=source, available=options, cycle=state["replans"], selected=action, reason=reason
+        )
+
+    if not options:
+        return route(
+            "guard", H, restriction(state, ctx) or "没有可在预授权数值界限和观测条件内执行的修订。"
+        )
+    if strategy == "fixed" or not ctx.recovery.brief:
+        return route("fixed", options[0], "按本机固定顺序处理预授权范围内的异常。")
+    if len(options) == 1:
+        return route("rules", options[0], "仅有一项修订符合当前观测和预授权。")
+    rank = priority(
+        ctx.recovery.compact(), {f["code"] for f in state["findings"]}, bool(state["suggested"])
+    )
+    if rank.confident:
+        choice = next((x for x in rank.order if x in options or x == H), options[0])
+        return route(
+            "rules",
+            choice,
+            rank.reason if choice in rank.order else "优先项已处理，继续修订其余可恢复异常。",
+        )
+    if strategy == "hybrid":
+        return route("model", None, rank.reason)
+    return route("fixed", options[0], "偏好顺序不明确，依照本次解决全部异常的授权采用固定顺序。")
+
+
+def audit(state: State, ctx: Context, proposal: Proposal) -> dict:
+    return AppliedRevision(
+        cycle=state["replans"] + 1,
+        kind=proposal.kind,
+        source=state["routing"][-1]["source"],
+        before=state["plan"],
+        after=proposal.plan,
+        strategy=proposal.strategy,
+        affected=proposal.affected if proposal.kind == C else list(range(len(ctx.data.curves))),
+        offsetDeltas=movements(state, ctx, proposal),
+        reason=proposal.reason,
+    ).model_dump()

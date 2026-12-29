@@ -12,6 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
+from . import authorization
 from .decisions import LABELS, Cadence, Choice, Judgement, Policy, Ticket, project
 from .feedback_model import RESERVE
 from .numeric import Signal
@@ -25,6 +26,7 @@ from .schemas import (
     Plan,
     Proposal,
     Respond,
+    RevisionGrant,
     Snapshot,
     Tool,
 )
@@ -50,7 +52,9 @@ class Context:
     policy: Policy = "deterministic"
     cadence: Cadence = "branch"
     recovery: Recovery | None = None
+    grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
+    revision_policy: Literal["initial"] = "initial"
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -107,6 +111,7 @@ class State(TypedDict, total=False):
     choices: list[dict]
     routing: list[dict]
     changed: list[str]
+    automatic: list[dict]
 
 
 def signature(plan: Plan, strategy: str) -> str:
@@ -135,6 +140,7 @@ def initial(data: AnalysisInput) -> State:
         choices=[],
         routing=[],
         changed=[],
+        automatic=[],
         turn=None,
     )
 
@@ -344,7 +350,9 @@ def prepare_turn(state: State, ctx: Context):
         return {**update, **finish("review" if update else "failed", "模型决策预算已用完，未继续执行。")}
     feedback = project(state, ctx.data, ctx.limits.max_retries, ctx.limits.max_replans)
     if ctx.cadence == "hybrid" and ctx.recovery:
-        feedback.preference = PriorityFeedback(settings=ctx.recovery, changed=state.get("changed", []))
+        feedback.preference = PriorityFeedback(
+            settings=ctx.recovery, changed=state.get("changed", []), resolveAll=ctx.grant is not None
+        )
     ticket = Ticket(
         id=uuid4().hex,
         feedback=feedback,
@@ -412,7 +420,13 @@ def authorize_choice(state: State, ctx: Context, pick: Choice):
         return reject("故障类型或预算不允许这项操作。")
     if action in {"expand_scope", "lower_threshold", "use_correlation"}:
         if complete and state["replans"] < ctx.limits.max_replans and propose(state, action):
-            return True, {"route": "replan", "action": action, "message": "本机验证通过，仍需用户确认。"}
+            return True, {
+                "route": "replan",
+                "action": action,
+                "message": "本机已验证动作，提交预授权检查。"
+                if ctx.grant
+                else "本机验证通过，仍需用户确认。",
+            }
         return reject("缺少对应的可行调整、完整测量或修订预算。")
     if action == next_name:
         # The model commits the tool ID. next_tool here is only a guard on
@@ -518,7 +532,14 @@ def allowed_changes(state: State, ctx: Context):
         or state["steps"] >= ctx.limits.max_steps
     ):
         return []
-    return [k for k in ORDER if not p.locked(k) and k not in state.get("changed", []) and propose(state, k)]
+    options = []
+    for k in ORDER:
+        if p.locked(k) or k in state.get("changed", []):
+            continue
+        proposal = propose(state, k)
+        if proposal and (not ctx.grant or authorization.permitted(state, ctx, proposal)):
+            options.append(k)
+    return options
 
 
 def resolve_preference(state: State, ctx: Context):
@@ -526,8 +547,12 @@ def resolve_preference(state: State, ctx: Context):
         return finish("failed", "缺少任务恢复设置。")
     strategy = ctx.comparison or ("rules" if ctx.policy == "deterministic" else "hybrid")
     available = allowed_changes(state, ctx)
-    record = dispatch(
-        ctx.recovery, available, {x["code"] for x in state["findings"]}, state["replans"], strategy
+    record = (
+        authorization.select(state, ctx, available, strategy)
+        if ctx.grant
+        else dispatch(
+            ctx.recovery, available, {x["code"] for x in state["findings"]}, state["replans"], strategy
+        )
     )
     route = [*state.get("routing", []), record.model_dump()]
     if record.source == "model":
@@ -612,6 +637,14 @@ def replan(state: State, runtime: Runtime[Context]):
             return finish("failed", "全部曲线均无法测量。")
         return finish("review", "没有可安全自动执行的调整，保留现有结果供人工复核。")
     event(ctx, state, "proposed", proposal.reason)
+    if ctx.grant:
+        try:
+            ctx.check(True)
+        except RunStopped as stop:
+            return stopped(stop.reason)
+        if ctx.cadence != "hybrid" or not authorization.permitted(state, ctx, proposal):
+            return finish("review", "修订超出本任务授权，未执行。")
+        return apply_revision(state, ctx, proposal, automatic=True)
     return {
         "proposal": proposal.model_dump(),
         "route": "confirm",
@@ -661,13 +694,23 @@ def confirm(state: State, runtime: Runtime[Context]):
         return finish("review", "已按用户选择保留原测量，未应用建议。")
     if ctx.cadence == "hybrid" and request.kind not in allowed_changes(state, ctx):
         return finish("review", "恢复条件已变更，未应用此项调整。")
+    return apply_revision(state, ctx, request, automatic=False)
+
+
+def apply_revision(state: State, ctx: Context, request: Proposal, *, automatic: bool):
     sig = signature(request.plan, request.strategy)
     if sig in state["visited"] or state["replans"] >= ctx.limits.max_replans:
         return finish("review", "计划重复或已达到调整上限。")
     measurement = resume_measurement(state, ctx, request)
     reused = [t.tool for t in measurement.trace]
-    event(ctx, state, "replanned", f"已确认修改。保留初始结果，复用 {len(reused)} 个未受影响的步骤。")
+    prefix = "已按本任务预授权修改。" if automatic else "已确认修改。"
+    event(ctx, state, "replanned", prefix + f"保留初始结果，复用 {len(reused)} 个未受影响的步骤。")
     return {
+        **(
+            {"automatic": [*state.get("automatic", []), authorization.audit(state, ctx, request)]}
+            if automatic
+            else {}
+        ),
         "plan": request.plan.model_dump(),
         "strategy": request.strategy,
         "offsets": request.candidateOffsets or state["offsets"],
@@ -726,4 +769,5 @@ def public_output(state: State) -> dict:
         **{k: state.get(k) for k in ("steps", "retries", "replans", "snapshots", "proposal", "turn")},
         "choices": state.get("choices", []),
         "routing": state.get("routing", []),
+        "automatic": state.get("automatic", []),
     }

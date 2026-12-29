@@ -1,0 +1,145 @@
+"""A local measurement grant is independent of provider consent and of all other tasks."""
+
+import json
+from copy import deepcopy
+from dataclasses import replace
+
+import pytest
+from sqlalchemy import select
+from test_api import cfg, serve
+from test_feedback_api import allow, choice
+from test_tasks import PATH, wait
+
+from app.database import Task
+from app.schemas import CreateTask
+from bench.priorities import load_cases
+
+
+def request(brief="先找回弱峰，再补全边界", **overrides):
+    return dict(
+        analysis=load_cases("audit")[0]["input"],
+        confirmLocal=True,
+        requestId="scoped-task-test",
+        recovery=dict(brief=brief, maxChanges=2),
+        cadence="hybrid",
+        policy="deterministic",
+        grant=dict(confirmed=True, resolveAll=True, expandToFull=True, minProminencePct=5, **overrides),
+    )
+
+
+def start(client, body):
+    reply = client.post(PATH, json=body)
+    assert reply.status_code == 202, reply.text
+    return PATH + "/" + reply.json()["id"]
+
+
+def test_recalculates_twice_without_simulating_user_approval(tmp_path):
+    config = replace(cfg(tmp_path), trace_path=str(tmp_path / "scoped.trace"))
+    body = request()
+    with serve(config, tasks=True) as client:
+        url = start(client, body)
+        result = wait(client, url, "succeeded")
+        assert not result["proposal"] and not result["turn"] and not result["choices"]
+        assert [s["kind"] for s in result["automatic"]] == ["lower_threshold", "expand_scope"]
+        assert result["automatic"][0]["after"]["minProminencePct"] == 12.5
+        assert [[r["totalArea"] for r in s["measurement"]["rows"]] for s in result["snapshots"]] == [
+            [245, 0],
+            [245, 210],
+            [350, 210],
+        ]
+        events = result["events"]
+        assert sum(e["kind"] == "replanned" for e in events) == 2
+        assert all(e["kind"] not in ("waiting", "decision") for e in events)
+        assert client.post(PATH, json=body).status_code == 200
+        altered = deepcopy(body)
+        altered["grant"]["minProminencePct"] = 6
+        assert client.post(PATH, json=altered).status_code == 409
+        assert client.post(PATH, json={**body, "grant": None}).status_code == 409
+        with client.app.state.jobs.tx() as db:
+            stored = db.scalar(select(Task))
+            assert "curves" not in stored.payload and stored.payload["grant"]["confirmed"]
+    with serve(config, tasks=True) as client:
+        assert client.get(url).json()["automatic"] == result["automatic"]
+        assert client.delete(url).status_code == 204
+    text = (tmp_path / "scoped.trace").read_text()
+    assert not any(k in text for k in ("弱峰", "minProminencePct", "grant", "requestId", "curves"))
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        dict(confirmed=1),
+        dict(confirmed=False),
+        dict(resolveAll=1),
+        dict(allowCloud=True),
+        dict(minProminencePct=-1),
+        dict(minProminencePct=55),
+        dict(minProminencePct="0"),
+        dict(maxShiftDelta=1),
+        dict(expandToFull=False, minProminencePct=None),
+    ],
+)
+def test_grant_is_explicit_and_strict(update):
+    body = request()
+    body["grant"].update(update)
+    with pytest.raises(ValueError):
+        CreateTask.model_validate(body)
+
+
+def test_invalid_task_combinations_rejected(tmp_path):
+    body = request()
+    with serve(cfg(tmp_path), tasks=True) as client:
+        for update in [
+            dict(cadence="branch"),
+            dict(recovery=None),
+            dict(recovery={"maxChanges": 0}),
+            dict(recovery={"lockScope": True}),
+            dict(recovery={"lockThreshold": True}),
+            dict(grant=None, recovery={"maxChanges": 3}),
+            dict(recovery={"maxChanges": 4}),
+            dict(revision_policy="initial"),
+        ]:
+            assert client.post(PATH, json={**body, **update}).status_code == 400
+
+
+def test_cloud_preapproval_is_never_implied_and_survives_reopen(tmp_path):
+    observed = []
+
+    def handler(r):
+        observed.append(json.loads(r.content))
+        return choice("lower_threshold")
+
+    body = request("与面积相比，更看重弱峰")
+    body["policy"] = "cloud"
+    settings = cfg(tmp_path)
+    with serve(settings, handler, tasks=True) as client:
+        url = start(client, body)
+        pending = wait(client, url, "waiting")
+        assert pending["turn"] and not pending["proposal"] and not pending["automatic"]
+        assert not observed
+        msg = pending["turn"]["preview"]
+        assert "解决全部" in msg and not any(c.isdigit() for c in msg)
+        auth = allow(pending["turn"])
+        assert client.post(url + "/consult", json={**auth, "preview": "不匹配"}).status_code == 403
+        assert not observed
+    with serve(settings, handler, tasks=True) as client:
+        assert client.post(url + "/consult", json=auth).status_code == 200
+        assert client.post(url + "/consult", json=auth).status_code == 200
+        completed = wait(client, url, "succeeded")
+        assert completed["replans"] == 2 and len(observed) == 1
+        assert [s["source"] for s in completed["automatic"]] == ["model", "rules"]
+        assert observed[0]["messages"][1]["content"] == msg
+        assert not any(
+            k in str(observed) for k in ("minProminencePct", "grant", "maxShiftDelta", "data", "requestId")
+        )
+
+
+def test_manual_mode_and_explicit_stop_never_auto_approve(tmp_path):
+    with serve(cfg(tmp_path), tasks=True) as client:
+        body = request()
+        pending = wait(client, start(client, {**body, "grant": None}), "waiting")
+        assert pending["proposal"] and not pending["automatic"]
+        body = request("先人工复核")
+        body.update(requestId="another-request", policy="cloud")
+        held = wait(client, start(client, body), "review")
+        assert not held["turn"] and not held["automatic"] and not held["choices"]

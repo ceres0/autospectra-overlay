@@ -22,7 +22,7 @@ from .feedback_model import choose
 from .flow import Context, Limits, build_graph, initial, public_output, thread_config
 from .planning import Problem
 from .preferences import Recovery
-from .schemas import AnalysisInput, CreateTask, Event, Respond, TaskInfo, TaskView
+from .schemas import AnalysisInput, CreateTask, Event, Respond, RevisionGrant, TaskInfo, TaskView
 from .tracing import LocalTraces
 
 TERMINAL = {"succeeded", "review", "failed", "cancelled"}
@@ -40,6 +40,7 @@ def info(task: Task) -> TaskInfo:
         policy=task.payload.get("policy", "deterministic"),
         cadence=task.payload.get("cadence", "branch"),
         recovery=task.payload.get("recovery"),
+        grant=task.payload.get("grant"),
         canRecover=task.status in {"running", "queued"} and task.expires <= now(),
     )
 
@@ -166,6 +167,8 @@ class TaskService:
         tag = "" if request.policy == "deterministic" else f":{request.policy}:{request.cadence}"
         if request.recovery:
             tag += ":recovery:" + request.recovery.model_dump_json()
+        if request.grant:
+            tag += ":grant:" + request.grant.model_dump_json()
         digest = hashlib.sha256((data.model_dump_json() + tag).encode()).hexdigest()
         timestamp = now()
         with self.tx(True) as db:
@@ -188,6 +191,7 @@ class TaskService:
                         "policy": request.policy,
                         "cadence": request.cadence,
                         "recovery": request.recovery.model_dump() if request.recovery else None,
+                        "grant": request.grant.model_dump() if request.grant else None,
                     },
                     output={"steps": 0, "retries": 0, "replans": 0, "snapshots": []},
                     decisions={},
@@ -240,7 +244,7 @@ class TaskService:
 
     @staticmethod
     def _strip_input(data):
-        return {k: data[k] for k in ("plan", "policy", "cadence", "recovery") if k in data}
+        return {k: data[k] for k in ("plan", "policy", "cadence", "recovery", "grant") if k in data}
 
     def respond(self, sid: str, identity: str, decision: Respond):
         queue = False
@@ -392,6 +396,9 @@ class TaskService:
             recovery = (
                 Recovery.model_validate(task.payload["recovery"]) if task.payload.get("recovery") else None
             )
+            grant = (
+                RevisionGrant.model_validate(task.payload["grant"]) if task.payload.get("grant") else None
+            )
             data = AnalysisInput.model_validate(
                 {k: task.payload[k] for k in ("plan", "curves", "viewport")}
             )
@@ -421,7 +428,9 @@ class TaskService:
 
         try:
             with self.traces.span("running"), tracing_context(enabled=False):
-                result = self._execute(identity, data, pending, cancelled, emit, policy, cadence, recovery)
+                result = self._execute(
+                    identity, data, pending, cancelled, emit, policy, cadence, recovery, grant
+                )
         except LeaseLost:
             result = None
         except Exception:
@@ -459,7 +468,7 @@ class TaskService:
         self.traces.event({"kind": status, "step": result["steps"]})
         return True
 
-    def _execute(self, identity, data, pending, cancelled, emit, policy, cadence, recovery):
+    def _execute(self, identity, data, pending, cancelled, emit, policy, cadence, recovery, grant):
         config = thread_config(identity)
         latest = self.graph.get_state(config)
         ctx = Context(
@@ -468,10 +477,12 @@ class TaskService:
                 seconds=self.config.timeout_seconds,
                 max_decisions=self.config.decision_calls,
                 max_tokens=self.config.decision_tokens,
+                max_replans=3 if grant else 2,
             ),
             policy=policy,
             cadence=cadence,
             recovery=recovery,
+            grant=grant,
             decide=self._local_choice if policy == "ollama" else None,
             emit=emit,
             cancelled=cancelled,
