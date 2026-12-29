@@ -9,6 +9,7 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 ## [Unreleased]
 
 ### Added
+- 云端工具调用支持两种可选的关闭推理参数格式，默认保持服务商原有配置。
 - 助手新增本机自动路由、显式授权的云端函数调用与本地计划修订。支持查看规划来源、耗时和可用的计费统计。
 - 执行反馈包含实时进度、分步耗时、可选择的恢复建议和本地 Markdown 报告。
 - 提供合成指令与数值执行评测、退出码门槛、JSON 结果和离线 HTML 对照报告。

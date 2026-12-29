@@ -7,6 +7,7 @@ export interface CloudConfig {
   endpoint: string;
   key: string;
   model: string;
+  thinking?: 'default' | 'qwen-off' | 'deepseek-off';
   price?: { input: number; output: number };
 }
 
@@ -17,6 +18,8 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
   const key = env.ASO_CLOUD_API_KEY?.trim();
   const model = env.ASO_CLOUD_MODEL?.trim();
   const raw = env.ASO_CLOUD_ENDPOINT?.trim();
+  const thinking = env.ASO_CLOUD_THINKING?.trim() || 'default';
+  if (thinking !== 'default' && thinking !== 'qwen-off' && thinking !== 'deepseek-off') return;
   if (!raw || !model || !key || !/^[\x21-\x7e]+$/.test(key) || !/^[a-zA-Z0-9._:/-]{1,160}$/.test(model)) return;
   let url: URL;
   try { url = new URL(raw); } catch { return; }
@@ -26,7 +29,15 @@ export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
   const output = env.ASO_CLOUD_OUTPUT_USD_PER_M?.trim();
   const price = input && output && [input, output].every(v => Number.isFinite(Number(v)) && Number(v) >= 0)
     ? { input: Number(input), output: Number(output) } : undefined;
-  return { endpoint: url.href, key, model, price };
+  return { endpoint: url.href, key, model, price, thinking };
+}
+
+// Gateways use different wire formats. Do not infer capabilities from a
+// model alias or forward arbitrary provider options from browser input.
+function thinkingOptions(mode: CloudConfig['thinking']) {
+  if (mode === 'qwen-off') return { enable_thinking: false };
+  if (mode === 'deepseek-off') return { thinking: { type: 'disabled' } };
+  return {};
 }
 
 const descriptions: Record<AnalysisPlan['skill'], string> = {
@@ -35,6 +46,9 @@ const descriptions: Record<AnalysisPlan['skill'], string> = {
   integrate: '识别峰并计算每个峰的面积，不做汇总。',
   report: '识别、积分并汇总全部可见曲线。要求汇总或报告时使用。',
 };
+
+const planningPrompt = '选择一个色谱分析工具，只提出计划。指定峰距和突出度由本机应用。明确要求汇总才选 report。若不能满足所有条件，调用 decline。';
+const boundParameters = '“指定突出度”和“指定峰距”表示本机已校验并保存了对应数值。执行时由本机自动填入，无需索取数值或样本。只提交工具定义允许的参数。';
 
 function functionsFor({ align, scope, permitted }: Constraints) {
   const functions = permitted.map(name => ({
@@ -109,14 +123,16 @@ export function cloudProvider(config: CloudConfig, transport: typeof fetch = fet
     async propose(intent, constraints, cancellation) {
       requireDirectConnection();
       const signal = requestSignal(30_000, cancellation);
+      const system = /指定突出度|指定峰距/.test(intent) ? planningPrompt + boundParameters : planningPrompt;
       const body = JSON.stringify({
         model: config.model,
         messages: [
-          { role: 'system', content: '选择一个色谱分析工具，只提出计划。指定峰距和突出度由本机应用。明确要求汇总才选 report。若不能满足所有条件，调用 decline。' },
+          { role: 'system', content: system },
           { role: 'user', content: intent },
         ],
         tools: functionsFor(constraints),
         tool_choice: 'required', parallel_tool_calls: false, stream: false, max_tokens: 256,
+        ...thinkingOptions(config.thinking),
       });
       try {
         let attempts = 0;

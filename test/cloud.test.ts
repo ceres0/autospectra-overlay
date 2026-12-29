@@ -50,10 +50,29 @@ describe('explicit external provider', () => {
     expect(cloudConfig(env)).toMatchObject({ endpoint: config.endpoint, model: config.model });
     for (const bad of [
       { ASO_CLOUD_ENABLED: '0' }, { ASO_CLOUD_API_KEY: '' }, { ASO_CLOUD_MODEL: '' },
+      { ASO_CLOUD_THINKING: 'arbitrary' },
       ...['http://provider.example/chat/completions', 'https://user:pass@test.example/chat/completions',
         'https://provider.example/chat/completions?token=x', 'https://test.example/v1',
         'file:///tmp/chat/completions', 'https://provider.example/chat/completions#frag'].map(ASO_CLOUD_ENDPOINT => ({ ASO_CLOUD_ENDPOINT })),
     ]) expect(cloudConfig({ ...env, ...bad })).toBeUndefined();
+  });
+
+  it.each([
+    ['default', {}],
+    ['qwen-off', { enable_thinking: false }],
+    ['deepseek-off', { thinking: { type: 'disabled' } }],
+  ] as const)('applies the %s gateway option without changing any other fields', async (mode, extra) => {
+    const selected = cloudConfig({ ...env, ASO_CLOUD_THINKING: mode });
+    if (!selected) throw new Error('expected valid configuration');
+    transport.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply());
+    await request();
+    await planTask({ mode: 'cloud', instruction: text, approval }, {
+      local, cloud: cloudProvider(selected, transport),
+    });
+    const original = JSON.parse(String(transport.mock.calls[0][1]?.body));
+    expect(original).not.toHaveProperty('thinking');
+    expect(original).not.toHaveProperty('enable_thinking');
+    expect(JSON.parse(String(transport.mock.calls[1][1]?.body))).toEqual({ ...original, ...extra });
   });
 
   it('sends a single typed tool request with reconstructed tokens and local numeric binding', async () => {
@@ -67,12 +86,26 @@ describe('explicit external provider', () => {
     expect(init?.headers).toMatchObject({ Authorization: 'Bearer test-key' });
     const body = JSON.parse(String(init?.body));
     expect(body).toMatchObject({ model: config.model, tool_choice: 'required', parallel_tool_calls: false });
+    expect(body.messages[0].content).toContain('本机自动填入');
     expect(body.messages[1]).toEqual({ role: 'user', content: approval.intent });
     expect(body.tools.map((t: { function: { name: string } }) => t.function.name)).toEqual(['report', 'decline']);
     for (const value of [text, '17.83', '0.492', config.key, 'fileName', 'curveId', 'metadata']) {
       expect(String(init?.body)).not.toContain(value);
     }
     expect(JSON.stringify(result)).not.toContain(config.key);
+  });
+
+  it('keeps threshold values local even when combining alignment and reporting', async () => {
+    const instruction = '先对齐再积分并汇总，最小突出度 8%，峰距 0.3';
+    const intent = cloudIntent(instruction);
+    if (!intent.ok) throw new Error(intent.error);
+    transport.mockResolvedValueOnce(reply([call('report', '{"align":true,"scope":"full"}')]));
+    const planned = await request(instruction, { host: cloud.host, intent: intent.intent });
+    expect(planned.plan).toEqual({ ...defaultPlan, align: true, minProminencePct: 8, minDistance: 0.3 });
+    const body = JSON.parse(String(transport.mock.calls[0][1]?.body));
+    expect(body.messages[1].content).toContain('指定峰距');
+    expect(body.messages[1].content).not.toMatch(/[0-9]/);
+    expect(body.tools[0].function.parameters.required).toEqual(['scope', 'align']);
   });
 
   it('never accepts a partial approval, an unconfigured provider or a mismatched route', async () => {

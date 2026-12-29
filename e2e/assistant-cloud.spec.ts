@@ -44,7 +44,7 @@ test.beforeAll(async () => {
     }));
   });
   const receiver = await listen(gateway);
-  const cloud = cloudProvider({ endpoint: url, key, model: 'mock', price: { input: 1, output: 2 } }, (input, init) => {
+  const cloud = cloudProvider({ endpoint: url, key, model: 'mock', thinking: 'qwen-off', price: { input: 1, output: 2 } }, (input, init) => {
     if (input !== url) throw new Error('Unexpected destination');
     return fetch(receiver + '/v1/chat/completions', init);
   });
@@ -105,6 +105,7 @@ test('only the approved intent leaves the local service and a confirmed skill ru
   await expect(page.getByLabel('分析结果')).toHaveCount(0);
   expect(external).toEqual([]);
   expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0]).enable_thinking).toBe(false);
   expect(JSON.parse(sent[0]).messages[1]).toEqual({ role: 'user', content: preview });
   for (const field of ['sample', '5678', '8.25', '0.21', '533', key]) expect(sent[0]).not.toContain(field);
 });
@@ -115,6 +116,7 @@ test('a local-only call cannot opt in via fallback and unauthorized attempts are
   expect((await post(task)).status()).toBe(403);
   expect((await post({ ...task, approval: { host: 'tools.example', intent: '伪造' } })).status()).toBe(403);
   expect((await post({ ...task, approval: { host: 'tools.example', intent: '伪造' }, endpoint: home })).status()).toBe(400);
+  expect((await post({ ...task, approval: { host: 'tools.example', intent: '全程 积分 并 汇总' }, enable_thinking: true })).status()).toBe(400);
   expect((await post({ ...task, mode: 'ollama' })).status()).toBe(503);
   expect((await post({ ...task, mode: 'rules' })).status()).toBe(200);
   expect(sent).toHaveLength(0);

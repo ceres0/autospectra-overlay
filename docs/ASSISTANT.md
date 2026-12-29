@@ -47,11 +47,14 @@ npm run assistant
 | `ASO_CLOUD_ENDPOINT` | 完整 HTTPS URL，路径以 `/chat/completions` 结尾，不含用户信息、查询参数和片段 |
 | `ASO_CLOUD_MODEL` | 支持 `tools`、`tool_choice: required` 和单函数调用的模型标识 |
 | `ASO_CLOUD_API_KEY` | 由 Node 进程加入 Bearer 请求头 |
+| `ASO_CLOUD_THINKING` | 可选。默认 `default` 不传推理参数。支持 `enable_thinking: false` 的网关可以选 `qwen-off`，支持 `thinking: {"type":"disabled"}` 的网关可以选 `deepseek-off`。未知值会禁用云端 |
 | `ASO_CLOUD_INPUT_USD_PER_M`、`ASO_CLOUD_OUTPUT_USD_PER_M` | 可选，分别按每百万输入和输出 token 填写美元价格。都已配置且响应含计数时，界面按调用量估算，不含缓存折扣、税费或阶梯价格 |
 
 ![使用本机模拟服务展示云端发送预览](images/cloud-preview.png)
 
 图中 `tools.example` 是模拟地址。实际授权只涉及预览中的分析意图和固定工具定义。数字由本机绑定，未识别词、文件名、路径、批次号和其他数列会使指令无法通过外发校验。请勿将隐私信息输入指令框。服务商仍可看到操作类别与连接来源。严格离线时保持开关关闭。
+
+若服务商给的是以 `/v1` 结束的基础地址，配置时追加 `/chat/completions`。短规划任务可按网关支持情况选择关闭额外推理。重启本机服务后设置生效。该开关不会放宽工具调用校验，返回额外正文、空调用、截断或多个工具时，工作台仍然拒绝载入计划。先用合成样本检查完整流程，再决定是否批量评测。
 
 ### 选择解析方式
 
