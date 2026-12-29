@@ -7,6 +7,7 @@ import { analysisInput, stillCurrent, useAnalysisStore } from '@/store/analysisS
 import { binding, convertMeasurement, listTasks, readTask, submitTask, taskEvent, tasksPath, updateTask,
   type Proposal, type Snapshot, type TaskAction, type TaskPolicy, type TaskCadence, type TaskChoice, type TaskInfo, type TaskTool, type TaskView,
   type RecoveryOptions } from '@/lib/agentTasks';
+import { checkGrant, grantSummary, noGrant } from '@/lib/revisionGrant';
 import { assistantMode, configuredCloudHost, configuredCloudModel } from '@/lib/assistant';
 import { skills, toolLabels, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 
@@ -112,11 +113,26 @@ function ModelTrace({ task }: { task: TaskView }) {
       <p>最多修订 {task.recovery.maxChanges} 次 · 锁定
         {locks.filter(l => task.recovery?.[l.name]).map(l => l.label).join('、') || '无'}</p>
     </div>}
+    {task.grant && task.recovery && <div aria-label="本任务预授权" className="rounded-md bg-surface p-1.5">
+      <p className="font-medium text-ink">仅本任务 · 自动修订 {task.automatic?.length ?? 0} 次</p>
+      <p>{grantSummary(task.grant, task.recovery.maxChanges)}</p>
+    </div>}
     {task.routing?.map(r => <div key={r.cycle} className="pt-1 border-t border-line">
       <p className="font-medium text-ink">{routeNames[r.source]}{r.selected && ' · ' + actionNames[r.selected]}</p>
       <p>{r.reason}</p>
       {r.available.length > 0 && <p>本轮可申请 · {r.available.map(k => adjustmentNames[k]).join('、')}</p>}
     </div>)}
+    {task.automatic?.map(entry => <details key={entry.cycle} className="border-t border-line pt-1">
+      <summary className="cursor-pointer font-medium text-accent-ink">
+        自动修订 {entry.cycle} · {adjustmentNames[entry.kind]} · {routeNames[entry.source]}
+      </summary>
+      <p>{entry.reason}</p>
+      {entry.kind === 'lower_threshold' && <p>突出度 {entry.before.minProminencePct}% → {entry.after.minProminencePct}%</p>}
+      {entry.kind === 'expand_scope' && <p>当前视口 → 全程</p>}
+      {Object.entries(entry.offsetDeltas).map(([i, delta]) =>
+        <p key={i}>曲线 {Number(i) + 1} · 位移变化 {fmt(delta)}</p>)}
+      <p>本轮涉及 {entry.affected.length} 条曲线</p>
+    </details>)}
     {task.policy !== 'deterministic' && <p aria-label="执行阶段模型用量" className="tabular-nums">
       {actual.length} 次请求{metered > 0 && ' · ' + total.toLocaleString() + ' tokens'}
       {metered < actual.length && ' · 部分用量未知'}
@@ -149,9 +165,10 @@ function CloudTurn({ task, busy, act }: { task: TaskView; busy: boolean; act: (a
     <p className="flex items-center gap-1 font-medium text-ink"><Sparkles size={13} /> 请模型选择下一步</p>
     <p className="break-all">{host && model ? host + ' · ' + model + ' · 可能计费' : '云端不可用，可停止并保留已完成的测量。'}</p>
     <p aria-label="本次反馈预览" className="whitespace-pre-wrap break-words rounded border border-line bg-surface p-2 text-ink">{ticket.preview}</p>
+    {task.grant && <p>本机修订已单独授权。即使选择发送，模型也无法扩大这些权限。</p>}
     <p>{ticket.feedback.preference
       ? '将发送预览中的分类状态、分词后的偏好、锁定项、修订记录和固定动作说明。'
-      : '只发送上面的分类状态和固定动作说明。'}若涉及调整测量参数，将另行请你确认。</p>
+      : '只发送上面的分类状态和固定动作说明。'}{!task.grant && '若涉及调整测量参数，将另行请你确认。'}</p>
     {task.consulting ? <p role="status">本轮已获授权，不能重复发送。若请求中断，可停止后重新提交任务。</p> :
       host && model && <label className="flex items-start gap-1.5 text-ink">
         <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} disabled={busy}/>
@@ -179,6 +196,15 @@ function TaskWorkspace() {
   const [policy, setPolicy] = useState<TaskPolicy>('deterministic');
   const [cadence, setCadence] = useState<TaskCadence>('branch');
   const [prefs, setPrefs] = useState<RecoveryOptions>(defaultRecovery);
+  const [draft, setDraft] = useState(noGrant);
+  const [grantAccepted, acceptGrant] = useState(false);
+  const scope = checkGrant(draft, prefs, plan);
+  const grantReady = scope.status === 'manual' || (scope.status === 'ready' && grantAccepted);
+  function resetGrant() {
+    setDraft(noGrant);
+    acceptGrant(false);
+    setPrefs(p => p.maxChanges > 2 ? { ...p, maxChanges: 2 } : p);
+  }
   const cloudAvailable = !!configuredCloudHost() && !!configuredCloudModel();
   const [approved, consent] = useState(false);
   const [notice, setNotice] = useState('');
@@ -190,7 +216,9 @@ function TaskWorkspace() {
   useEffect(() => {
     consent(false);
     setNotice('');
-  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence, prefs]);
+    acceptGrant(false);
+  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence, prefs, draft]);
+  useEffect(resetGrant, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, cadence]);
   useEffect(() => { setPrefs(defaultRecovery); setCadence('branch'); }, [workspaceRevision]);
   const history = useQuery({ queryKey: historyKey, queryFn: () => listTasks(sessionId) });
   const query = useQuery({
@@ -233,20 +261,23 @@ function TaskWorkspace() {
 
   const create = useMutation({
     mutationFn: async () => {
-      if (!approved || pending || planning) throw new Error('请核对计划和本机处理授权。');
+      if (!approved || !grantReady || pending || planning) throw new Error('请核对计划和本机处理授权。');
       const input = analysisInput(plan);
       const digest = await binding(input);
       if (!stillCurrent(input) || plan !== useAnalysisStore.getState().plan) throw new Error('输入已变化，请重新核对。');
       const recovery = cadence === 'hybrid' ? prefs : undefined;
-      const fingerprint = digest + JSON.stringify([plan, policy, cadence, recovery]);
+      const grant = scope.status === 'ready' && grantAccepted && recovery ? scope.grant : undefined;
+      if (draft.active && !grant) throw new Error('请重新核对本任务的修订权限。');
+      const fingerprint = digest + JSON.stringify([plan, policy, cadence, recovery, grant]);
       if (lastRequest.current?.fingerprint !== fingerprint) lastRequest.current = { fingerprint, id: crypto.randomUUID() };
-      const result = await submitTask(sessionId, lastRequest.current.id, input, policy, cadence, recovery);
+      const result = await submitTask(sessionId, lastRequest.current.id, input, policy, cadence, recovery, grant);
       remember(result.id, digest);
       lastRequest.current = undefined;
       return result;
     },
     onSuccess(result) {
       consent(false);
+      resetGrant();
       select(result.id);
       client.setQueryData(['agent', sessionId, result.id], result);
       void client.invalidateQueries({ queryKey: historyKey });
@@ -320,7 +351,7 @@ function TaskWorkspace() {
       按恢复偏好选择
     </label>
     {cadence === 'hybrid' ? <fieldset disabled={busy} className="space-y-2 rounded-md bg-surface border border-line p-2">
-      <p>{policy === 'deterministic' ? '规则先判断。无法确定时交人工复核，不请求模型。'
+      <p>{policy === 'deterministic' ? draft.active ? '只使用本机规则。未指定或无法解析的软顺序按本机可行顺序处理。' : '规则先判断。无法确定时交人工复核，不请求模型。'
         : policy === 'cloud' ? '规则先判断。只有未解决的取舍才请你授权云端，逐轮核对。'
           : '规则先判断。只有未解决的取舍才询问本机模型。'}</p>
       <label className="flex flex-col gap-1 text-ink">优先目标（选填）
@@ -335,7 +366,8 @@ function TaskWorkspace() {
       <label className="flex justify-between items-center text-ink">最多修订
         <select className="rounded border border-line-strong bg-surface-raised p-1" value={prefs.maxChanges}
           onChange={e => { consent(false); setPrefs({ ...prefs, maxChanges: Number(e.target.value) }); }}>
-          <option value="0">不修订</option><option value="1">1 次</option><option value="2">2 次</option>
+          {!draft.active && <option value="0">不修订</option>}<option value="1">1 次</option><option value="2">2 次</option>
+          {draft.active && <option value="3">3 次</option>}
         </select>
       </label>
       <div className="space-y-1">
@@ -343,11 +375,76 @@ function TaskWorkspace() {
         <div className="flex flex-wrap gap-2">
           {locks.map(l => <label key={l.name} className="flex items-center gap-1">
             <input type="checkbox" aria-label={'锁定' + l.label} checked={prefs[l.name]}
-              onChange={e => { consent(false); setPrefs({ ...prefs, [l.name]: e.target.checked }); }}/>{l.label}
+              onChange={e => {
+                consent(false);
+                setPrefs({ ...prefs, [l.name]: e.target.checked });
+                if (e.target.checked) {
+                  const key = l.name === 'lockScope' ? 'expand' : l.name === 'lockThreshold' ? 'threshold' : 'shift';
+                  setDraft({ ...draft, [key]: false });
+                }
+              }}/>{l.label}
           </label>)}
         </div>
       </div>
       <p>偏好只决定建议顺序。必须保留的设置请勾选锁定。仅支持分析用语，请勿输入样本名、编号或数值。</p>
+      {plan.skill !== 'inspect' && <div className="space-y-2 border-t border-line pt-2">
+        <label className="flex items-center gap-1.5 text-ink font-medium">
+          <input type="checkbox" aria-label="启用单次自动修订" checked={draft.active}
+            onChange={e => {
+              consent(false);
+              if (e.target.checked) {
+                setDraft({ ...noGrant, active: true });
+                if (!prefs.maxChanges) setPrefs({ ...prefs, maxChanges: 1 });
+              } else resetGrant();
+            }}/>
+          启用单次自动修订
+        </label>
+        {!draft.active ? <p>默认逐项确认，未经确认不修改测量。</p> : <>
+          <p>解决全部可恢复异常。按实际反馈决定先后，必要时优先处理影响其他测量的步骤。仅执行勾选项，超出权限就停下复核。</p>
+          <label className="flex items-start gap-1.5 text-ink">
+            <input type="checkbox" className="mt-1" disabled={plan.scope !== 'viewport' || prefs.lockScope}
+              checked={draft.expand} onChange={e => setDraft({ ...draft, expand: e.target.checked })}/>
+            允许视口扩大到全程
+            {plan.scope === 'full' ? '（已是全程）' : prefs.lockScope ? '（已锁定）' : ''}
+          </label>
+          <label className="flex items-start gap-1.5 text-ink">
+            <input type="checkbox" className="mt-1" disabled={prefs.lockThreshold || !plan.minProminencePct}
+              checked={draft.threshold} onChange={e => setDraft({ ...draft, threshold: e.target.checked })}/>
+            允许降低突出度{prefs.lockThreshold ? '（已锁定）' : plan.minProminencePct === 0 ? '（已为零）' : ''}
+          </label>
+          {draft.threshold && <div className="pl-4 space-y-1">
+            <label className="flex gap-2 items-center justify-between text-ink">最低突出度（%）
+              <input aria-label="最低突出度" className="rounded border border-line-strong bg-surface-raised p-1 w-20"
+                type="number" min={0} max={plan.minProminencePct} step="any" value={draft.floor}
+                onChange={e => setDraft({ ...draft, floor: e.target.value })} />
+            </label>
+            <p>影响全部曲线，可能将噪声识别为峰。下限需低于当前值 {plan.minProminencePct}%。</p>
+          </div>}
+          <label className="flex items-start gap-1.5 text-ink">
+            <input type="checkbox" className="mt-1" disabled={!plan.align || prefs.lockAlignment}
+              checked={draft.shift} onChange={e => setDraft({ ...draft, shift: e.target.checked })}/>
+            允许修订对齐位移{!plan.align ? '（未启用对齐）' : prefs.lockAlignment ? '（已锁定）' : ''}
+          </label>
+          {draft.shift && <div className="pl-4 space-y-1">
+            <label className="flex gap-2 items-center justify-between text-ink">最大改变量（X）
+              <input aria-label="最大位移改变量" className="rounded border border-line-strong bg-surface-raised p-1 w-20"
+                type="number" min="0" step="any" value={draft.delta}
+                onChange={e => setDraft({ ...draft, delta: e.target.value })} />
+            </label>
+            <p>以原横轴为单位，包括改用互相关和扩大范围造成的变化。逐条核对与上轮及初次测量的差值。</p>
+          </div>}
+          {scope.status === 'invalid' && <p role="status">{scope.message}</p>}
+          {scope.status === 'ready' && <div aria-label="核对自动修订范围" className="rounded bg-accent-subtle p-2 text-ink space-y-1.5">
+            <p>{grantSummary(scope.grant, prefs.maxChanges)}</p>
+            <p>可能改变定量结果。不会自动载入工作区。{policy === 'cloud' && '云端外发仍需每次确认。'}</p>
+            <label className="flex items-start gap-1.5 font-medium">
+              <input type="checkbox" className="mt-1" checked={grantAccepted}
+                onChange={e => { acceptGrant(e.target.checked); consent(false); }} />
+              仅授权本任务按上述范围自动修订
+            </label>
+          </div>}
+        </>}
+      </div>}
     </fieldset> : policy === 'deterministic' ? <p>本机根据工具反馈选择下一步，执行期间不调用模型。</p>
       : <div className="space-y-1.5">
         <p>{policy === 'cloud' ? '每次发送分类反馈前单独确认，不含原始数值。'
@@ -364,7 +461,7 @@ function TaskWorkspace() {
       <input type="checkbox" checked={approved} onChange={e => consent(e.target.checked)} disabled={busy} />
       确认本次本机闭环计算
     </label>
-    <button className={primary + ' w-full'} disabled={!approved || !isAnalysisPlan(plan) || !count || busy
+    <button className={primary + ' w-full'} disabled={!approved || !grantReady || !isAnalysisPlan(plan) || !count || busy
       || pending || planning || (plan.align && count < 2)}
       onClick={() => { reset(); create.mutate(); }}>{create.isPending ? '正在提交…' : '提交闭环任务'}</button>
     <div className="border-t border-line pt-2 flex items-center gap-2">

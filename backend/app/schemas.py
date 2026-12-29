@@ -143,7 +143,13 @@ class CreateTask(Strict):
             if recovery and recovery.maxChanges > 2:
                 raise ValueError("Manual revision cap exceeded")
             return self
-        if self.cadence != "hybrid" or not recovery or not recovery.maxChanges or plan.skill == "inspect":
+        if (
+            self.cadence != "hybrid"
+            or not recovery
+            or "maxChanges" not in recovery.model_fields_set
+            or not recovery.maxChanges
+            or plan.skill == "inspect"
+        ):
             raise ValueError("Grant requires a bounded recovery task")
         if grant.expandToFull and (plan.scope != "viewport" or recovery.lockScope):
             raise ValueError("Scope grant conflicts with the plan")

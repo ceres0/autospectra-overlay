@@ -92,6 +92,7 @@ def test_invalid_task_combinations_rejected(tmp_path):
         for update in [
             dict(cadence="branch"),
             dict(recovery=None),
+            dict(recovery={}),
             dict(recovery={"maxChanges": 0}),
             dict(recovery={"lockScope": True}),
             dict(recovery={"lockThreshold": True}),

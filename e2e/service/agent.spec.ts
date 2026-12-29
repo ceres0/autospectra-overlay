@@ -259,28 +259,7 @@ test('one signal pair gives two different first choices and two independently ap
   page.on('request', request => {
     if (request.url().endsWith('/consult')) consults.push(request.url());
   });
-  await page.goto('./');
-  await page.locator('input[type=file]').first().setInputFiles('test/fixtures/agent-priority.csv');
-  await page.getByTitle('将该文件夹全部曲线纳入叠图区').click();
-  await page.getByRole('button', { name: '峰分析' }).click();
-  await page.getByLabel('最小突出度').fill('55');
-  await page.getByLabel('分析范围').selectOption('viewport');
-  await expect(page.getByText('视口 0 至 14', { exact: true })).toBeVisible();
-  await page.getByLabel(/^框选放大/).click();
-  const canvas = page.locator('canvas').first();
-  await expect(canvas).toBeVisible();
-  const rect = await canvas.boundingBox();
-  if (!rect) throw new Error('Expected the chart');
-  // Select [0.5, 13.5] to retain the samples at x=1..13.
-  const x = (value: number) => rect.x + 60 + value / 14 * (rect.width - 108);
-  // Start below the shortcuts overlay and finish to its right.
-  await page.mouse.move(x(0.5), rect.y + rect.height * 0.9);
-  await page.mouse.down();
-  await page.mouse.move(x(13.5), rect.y + rect.height * 0.08, { steps: 12 });
-  await page.mouse.up();
-  await expect(page.getByText(/^视口 0[.]\d+ 至 13[.]\d+/)).toBeVisible();
-  await page.getByText('本机闭环分析', { exact: true }).click();
-  await page.getByLabel('按恢复偏好选择').check();
+  await loadPair(page);
   const target = page.getByLabel('优先目标');
   const submit = page.getByRole('button', { name: '提交闭环任务' });
   const consent = page.getByLabel('确认本次本机闭环计算');
@@ -317,4 +296,103 @@ test('one signal pair gives two different first choices and two independently ap
   await expect(page.getByLabel('分析范围')).toHaveValue('viewport');
   await expect(page.getByLabel('最小突出度')).toHaveValue('55');
   expect(consults).toEqual([]);
+});
+
+async function loadPair(page: Page) {
+  await page.goto('./');
+  await page.locator('input[type=file]').first().setInputFiles('test/fixtures/agent-priority.csv');
+  await page.getByTitle('将该文件夹全部曲线纳入叠图区').click();
+  await page.getByRole('button', { name: '峰分析' }).click();
+  await page.getByLabel('最小突出度').fill('55');
+  await page.getByLabel('分析范围').selectOption('viewport');
+  await expect(page.getByText('视口 0 至 14', { exact: true })).toBeVisible();
+  await page.getByLabel(/^框选放大/).click();
+  const canvas = page.locator('canvas').first();
+  await expect(canvas).toBeVisible();
+  const rect = await canvas.boundingBox();
+  if (!rect) throw new Error('Expected the chart');
+  // Select [0.5, 13.5] to retain the samples at x=1..13.
+  const x = (value: number) => rect.x + 60 + value / 14 * (rect.width - 108);
+  // Start below the shortcuts overlay and finish to its right.
+  await page.mouse.move(x(0.5), rect.y + rect.height * 0.9);
+  await page.mouse.down();
+  await page.mouse.move(x(13.5), rect.y + rect.height * 0.08, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByText(/^视口 0[.]\d+ 至 13[.]\d+/)).toBeVisible();
+  await page.getByText('本机闭环分析', { exact: true }).click();
+  await page.getByLabel('按恢复偏好选择').check();
+}
+
+test('task grant allows two steps after one submission, is not inherited and does not overwrite the workspace', async ({page}) => {
+  const posts: string[] = [];
+  page.on('request', req => { if (req.method() === 'POST') posts.push(req.postData() ?? ''); });
+  await loadPair(page);
+  const automatic = page.getByLabel('启用单次自动修订');
+  await expect(automatic).not.toBeChecked();
+  await automatic.check();
+  const send = page.getByRole('button', { name: '提交闭环任务' });
+  const local = page.getByLabel('确认本次本机闭环计算');
+  const grant = page.getByLabel('仅授权本任务按上述范围自动修订');
+  await page.getByLabel('允许视口扩大到全程').check();
+  await page.getByLabel('允许降低突出度').check();
+  await local.check();
+  await expect(send).toBeDisabled();
+  await page.getByLabel('最低突出度').fill('12');
+  await grant.check();
+  await local.check();
+  await expect(send).toBeEnabled();
+  await page.getByLabel('最低突出度').fill('18');
+  await expect(grant).not.toBeChecked();
+  await expect(local).not.toBeChecked();
+  await page.getByLabel('优先目标').fill('先找回弱峰，再补全边界');
+  await expect(page.getByLabel('核对自动修订范围')).toContainText('不低于 18%');
+  await grant.check();
+  await local.check();
+  await send.click();
+  const detail = page.getByLabel('本机任务详情');
+  await expect(detail.getByRole('status')).toContainText('已完成');
+  await expect(detail.getByLabel('本任务预授权')).toContainText('自动修订 2 次');
+  await detail.getByText(/自动修订 1 · 降低阈值/).click();
+  await expect(detail).toContainText('突出度 55% → 18%');
+  await detail.getByText(/第 2 次修订/).click();
+  await expect(detail).toContainText('面积 350');
+  await expect(detail).toContainText('面积 210');
+  await expect(page.getByLabel('分析范围')).toHaveValue('viewport');
+  await expect(page.getByLabel('最小突出度')).toHaveValue('55');
+  await expect(automatic).not.toBeChecked();
+  await expect(local).not.toBeChecked();
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0]).grant).toEqual({confirmed:true, resolveAll:true, expandToFull:true, minProminencePct:18, maxShiftDelta:null});
+  expect(posts[0]).not.toContain('agent-priority');
+  await local.check();
+  await send.click();
+  await expect(page.getByLabel('调整确认')).toBeVisible();
+  expect(JSON.parse(posts[1]).grant).toBeUndefined();
+});
+
+test('local numeric authority does not authorize a cloud model', async ({page}) => {
+  const prompts: string[] = [];
+  page.on('request', req => { if (req.url().endsWith('/consult')) prompts.push(req.postData() ?? ''); });
+  await loadPair(page);
+  await page.getByLabel('执行决策').selectOption('cloud');
+  await page.getByLabel('优先目标').fill('尽量补齐边界和找回弱峰');
+  await page.getByLabel('启用单次自动修订').check();
+  await page.getByLabel('允许视口扩大到全程').check();
+  await page.getByLabel('允许降低突出度').check();
+  await page.getByLabel('最低突出度').fill('9');
+  await page.getByLabel('仅授权本任务按上述范围自动修订').check();
+  await page.getByLabel('确认本次本机闭环计算').check();
+  await page.getByRole('button',{name:'提交闭环任务'}).click();
+  await expect(page.getByLabel('单次反馈授权')).toBeVisible();
+  await expect(page.getByLabel('本次反馈预览')).toContainText('解决全部');
+  expect(prompts).toHaveLength(0);
+  await page.getByLabel('确认仅发送本次反馈').check();
+  await page.getByRole('button',{name:'发送并选择下一步'}).click();
+  const detail = page.getByLabel('本机任务详情');
+  await expect(detail.getByRole('status')).toContainText('已完成');
+  await expect(detail).toContainText('自动修订 1 · 降低阈值 · 模型判断');
+  await expect(detail).toContainText('自动修订 2 · 扩大范围 · 偏好规则');
+  expect(prompts).toHaveLength(1);
+  expect(JSON.parse(prompts[0]).preview).not.toMatch(/[0-9A-Za-z]/);
+  await expect(page.getByLabel('调整确认')).toHaveCount(0);
 });

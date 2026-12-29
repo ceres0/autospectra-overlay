@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AnalysisInput } from '@/engine/analysis';
 import { defaultPlan } from '@/types/analysis';
-import { convertMeasurement, type Snapshot } from '../agentTasks';
+import { convertMeasurement, type RecoveryOptions, type Snapshot } from '../agentTasks';
+import { checkGrant, grantSummary, noGrant } from '../revisionGrant';
 
 const input: AnalysisInput = {
   plan: defaultPlan, viewport: [0, 2],
@@ -57,5 +58,33 @@ describe('local service result import', () => {
     candidate.measurement.trace.splice(2, 1);
     candidate.measurement.summary = { empty: 1, failures: 0, peakCount: 0 };
     expect(convertMeasurement(input, candidate).rows[0].totalArea).toBe(0);
+  });
+});
+
+describe('scoped revision consent', () => {
+  const prefs: RecoveryOptions = { maxChanges: 2, brief: '', lockScope: false, lockThreshold: false, lockAlignment: false };
+  const draft = { ...noGrant, active: true, threshold: true, floor: '1' };
+  it('does not coerce a missing permission or an empty field into a numeric grant', () => {
+    expect(checkGrant(noGrant, prefs, defaultPlan).status).toBe('manual');
+    expect(checkGrant({ ...noGrant, active: true }, prefs, defaultPlan).status).toBe('invalid');
+    for (const floor of ['', ' ', '-1', '5', '999', 'NaN', 'Infinity']) {
+      expect(checkGrant({ ...draft, floor }, prefs, defaultPlan).status).toBe('invalid');
+    }
+    for (const delta of ['', '-1', '0', 'Infinity', 'NaN']) {
+      expect(checkGrant({ ...draft, shift: true, delta }, prefs, { ...defaultPlan, align: true }).status).toBe('invalid');
+    }
+    expect(checkGrant(draft, { ...prefs, lockThreshold: true }, defaultPlan).status).toBe('invalid');
+    expect(checkGrant({ ...draft, expand: true }, prefs, defaultPlan).status).toBe('invalid');
+    expect(checkGrant({ ...draft, shift: true, delta: '1' }, prefs, defaultPlan).status).toBe('invalid');
+    expect(checkGrant(noGrant, { ...prefs, maxChanges: 3 }, defaultPlan).status).toBe('invalid');
+  });
+  it('only summarizes selected permissions and preserves an explicit zero floor', () => {
+    const item = checkGrant({ ...draft, floor: '0', delta: '12' }, prefs, defaultPlan);
+    if (item.status !== 'ready') throw new Error('Missing explicit grant');
+    expect(item.grant).toEqual({ confirmed: true, resolveAll: true, expandToFull: false,
+      minProminencePct: 0, maxShiftDelta: null });
+    const preview = grantSummary(item.grant, prefs.maxChanges);
+    expect(preview).toContain('不低于 0%');
+    expect(preview).not.toContain('12');
   });
 });

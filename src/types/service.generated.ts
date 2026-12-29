@@ -189,6 +189,36 @@ export interface components {
             /** Viewport */
             viewport: number[];
         };
+        /** AppliedRevision */
+        AppliedRevision: {
+            /** Affected */
+            affected: number[];
+            after: components["schemas"]["Plan"];
+            before: components["schemas"]["Plan"];
+            /** Cycle */
+            cycle: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "lower_threshold" | "expand_scope" | "use_correlation";
+            /** Offsetdeltas */
+            offsetDeltas: {
+                [key: string]: number;
+            };
+            /** Reason */
+            reason: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixed" | "rules" | "model";
+            /**
+             * Strategy
+             * @enum {string}
+             */
+            strategy: "maximum" | "correlation";
+        };
         /** Approval */
         Approval: {
             /** Host */
@@ -228,6 +258,7 @@ export interface components {
              * @constant
              */
             confirmLocal: true;
+            grant?: components["schemas"]["RevisionGrant"] | null;
             /**
              * Policy
              * @default deterministic
@@ -473,6 +504,11 @@ export interface components {
         PriorityFeedback: {
             /** Changed */
             changed: ("lower_threshold" | "expand_scope" | "use_correlation")[];
+            /**
+             * Resolveall
+             * @default false
+             */
+            resolveAll: boolean;
             settings: components["schemas"]["Recovery"];
         };
         /** Proposal */
@@ -536,6 +572,31 @@ export interface components {
             action: "approve" | "keep";
             /** Decisionid */
             decisionId: string;
+        };
+        /**
+         * RevisionGrant
+         * @description Scope of a single explicitly approved local analysis. Never a provider credential.
+         */
+        RevisionGrant: {
+            /**
+             * Confirmed
+             * @constant
+             */
+            confirmed: true;
+            /**
+             * Expandtofull
+             * @default false
+             */
+            expandToFull: boolean;
+            /** Maxshiftdelta */
+            maxShiftDelta?: number | null;
+            /** Minprominencepct */
+            minProminencePct?: number | null;
+            /**
+             * Resolveall
+             * @constant
+             */
+            resolveAll: true;
         };
         /** RouteRecord */
         RouteRecord: {
@@ -604,6 +665,7 @@ export interface components {
             canRecover: boolean;
             /** Createdat */
             createdAt: number;
+            grant?: components["schemas"]["RevisionGrant"] | null;
             /** Id */
             id: string;
             initialPlan: components["schemas"]["Plan"];
@@ -633,6 +695,8 @@ export interface components {
         };
         /** TaskView */
         TaskView: {
+            /** Automatic */
+            automatic?: components["schemas"]["AppliedRevision"][];
             /**
              * Cadence
              * @default branch
@@ -652,6 +716,7 @@ export interface components {
             createdAt: number;
             /** Events */
             events: components["schemas"]["Event"][];
+            grant?: components["schemas"]["RevisionGrant"] | null;
             /** Id */
             id: string;
             initialPlan: components["schemas"]["Plan"];
