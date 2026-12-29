@@ -46,6 +46,7 @@ class Context:
     emit: Callable[[str, dict], None] = lambda key, event: None
     cancelled: Callable[[], bool] = lambda: False
     before: Callable[[Tool], None] = lambda name: None
+    invoke: Callable[[Batch, Tool], Observation] = Batch.run
     clock: Callable[[], float] = time.perf_counter
     signals: dict[int, Signal] = field(default_factory=dict)
     started: float = field(init=False)
@@ -76,6 +77,7 @@ class State(TypedDict, total=False):
     offsets: dict[str, float]
     suggested: dict[str, float]
     snapshots: list[dict]
+    reused: list[str]
     proposal: dict | None
     steps: int
     retries: int
@@ -214,14 +216,14 @@ def executor(state: State, runtime: Runtime[Context]):
         ctx.check(True)
         ctx.before(tool)
         event(ctx, state, "tool", "开始工具调用。", tool=tool)
-        observation = batch.run(tool)
+        observation = ctx.invoke(batch, tool)
         ctx.check(True)
     except RunStopped as stop:
         return stopped(stop.reason)
-    except (TransientToolError, PermanentToolError) as exc:
+    except (TransientToolError, PermanentToolError, TimeoutError, ConnectionError) as exc:
         return {
             "route": "observe",
-            "fault": "transient" if isinstance(exc, TransientToolError) else "permanent",
+            "fault": "permanent" if isinstance(exc, PermanentToolError) else "transient",
             "last": None,
             "steps": state["steps"] + 1,
             "elapsed": ctx.elapsed(),
@@ -285,6 +287,7 @@ def snapshot(state: State) -> dict:
         measurement=result,
         findings=state["findings"],
         differences=changes,
+        reusedTools=state.get("reused", []),
     ).model_dump()
 
 
@@ -379,6 +382,36 @@ def replan(state: State, runtime: Runtime[Context]):
     }
 
 
+def resume_measurement(state: State, ctx: Context, request: Proposal):
+    """Carry over only immutable prerequisites, never an old peak or area."""
+    previous = Measurement.model_validate(state["current"])
+    original = Plan.model_validate(state["plan"])
+    same_scope = original.scope == request.plan.scope
+    healthy = all(not row.error for row in previous.rows)
+    if (
+        same_scope
+        and healthy
+        and request.kind == "lower_threshold"
+        and all(issue["code"] in {"weak_peaks", "empty_signal"} for issue in state["findings"])
+    ):
+        previous.trace = [
+            step for step in previous.trace if step.tool in ("read", "align", "align_correlation")
+        ]
+    elif same_scope and healthy and original.scope == "full" and request.kind == "use_correlation":
+        previous.trace = [step for step in previous.trace if step.tool == "read"]
+        for row, curve in zip(previous.rows, ctx.data.curves, strict=True):
+            row.xOffset = curve.xOffset
+            if row.alignment == "aligned":
+                row.alignment = "skipped"
+    else:
+        return fresh(ctx.data)
+    previous.summary = None
+    for row in previous.rows:
+        row.peaks = []
+        row.totalArea = None
+    return previous
+
+
 def confirm(state: State, runtime: Runtime[Context]):
     ctx = runtime.context
     request = Proposal.model_validate(state["proposal"])
@@ -390,14 +423,17 @@ def confirm(state: State, runtime: Runtime[Context]):
     sig = signature(request.plan, request.strategy)
     if sig in state["visited"] or state["replans"] >= ctx.limits.max_replans:
         return finish("review", "计划重复或已达到调整上限。")
-    event(ctx, state, "replanned", "已确认修改。保留初始结果并重新执行。")
+    measurement = resume_measurement(state, ctx, request)
+    reused = [t.tool for t in measurement.trace]
+    event(ctx, state, "replanned", f"已确认修改。保留初始结果，复用 {len(reused)} 个未受影响的步骤。")
     return {
         "plan": request.plan.model_dump(),
         "strategy": request.strategy,
         "offsets": request.candidateOffsets or state["offsets"],
         "replans": state["replans"] + 1,
         "suggested": {},
-        "current": fresh(ctx.data).model_dump(),
+        "current": measurement.model_dump(),
+        "reused": reused,
         "findings": [],
         "proposal": None,
         "status": "running",

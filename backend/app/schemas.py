@@ -194,6 +194,7 @@ class Snapshot(Strict):
     measurement: Measurement
     findings: list[Finding]
     differences: list[Difference] = Field(default_factory=list)
+    reusedTools: list[Tool] = Field(default_factory=list)
 
 
 class Proposal(Strict):
