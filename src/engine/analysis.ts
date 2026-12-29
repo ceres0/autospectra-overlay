@@ -38,6 +38,7 @@ export interface AnalysisResult {
   rows: CurveResult[];
   summary?: ReturnType<typeof summarize>;
   trace: ToolRun[];
+  serviceStrategy?: 'maximum' | 'correlation';
 }
 
 export interface ToolProgress {

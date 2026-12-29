@@ -113,7 +113,8 @@ export default function PeakReview() {
           </tr></thead>
           <tbody>{result.trace.map(run => (
             <tr key={run.tool}>
-              <td className="text-left py-0.5">{toolLabels[run.tool]}</td>
+              <td className="text-left py-0.5">{run.tool === 'align' && result.serviceStrategy === 'correlation'
+                ? '含互相关对齐' : toolLabels[run.tool]}</td>
               <td>{run.succeeded}</td><td>{run.skipped}</td>
               <td className={run.failed ? 'text-danger-ink' : ''}>{run.failed}</td>
               <td>{timings?.tools[run.tool]?.toFixed(2) ?? '—'}</td>

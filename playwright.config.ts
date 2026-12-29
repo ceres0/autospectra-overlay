@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/service/**', // Optional Python service is exercised by npm run test:service.
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -32,7 +33,7 @@ export default defineConfig({
     stderr: 'pipe',
   }, {
     // Exercise the actual production entry point without reading the user's local methods.
-    command: 'npm run assistant',
+    command: 'npm run build && npm run assistant:legacy',
     env: { ASSISTANT_PORT: '5181', ASSISTANT_DB: ':memory:', OLLAMA_MODEL: '', ASO_CLOUD_ENABLED: '0', VITE_TRACKING: '0' },
     url: 'http://127.0.0.1:5181/autospectra-overlay/',
     reuseExistingServer: false,

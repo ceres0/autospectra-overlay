@@ -1,9 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { useCurveStore, useUiStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { defaultPlan, isAnalysisPlan, isSkill, planSteps, skills, toolLabels } from '@/types/analysis';
 import PeakReview, { fmt } from './PeakReview';
-import { assistantMode } from '@/lib/assistant';
+import { assistantMode, hasAgentService } from '@/lib/assistant';
 import AssistantControls from './AssistantControls';
+
+const AgentTasks = lazy(() => import('./AgentTasks'));
 
 const field = 'mt-1 w-full bg-surface-raised border border-line-strong rounded-md px-2 py-1.5 text-ink tabular-nums';
 
@@ -81,6 +84,7 @@ export default function PeakAnalysisPanel() {
         </button>
         {error && <p role="alert" className="text-danger-ink">{error}</p>}
       </div>
+      {hasAgentService() && <Suspense fallback={<p>正在载入本机闭环工具…</p>}><AgentTasks /></Suspense>}
       {result && <PeakReview />}
     </div>
   );

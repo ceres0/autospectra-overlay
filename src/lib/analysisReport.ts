@@ -16,10 +16,11 @@ export function analysisReport(input: AnalysisInput, result: AnalysisResult, tim
   const lines = [
     '# 色谱分析报告', '',
     '任务为' + skills[plan.skill].label + '，范围为' + scope + '。本次共 ' + result.rows.length + ' 条曲线。',
-    '计划来源为' + (receipt ? plannerLabels[receipt.mode] : '本机设置') + '。' +
+    '计划来源为' + (result.serviceStrategy ? '本机闭环任务' : receipt ? plannerLabels[receipt.mode] : '本机设置') + '。' +
       (receipt ? '规划耗时 ' + receipt.durationMs + ' ms。' : '') +
       (timings ? '本机计算耗时 ' + timings.durationMs.toFixed(2) + ' ms。' : ''),
-    plan.align ? '使用末条可见曲线为基准，执行最大峰对齐。' : '沿用已有横移。',
+    plan.align ? (result.serviceStrategy === 'correlation'
+      ? '使用末条可见曲线为基准，包含已确认的互相关调整。' : '使用末条可见曲线为基准，执行最大峰对齐。') : '沿用已有横移。',
   ];
   if (plan.skill !== 'inspect') lines.push(
     '最小突出度 ' + plan.minProminencePct + '%，最小峰距 ' + plan.minDistance + ' 个原始横轴单位。',
@@ -29,7 +30,8 @@ export function analysisReport(input: AnalysisInput, result: AnalysisResult, tim
   );
   lines.push('', '## 工具执行', '', '| 工具 | 完成 | 跳过 | 失败 | 耗时 ms |', '| --- | ---: | ---: | ---: | ---: |');
   for (const step of result.trace) {
-    lines.push('| ' + [toolLabels[step.tool], step.succeeded, step.skipped, step.failed,
+    lines.push('| ' + [step.tool === 'align' && result.serviceStrategy === 'correlation'
+      ? '含互相关对齐' : toolLabels[step.tool], step.succeeded, step.skipped, step.failed,
       timings?.tools[step.tool]?.toFixed(2) ?? '—'].join(' | ') + ' |');
   }
   if (plan.skill === 'integrate' || plan.skill === 'report') {

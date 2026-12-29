@@ -14,6 +14,8 @@ export type PlanRequest =
   | { mode: 'rules' | 'ollama' | 'auto'; instruction: string }
   | { mode: 'cloud'; instruction: string; approval: CloudApproval };
 
+export type AssistantRequest = PlanRequest | { mode: 'smart'; instruction: string };
+
 export interface TokenUsage {
   input: number;
   output: number;

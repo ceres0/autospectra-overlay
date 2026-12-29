@@ -7,14 +7,15 @@ import { defaultPlan, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis
 import { useCurveStore, useUiStore } from './index';
 import { track } from '@/lib/track';
 import { generatePlan } from '@/lib/assistant';
-import type { PlanRequest, PlanningReceipt } from '@/types/planning';
+import type { AssistantRequest, PlanningReceipt } from '@/types/planning';
 
 interface Session {
   plan: AnalysisPlan;
   workspaceRevision: number;
   pending: boolean;
   planning: boolean;
-  propose: (request: PlanRequest) => Promise<boolean>;
+  propose: (request: AssistantRequest) => Promise<boolean>;
+  applyTask: (expected: AnalysisInput, plan: AnalysisPlan, result: AnalysisResult) => boolean;
   receipt?: PlanningReceipt;
   cancelPlanning: () => void;
   result?: AnalysisResult;
@@ -43,6 +44,14 @@ export function analysisInput(plan: AnalysisPlan): AnalysisInput {
   };
 }
 
+export function stillCurrent(expected: AnalysisInput) {
+  const live = analysisInput(expected.plan);
+  return (expected.plan.scope === 'full' || expected.viewport.every((x, i) => x === live.viewport[i]))
+    && expected.curves.length === live.curves.length
+    && expected.curves.every((c, i) => c.id === live.curves[i].id && c.data === live.curves[i].data
+      && c.xOffset === live.curves[i].xOffset && c.locked === live.curves[i].locked);
+}
+
 // This session survives accordion collapse but never enters persistence or undo history.
 // It holds only indices and scalar measurements. The raw points stay in curveStore.
 export const useAnalysisStore = create<Session>((set, get) => {
@@ -64,7 +73,7 @@ export const useAnalysisStore = create<Session>((set, get) => {
       timings: undefined, curveIndex: 0, peakIndex: 0 });
   }
 
-  function finish(input: AnalysisInput, message: WorkerResult) {
+  function finish(input: AnalysisInput, message: WorkerResult | { result: AnalysisResult; timings?: Timings }) {
     clear();
     if ('error' in message) {
       set({ error: message.error });
@@ -92,6 +101,12 @@ export const useAnalysisStore = create<Session>((set, get) => {
     pending: false,
     planning: false,
     cancelPlanning,
+    applyTask(expected, plan, result) {
+      if (planner || get().pending || !stillCurrent(expected) || !isAnalysisPlan(plan)) return false;
+      get().configure(plan);
+      finish({ ...expected, plan }, { result });
+      return true;
+    },
     async propose(task) {
       if (get().pending || planner) return false;
       const request = new AbortController();

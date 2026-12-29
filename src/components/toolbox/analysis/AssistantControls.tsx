@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, Sparkles } from 'lucide-react';
-import { configuredCloudHost, configuredCloudModel, loadMethods, removeMethod, saveMethod } from '@/lib/assistant';
+import { configuredCloudHost, configuredCloudModel, hasAgentService, loadMethods, removeMethod, RouteAdvice, saveMethod } from '@/lib/assistant';
 import { isAnalysisPlan, skills, type AnalysisPlan } from '@/types/analysis';
-import { plannerLabels, type PlannerRoute, type PlanRequest } from '@/types/planning';
+import { plannerLabels, type PlannerRoute, type AssistantRequest } from '@/types/planning';
 import { cloudIntent, goalCompletions } from '@/engine/intent';
 import { refinePlan } from '@/engine/refinePlan';
 import { useAnalysisStore } from '@/store/analysisStore';
@@ -17,7 +17,9 @@ function describe(plan: AnalysisPlan) {
 
 export default function AssistantControls({ initialMode }: { initialMode: 'rules' | 'ollama' }) {
   const { plan, pending, configure, planning, propose, cancelPlanning, receipt } = useAnalysisStore();
-  const [mode, setMode] = useState<PlannerRoute | 'edit'>('rules');
+  const smart = hasAgentService();
+  const [mode, setMode] = useState<PlannerRoute | 'edit' | 'smart'>(smart ? 'smart' : 'rules');
+  const [alternative, setAlternative] = useState<'auto' | 'rules'>();
   const [instruction, setInstruction] = useState('');
   const [approved, setApproved] = useState(false);
   const host = configuredCloudHost();
@@ -29,6 +31,7 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
   function updateText(value: string) {
     setInstruction(value);
     setApproved(false);
+    setAlternative(undefined);
     setMessage('');
     setError('');
   }
@@ -53,6 +56,18 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
     try {
       setMessage(await fn());
     } catch (err) {
+      if (err instanceof RouteAdvice && name === 'generate') {
+        setApproved(false);
+        if (err.route === 'cloud' && host && cloudModel) {
+          setMode('cloud');
+          setMessage(err.message);
+        } else {
+          setAlternative(initialMode === 'ollama' && err.route !== 'rules' ? 'auto' : 'rules');
+          setError(err.message);
+        }
+        return;
+      }
+      if (name === 'generate' && mode === 'cloud') setAlternative(initialMode === 'ollama' ? 'auto' : 'rules');
       setError(err instanceof Error ? err.message : '请求失败。');
     } finally {
       setAction('');
@@ -65,14 +80,15 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
       return '已在本机修订计划，未指定的参数保持不变。';
     }
     const text = instruction.trim();
-    let task: PlanRequest;
+    let task: AssistantRequest;
     if (mode === 'cloud') {
       if (!preview?.ok || !host || !cloudModel || !approved) throw new Error('请先核对并确认本次发送。');
       task = { mode, instruction: text, approval: { host, model: cloudModel, intent: preview.intent } };
       setApproved(false);
     } else task = { mode, instruction: text };
     if (!await propose(task)) return '已取消规划，未载入新计划。';
-    return plannerLabels[mode] + '已填入计划，请核对后点击运行分析。';
+    setAlternative(undefined);
+    return (mode === 'smart' ? '本机规则' : plannerLabels[mode]) + '已填入计划，请核对后点击运行分析。';
   }
 
   return (
@@ -83,11 +99,12 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
           <select aria-label="解析模式" className="border border-line-strong rounded-md p-1 bg-surface-raised"
             value={mode} onChange={e => {
               const value = e.target.value;
-              if (value === 'rules' || value === 'auto' || value === 'ollama' || value === 'cloud' || value === 'edit') {
+              if (value === 'smart' || value === 'rules' || value === 'auto' || value === 'ollama' || value === 'cloud' || value === 'edit') {
                 setMode(value);
                 updateText(value === 'edit' || mode === 'edit' ? '' : instruction);
               }
             }}>
+            {smart && <option value="smart">智能推荐</option>}
             {initialMode === 'ollama' && <option value="auto">本机自动</option>}
             <option value="rules">规则模式</option>
             <option value="ollama" disabled={initialMode !== 'ollama'}>Ollama{initialMode !== 'ollama' && '（未配置）'}</option>
@@ -132,7 +149,8 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
                 </label>
               </>}
           </div>
-        ) : mode === 'auto' ? <p>规则能完整解析时立即返回，其余需求由本机模型处理。</p>
+        ) : mode === 'smart' ? <p>简单任务用本机规则。复杂指令优先推荐云端，确认前不会外发。</p>
+          : mode === 'auto' ? <p>规则能完整解析时立即返回，其余需求由本机模型处理。</p>
           : mode === 'edit' ? <p>本机修订，保留其余设置。修改项请用逗号分隔。</p>
           : <p>只向本机发送指令。请勿输入文件名和批次号。</p>}
         <button className="rounded-md border border-accent text-accent-ink py-1.5 hover:bg-accent-subtle disabled:opacity-50"
@@ -188,6 +206,10 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
       </div>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert" className="text-danger-ink">{error}</p>}
+      {alternative && <button className="text-accent-ink text-left hover:underline" onClick={() => {
+        setMode(alternative);
+        updateText(instruction);
+      }}>切换到{plannerLabels[alternative]}（仍需生成计划）</button>}
     </div>
   );
 }

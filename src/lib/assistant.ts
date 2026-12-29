@@ -1,5 +1,18 @@
 import { isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
-import { isReceipt, type PlannedTask, type PlanRequest } from '@/types/planning';
+import { isReceipt, type PlannedTask, type AssistantRequest } from '@/types/planning';
+
+export function hasAgentService(): boolean {
+  return !!assistantMode() && document.querySelector('meta[name="autospectra-assistant"]')
+    ?.getAttribute('data-agent-service') === 'v2';
+}
+
+export class RouteAdvice extends Error {
+  readonly route: 'cloud' | 'auto' | 'rules';
+  constructor(message: string, route: 'cloud' | 'auto' | 'rules') {
+    super(message);
+    this.route = route;
+  }
+}
 
 export function assistantMode(): 'rules' | 'ollama' | undefined {
   if (typeof window === 'undefined' || window.location.protocol !== 'http:'
@@ -49,7 +62,14 @@ async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: obje
   if (response.status === 204) return;
   const data: unknown = await response.json().catch(() => null);
   if (!data || typeof data !== 'object') throw new Error('本机服务返回格式异常。');
-  if (!response.ok) throw new Error('error' in data && typeof data.error === 'string' ? data.error : '请求失败。');
+  if (!response.ok) {
+    const message = 'error' in data && typeof data.error === 'string' ? data.error : '请求失败。';
+    if (path === 'plan' && 'recommend' in data &&
+      (data.recommend === 'cloud' || data.recommend === 'auto' || data.recommend === 'rules')) {
+      throw new RouteAdvice(message, data.recommend);
+    }
+    throw new Error(message);
+  }
   if (path === 'plan') {
     const encoded = response.headers.get('X-Analysis-Receipt');
     if (!encoded) return;
@@ -61,11 +81,12 @@ async function call(path: string, method: 'GET' | 'POST' | 'DELETE', body?: obje
   return data;
 }
 
-export async function generatePlan(request: PlanRequest, signal: AbortSignal): Promise<PlannedTask> {
+export async function generatePlan(request: AssistantRequest, signal: AbortSignal): Promise<PlannedTask> {
   const data = await call('plan', 'POST', request, signal);
   if (!data || !('mode' in data) || data.mode !== request.mode || !('plan' in data) || !isAnalysisPlan(data.plan)
     || !('receipt' in data) || !isReceipt(data.receipt)
-    || (request.mode === 'auto' ? data.receipt.mode === 'cloud' : data.receipt.mode !== request.mode)) {
+    || (request.mode === 'smart' ? data.receipt.mode !== 'rules'
+      : request.mode === 'auto' ? data.receipt.mode === 'cloud' : data.receipt.mode !== request.mode)) {
     throw new Error('收到无效计划，请检查服务配置。');
   }
   return { plan: data.plan, receipt: data.receipt };
