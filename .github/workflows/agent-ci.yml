@@ -22,12 +22,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.6"
           enable-cache: true
@@ -40,10 +40,12 @@ jobs:
           uv run --locked --directory backend python -m pytest -q
           npm run api:types
           git diff --exit-code -- src/types/service.generated.ts
-      - name: Offline checks
+      - name: TypeScript and Vitest
         run: |
           npx tsc --noEmit
           npx vitest run
+      - name: Browser apps and service integration
+        run: |
           npx playwright install chromium --only-shell --with-deps
           npx playwright test
           npm run test:service
@@ -53,6 +55,7 @@ jobs:
           uv run --locked --directory backend python -m bench.plans --mode preflight --out "$RUNNER_TEMP/agent-preflight"
           uv run --locked --directory backend python -m bench.loops --suite development --output "$RUNNER_TEMP/development.json"
           uv run --locked --directory backend python -m bench.loops --suite holdout --output "$RUNNER_TEMP/holdout.json"
+          uv run --locked --directory backend python -m bench.report --development "$RUNNER_TEMP/development.json" --holdout "$RUNNER_TEMP/holdout.json" --out "$RUNNER_TEMP/report"
           python - <<'PY'
           import json,os,pathlib
           root=pathlib.Path(os.environ["RUNNER_TEMP"])
@@ -69,7 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify PostgreSQL checkpoint and Redis delivery across restart
         run: |
           export ASO_DB_PASSWORD="$(openssl rand -hex 24)"
