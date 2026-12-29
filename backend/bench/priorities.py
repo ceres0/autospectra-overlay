@@ -51,16 +51,22 @@ def load_cases(suite):
     body = (Path(__file__).parent / "fixtures" / ("priority_" + suite + ".json")).read_bytes()
     require(hashlib.sha256(body).hexdigest() == COHORTS[suite], "Frozen source changed")
     items = json.loads(body)
-    require(len(items) == {"discovery": 24, "transfer": 32, "audit": 16, "shift":16}[suite], "Missing cases")
+    require(
+        len(items) == {"discovery": 24, "transfer": 32, "audit": 16, "shift": 16}[suite], "Missing cases"
+    )
     for a, b in zip(items[::2], items[1::2], strict=True):
-        require(a["family"]==b["family"],"Mismatched family")
-        if suite=="shift":
-            require(a["goal"]==b["goal"] and a["input"]["plan"]==b["input"]["plan"]
-                and a["input"]["viewport"]==b["input"]["viewport"]
-                and sum(x!=y for x,y in zip(a["input"]["curves"],b["input"]["curves"],strict=True))==1,
-                "Change exactly one signal, keep the goal and plan")
+        require(a["family"] == b["family"], "Mismatched family")
+        if suite == "shift":
+            require(
+                a["goal"] == b["goal"]
+                and a["input"]["plan"] == b["input"]["plan"]
+                and a["input"]["viewport"] == b["input"]["viewport"]
+                and sum(x != y for x, y in zip(a["input"]["curves"], b["input"]["curves"], strict=True))
+                == 1,
+                "Change exactly one signal, keep the goal and plan",
+            )
         else:
-            require(a["input"] == b["input"] and a["goal"] != b["goal"],"Not a matched pair")
+            require(a["input"] == b["input"] and a["goal"] != b["goal"], "Not a matched pair")
         require(a["oracle"]["actions"] != b["oracle"]["actions"], "Pair must have different targets")
     return items
 

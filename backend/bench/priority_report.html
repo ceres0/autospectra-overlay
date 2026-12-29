@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>恢复策略对照 · AutoSpectra Overlay</title>
+<style>
+:root{color-scheme:light;--ink:#172d30;--muted:#506668;--line:#d6dfdd;--paper:#f4f6f3;--hero:#113f40;--good:#026c5a;--bad:#ac4227;--pale:#e6f3ed}
+*{box-sizing:border-box}
+body{background:var(--paper);margin:0;color:var(--ink);font:15px/1.65 system-ui,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1232px;margin:auto;padding:0 34px}header{background:var(--hero);color:white;border-bottom:4px solid #9cd7bc}header>div{padding-top:26px;padding-bottom:32px;position:relative}
+.brand{display:flex;gap:10px;align-items:center;font-size:13px;font-weight:650;letter-spacing:.6px;color:#bce6dc}.brand span{margin-left:auto;font-weight:450}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.5vw,37px);letter-spacing:-.7px;margin:20px 0 6px;line-height:1.32}header p{color:#d9eae5;max-width:880px}
+nav{display:flex;gap:6px;padding:22px 0;flex-wrap:wrap}button,select{font:inherit;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer}button:hover,select:hover{border-color:var(--good)}
+button[aria-pressed=true]{background:var(--hero);color:white;border-color:var(--hero)}:focus-visible{outline:3px solid #d79140;outline-offset:2px}
+section,.box{background:white;border:1px solid var(--line);border-radius:15px;padding:23px 25px;margin-bottom:18px}
+h2{font-size:20px;letter-spacing:-.25px}h3{font-size:16px}small,.note{font-size:13px;color:var(--muted)}.note{margin-top:10px}.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}.tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.tools label{display:flex;gap:6px;align-items:center;font-size:14px} .intro{margin-bottom:16px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding-top:17px;margin-top:16px}
+.stat{border-left:1px solid var(--line);padding-left:21px}.stat:first-child{padding:0;border:none}
+.stat b{display:block;font-size:30px;font-weight:620;letter-spacing:-.6px;line-height:1.4;margin:3px 0;color:var(--hero)}.stat span{font-weight:590;font-size:14px}
+.scroller{overflow:auto;max-width:100%;margin-top:10px}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;white-space:nowrap;line-height:1.55}th{font-size:12px;font-weight:580;color:var(--muted);background:#f1f5f2}th,td{text-align:right;border-bottom:1px solid #e2e9e7;padding:11px 9px}th:first-child,td:first-child{text-align:left;position:sticky;left:0;z-index:1}td:first-child{background:white;font-weight:560}td{background:white}.em td{background:#e6f3ed;color:#004f42;font-weight:620}td .meter{display:flex;align-items:center;gap:8px;justify-content:flex-end}td .track{height:8px;border-radius:4px;width:82px;background:#e2ebe8;overflow:hidden}td i{display:block;background:#7b9696;height:100%;border-radius:inherit}.em i{background:var(--good)}.meter strong{width:50px}
+details{margin-top:13px}summary{font-weight:600;cursor:pointer;color:var(--good)}details p{margin:9px 0;font-size:14px}
+#compare{margin-top:17px;border-radius:9px;padding:12px 16px;background:#f1f6f4;border-left:3px solid #6ca28f}
+#grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));margin-top:15px}
+.duo{display:flex;gap:3px}.duo button{flex:1;display:flex;justify-content:center;align-items:center;gap:5px;border-radius:5px;font-size:13px;padding:7px 3px;font-weight:600}.duo .yes{color:var(--good);background:var(--pale);border-color:transparent}.duo .no{color:var(--bad);background:#fbeae1;border-color:transparent}.duo button[aria-pressed=true]{color:white;background:var(--hero);border-color:var(--hero)}.duo button:hover{border-color:var(--good)}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px}
+article{border:1px solid var(--line);border-radius:10px;min-width:0;padding:16px;overflow-wrap:anywhere}article.focus{border-color:#639688;box-shadow:0 0 0 1px #639688}article .lead{min-height:55px;margin:9px 0;font-size:17px;font-weight:580}article p{margin:6px 0;font-size:14px}
+article .result{padding:11px 13px;background:#f5f7f6;margin:10px 0;border-radius:6px;font-size:14px}.ok{color:var(--good)}.fail{color:var(--bad)}
+article th,article td{padding:8px 6px;font-size:13px}.dim{color:var(--muted)}.break{white-space:normal;min-width:100px}.flow{padding:8px 10px;background:var(--paper);font-size:13px;line-height:1.9}
+.tag{background:#f0f4f3;font-size:12px;padding:3px 9px;border-radius:10px;display:inline-block}.pairtitle{font-size:13px;font-weight:650;color:var(--muted)}
+footer{margin:14px auto 30px;color:var(--muted);font-size:13px}footer p{margin-top:8px}
+@media(max-width:840px){.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.stat:nth-child(odd){padding:0;border:none}#pair{grid-template-columns:1fr}main,header>div{padding-left:16px;padding-right:16px}section,.box{padding:18px}.brand{font-size:11px}button,select{font-size:14px}article .lead{min-height:0}#grid{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}}
+@media(max-width:520px){nav{display:grid;grid-template-columns:repeat(2,1fr);padding:14px 0}.brand span{display:none}main,header>div{padding-left:11px;padding-right:11px}section,.box{padding:13px}.stat{padding-left:11px}.stat b{font-size:24px}h2{font-size:18px}.tools{align-items:flex-start;gap:6px}.tools label{font-size:13px}#grid{gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}article{padding:12px}th:first-child,td:first-child{max-width:117px;white-space:normal;min-width:94px;font-size:13px}.duo button{font-size:12px;gap:2px}select{max-width:188px}header p{font-size:14px}}
+@media print{body{background:white;font-size:11px}header{background:white;color:var(--ink)}header p,.brand{color:var(--ink)}main,header>div{padding:5px}.box,section{border:0;padding:5px;margin-bottom:8px}nav,#grid,.tools{display:none}.scroller{overflow:visible}th,td{font-size:9px;padding:3px}.meter .track{display:none}article{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true"><path d="M1 21h6L12 9l3 12h5l4-19 4 19h5" stroke="#98efc7" stroke-width="2.3" stroke-linejoin="round"/></svg>AutoSpectra Overlay<span>离线报告　/　恢复决策实验</span></div>
+<h1>多项异常同时出现，模型能帮忙排优先级吗？</h1>
+<p id="sub"></p>
+</div></header>
+<main>
+<nav aria-label="切换题组" id="tabs"></nav>
+<section>
+<div class="row"><h2 id="title"></h2><span class="tag" id="scope"></span></div>
+<p class="note" id="explain"></p><div id="cards" class="cards"></div>
+</section>
+<section>
+<div class="row"><h2>同一批任务，逐项对照</h2><small>一对中的两题都通过才计入成对通过</small></div>
+<div class="scroller" id="overview"></div>
+<p class="note">固定顺序采用 V3 优先级与本次新增的硬锁。带 * 的固定兜底为事后推算，仅在规则首次无法判断时改用同题固定顺序记录。直接模型在每次可行的修订分支选择，混合策略仅在规则无法判断时询问。</p>
+<div id="compare"></div>
+<details id="more"><summary>分层表现、工具次数与质量检查</summary><div class="scroller" id="strata"></div><div class="scroller" id="quality"></div>
+<p class="note">“结果一致”允许弃权或拦截后碰巧与目标一致。严格通过还要求作出有效决定，没有规则弃权或模型否决。“误报成功”的分母是应复核的任务。“已放行但选错”的分母为通过硬校验的模型动作，选择与目标不符或此前已离开参考路径均计错。所有批准由脚本模拟。</p></details>
+</section>
+<section>
+<div class="row"><h2>逐对查看决策与数值</h2>
+<div class="tools"><label>策略<select id="policy" aria-label="核查策略"></select></label><label>筛选<select id="filter" aria-label="筛选题对"><option value="all">全部题对</option><option value="model">模型参与</option><option value="failed">至少一题未通过</option><option value="won">相对规则有改善</option><option value="flip">与固定兜底有差异</option></select></label></div></div>
+<p class="note" id="hint"></p><div id="grid"></div><div id="pair"></div>
+</section>
+<section>
+<h2>如何解读</h2>
+<p class="note">全部题目为开发者设计的合成信号。每题从已确认的计划开始，实际执行数值工具。脚本批准所有可行修订，不参考预期动作。范围、阈值与对齐算法受硬锁和次数约束。评分核对实际提议顺序、工具依赖、每轮参数、峰数、面积、位移及终态。进入复核也可能是正确行为。</p>
+<p class="note">每种策略的请求数和 tokens 按单独运行估算。当两种策略遇到同题同轮、同提供方、同一请求时复用回复。时延为每题本机实测时间加上复用的原模型等待时间，不含人工等待和首次规划。每题只测一次，P95 在小样本上容易波动。推算的对照没有独立时间测量。</p>
+<p class="note">表达族分组，合成任务未独立抽样。成对差异的符号检验为探索性描述，用每个题对净通过数的正负计数，排除平局。小样本与多次对照限制推断，不代表真实产品准确率、分析方法性能或法定验证。</p>
+</section>
+<footer id="footer"></footer>
+</main>
+<script id="dataset" type="application/json">/*DATA*/</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('dataset').textContent)
+const names={fixed:'固定顺序',rules:'增强规则',fallback:'规则＋固定兜底 *',local:'本机模型直接选',cloud:'云端模型直接选','hybrid-local':'规则＋本机模型','hybrid-cloud':'规则＋云端模型'}
+const original=data.stage==='original'
+const sets={discovery:'开发组',transfer:original?'首次迁移组':'迁移组',audit:'末轮保留组',shift:'观测反转组'}
+const note={discovery:'用于发现问题与完善策略，成绩只代表本轮开发记录。',transfer:'表达族与开发组隔离。首次运行后才用于增强规则，后续同题结果必须作为回归解读。',audit:'完成迁移组的语法改进后再启用独立表达族，观察新表达上的增量。',shift:'末轮验收后的补充诊断。保持偏好、计划与约束不变，只改变一条曲线，检查系统能否随观测改变选择。'}
+const label={mechanics:'硬约束',explicit:'明确优先级',context:'组合语义'}
+const statusNames={succeeded:'完成',review:'复核',failed:'失败'}
+const source={fixed:'固定顺序',rules:'增强规则',unresolved:'规则弃权',model:'模型选择',guard:'本机限制'}
+const keys=Object.keys(names)
+const byId=id=>document.getElementById(id)
+const txt=str=>String(str).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
+const fmt=v=>v==null?'—':Number(v.toFixed(2)).toLocaleString('zh-CN')
+const score=s=>s?.total?s.n+'/'+s.total:'—'
+const action=a=>a ? data.actions[a]:'未执行'
+const actions=list=>list.length?list.map(action).join(' → '):'不修订'
+const getRuns=()=>keys.filter(k=>data.summary[group][k])
+const getRow=(item,key)=>key==='fallback'?item.rows[item.rows.rules.routes[0].source==='unresolved'?'fixed':'rules']:item.rows[key]
+const short=n=>n>0?'+'+n:String(n)
+const tag=(t,v,d)=>'<div class="stat"><span>'+t+'</span><b>'+v+'</b><small>'+d+'</small></div>'
+const table=(cols,rows)=>'<table><thead><tr>'+cols.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'
+const cells=(values,focus=false)=>'<tr'+(focus?' class="em"':'')+'>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+const allGroups=Object.keys(sets).filter(k=>data.cases[k])
+let group=allGroups.includes('audit')?'audit':allGroups[0], active=0
+byId('sub').textContent=(original?'首轮实测记录回放　':'同题回归　')+Object.values(data.cases).reduce((a,r)=>a+r.length,0)+' 条合成任务，离线复核 '+data.count+' 次完整执行。切换题组可以分别查看语言理解与观测变化对下一步选择的影响。'
+byId('footer').innerHTML='<b>实际生成量 · 已去除复用</b><p>'+ (Object.values(data.providers).map(p=>txt(p.model)+'　'+p.requests+' 次　输入 '+fmt(p.input)+' ／ 输出 '+fmt(p.output)+' tokens'+(p.unmetered?'（其中 '+p.unmetered+' 次用量未知）':'')).join('<br>')||'本批次没有调用模型。')+'</p><p>所有交互均在浏览器本地完成。导出明细见同目录 tasks.csv、decisions.csv 和 results.json。</p>'
+function show(){
+ const stats=data.summary[group],items=data.cases[group],variants=getRuns()
+ const focus=variants.includes('hybrid-cloud')?'hybrid-cloud':variants.includes('hybrid-local')?'hybrid-local':variants.includes('rules')?'rules':variants[0]
+ const m=stats[focus].metrics, base=stats[focus].vs.fallback
+ byId('tabs').innerHTML=allGroups.map(k=>'<button aria-pressed="'+(k===group)+'" data-group="'+k+'">'+sets[k]+' · '+data.cases[k].length+'</button>').join('')
+ byId('title').textContent=sets[group]+'　'+names[focus]
+ byId('explain').textContent=(original?note[group]:'本页为同题重测，仅检验当前版本表现，不能作为首次盲测结果。')+' 本组 '+m.reviewed.total+' 题应保留复核，'+m.resolved.total+' 题应完全解决。'
+ byId('scope').textContent=items.length/2+' 对 · '+(group==='shift'?'同一要求，改变信号':'同一信号，改变要求')
+ byId('cards').innerHTML=tag('严格通过',score(m.strict),'通过率 '+fmt(m.strict.rate*100)+'%')+
+  tag('成对通过',score(m.paired),'两个目标都正确')+
+  (base?tag('相对固定兜底',short(base.net)+' 题','多通过 '+base.won.length+' 题，少通过 '+base.lost.length+' 题'):tag('结果一致',score(m.outcome),'包括停止后结果相符'))+
+  (m.requests?tag('模型参与题通过',score(m.modelCases),m.requests+' 次逻辑请求'):tag('模型请求','0','全部在本机执行'))
+ byId('overview').innerHTML=table(['策略','严格通过','成对通过','首选正确','模型参与题通过','请求','tokens','P50 / P95 毫秒'],variants.map(k=>{
+  const n=stats[k].metrics
+  return cells([names[k],'<div class="meter"><span class="track"><i style="width:'+n.strict.rate*100+'%"></i></span><strong>'+score(n.strict)+'</strong></div>',score(n.paired),score(n.first),score(n.modelCases),n.requests,fmt(n.tokens),n.ms.p50==null?'—':Math.round(n.ms.p50)+' / '+Math.round(n.ms.p95)],k===focus)
+ }))
+ byId('strata').innerHTML=table(['策略','硬约束','明确优先级','组合语义','结果一致','硬锁满足','拦截','弃权','工具','批准','实发 / 复用'],variants.map(k=>{
+  const n=stats[k].metrics,s=stats[k].strata
+  return cells([names[k],score(s.mechanics),score(s.explicit),score(s.context),score(n.outcome),score(n.protected),n.blocked,n.abstained,n.tools,n.human,n.live+' / '+n.reuse],k===focus)
+ }))
+ byId('quality').innerHTML=table(['策略','应解决题通过','应复核题通过','误报成功','模型动作正确','已放行但选错','前序已偏离'],variants.map(k=>{
+  const n=stats[k].metrics
+  return cells([names[k],score(n.resolved),score(n.reviewed),score(n.falseSuccess),score(n.actions),score(n.wrongAdmitted),n.offPath],k===focus)
+ }))
+ const direct=focus.startsWith('hybrid-')?stats[focus.split('-')[1]]?.metrics:null
+ const a=stats[focus].vs.rules
+ byId('compare').hidden=!a||focus==='rules'
+ byId('compare').innerHTML=a?'<b>'+names[focus]+'相对增强规则净增 '+short(a.net)+' 题</b>'+
+   (direct?.tokens?'<p>相比直接让模型选择，逻辑请求从 '+direct.requests+' 次变为 '+m.requests+' 次，tokens 变化 '+short(Number(((m.tokens/direct.tokens-1)*100).toFixed(1)))+'%。</p>':'')+
+   (m.wrongAdmitted.total?'<p>模型获本机放行的 '+m.wrongAdmitted.total+' 个动作中，'+m.wrongAdmitted.n+' 个与预期目标不符。通过安全检查仍需复核偏好。</p>':'')+
+   (base?'<p>与固定兜底相比，按题对净通过数计为 '+base.familyWin+' 胜、'+base.familyLoss+' 负、'+base.ties+' 平。双侧符号检验 p = '+Number(base.signP.toPrecision(3))+'。</p>':''):''
+ byId('policy').innerHTML=variants.map(k=>'<option value="'+k+'">'+names[k]+'</option>').join('')
+ byId('policy').value=focus
+ byId('filter').value='all'
+ active=Math.max(0,items.findIndex(i=>!getRow(i,focus).score.passed))
+ draw()
+}
+function card(item,k,focused){
+ const r=getRow(item,k),g=item.goal
+ const locks=[g.lockScope&&'范围',g.lockThreshold&&'阈值',g.lockAlignment&&'对齐算法'].filter(Boolean)
+ const step=r.routes.map(route=>source[route.source]+' · '+action(route.selected)).join(' → ')
+ const ok=r.score.passed
+ const expect='<p>预期　'+actions(item.oracle.actions)+' · '+statusNames[item.oracle.status]+'</p>'
+ const why=r.score.abstained?'规则未能判定':r.score.blocked?'本机阻止不符合条件的动作':!r.score.sequence?'修订顺序或内容不符':!r.score.measured?'数值或参数不符':!r.score.terminal?'终态不符':''
+ const matrix=getRuns().map(name=>{
+  const selected=getRow(item,name)
+  return cells([names[name],selected.score.passed?'<b class="ok">通过</b>':'<b class="fail">未过</b>',
+    actions(selected.proposals),statusNames[selected.status]],name===k)
+ })
+ const numbers=(a)=>a.map(fmt).join(' · ')
+ const results=(s,i)=>cells([i===0?'初始':'第 '+i+' 次',s.scope==='full'?'全程':'视口',fmt(s.minProminencePct)+'%',!item.align?'未启用':s.strategy==='correlation'?'互相关':'最大峰',numbers(s.counts),numbers(s.areas),numbers(s.shifts)])
+ return '<article class="'+(focused?'focus':'')+'"><div class="row"><span class="pairtitle">第 '+item.id+' 题　'+label[item.stratum]+'</span><b class="'+(ok?'ok':'fail')+'">'+(ok?'✓ 通过':'× '+why)+'</b></div>'+
+ '<p class="lead">'+txt(g.brief||'未填写偏好，沿用默认顺序')+'</p><small>最多修订 '+g.maxChanges+' 次　锁定 '+(locks.join('、')||'无')+'</small>'+
+ '<p>初始观测　'+r.issues[0].map(s=>txt(data.issues[s])).join('、')+'</p>'+expect+
+ '<div class="result"><b>'+names[k]+'</b><p>'+step+'</p><p class="dim">'+txt(r.routes[0].reason)+'</p>'+
+ r.picks.map((a,i)=>'<p>'+ (r.sources[i]==='reuse'?'同题复用':'实发')+' · '+action(a.action)+' · '+(a.accepted?'放行':'拦截')+' · '+a.durationMs+' ms</p>').join('')+
+ '<small>'+statusNames[r.status]+' · '+r.tools.length+' 次工具调用 · '+fmt(r.tokens)+' tokens</small></div>'+
+ '<div class="scroller">'+table(['策略','评分','实际修订','终态'],matrix)+'</div>'+
+ '<details><summary>参数、数值与完整工具顺序</summary>'+
+ '<p class="dim">峰数、面积与位移按曲线排列，横线代表无有效值。显示值最多保留两位小数。</p>'+
+ ['实际执行','冻结参考'].map((t,j)=>'<p><b>'+t+'</b></p><div class="scroller">'+table(['轮次','范围','阈值','对齐策略','峰数','总面积','位移'],(j?item.oracle.snapshots:r.changes).map(results))+'</div>').join('')+
+ '<p class="flow">'+r.tools.map(t=>txt(data.tools[t])).join(' → ')+'</p>'+
+ r.routes.map((a,i)=>'<p>'+ (i?'修订 '+i:'初始')+'　'+txt(a.reason)+'<br><small>可申请　'+(a.available.length?actions(a.available):'无')+'</small></p>').join('')+'</details></article>'
+}
+function draw(){
+ const k=byId('policy').value,f=byId('filter').value,list=data.cases[group]
+ const matches=item=>{
+  const r=getRow(item,k)
+  switch(f){
+   case 'model':return r.picks.length>0
+   case 'failed':return !r.score.passed
+   case 'won':return item.rows.rules && !item.rows.rules.score.passed && r.score.passed
+   case 'flip':return item.rows.rules && item.rows.fixed && getRow(item,'fallback').score.passed!==r.score.passed
+   default:return true
+  }
+ }
+ const pairs=[]
+ for(let i=0;i<list.length;i+=2){if(matches(list[i])||matches(list[i+1]))pairs.push(i)}
+ if(!pairs.includes(active-active%2))active=pairs.length?pairs[0]:0
+ byId('hint').textContent=pairs.length?'当前显示 '+pairs.length+' 对。点击任一编号可同时核查两侧。✓ 表示严格通过，× 表示未通过。':'没有匹配的题对。'
+ byId('grid').innerHTML=pairs.map(start=>'<div class="duo">'+[start,start+1].map(i=>{
+  const ok=getRow(list[i],k).score.passed
+  return '<button data-i="'+i+'" aria-pressed="'+(i===active)+'" class="'+(ok?'yes':'no')+'" aria-label="第 '+list[i].id+' 题 '+(ok?'通过':'未通过')+'">'+(ok?'✓':'×')+' '+list[i].id+'</button>'
+ }).join('')+'</div>').join('')
+ const start=active-active%2
+ byId('pair').innerHTML=pairs.length?[start,start+1].map(i=>card(list[i],k,i===active)).join(''):''
+}
+byId('tabs').addEventListener('click',e=>{if(e.target.dataset.group){group=e.target.dataset.group;show();byId('tabs').querySelector('[aria-pressed="true"]').focus({preventScroll:true})}})
+byId('grid').addEventListener('click',e=>{if(e.target.dataset.i!==undefined){active=Number(e.target.dataset.i);draw();byId('grid').querySelector('[aria-pressed="true"]').focus({preventScroll:true})}})
+byId('policy').addEventListener('change',draw)
+byId('filter').addEventListener('change',draw)
+show()
+</script>
+</body>
+</html>
