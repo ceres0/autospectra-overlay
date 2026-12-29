@@ -12,7 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
-from .decisions import Cadence, Choice, Judgement, Policy, Ticket, project
+from .decisions import LABELS, Cadence, Choice, Judgement, Policy, Ticket, project
 from .feedback_model import RESERVE
 from .numeric import Signal
 from .schemas import (
@@ -417,7 +417,10 @@ def choose_next(state: State, runtime: Runtime[Context]):
         pick = Choice.model_validate(interrupt({"kind": "feedback", **ticket.model_dump()}))
         ctx.carried += pick.durationMs / 1000
     else:
-        ctx.check(True)
+        try:
+            ctx.check(True)
+        except RunStopped as e:
+            return stopped(e.reason)
         pick = ctx.decide(ticket)
     if pick.decisionId != ticket.id:
         raise ValueError("选择与当前反馈不匹配")
@@ -440,7 +443,11 @@ def choose_next(state: State, runtime: Runtime[Context]):
         ctx,
         state,
         "selection",
-        ("已放行" if accepted else "未放行") + " · " + (pick.action or "无动作") + " · " + entry.applied,
+        ("已放行" if accepted else "未放行")
+        + " · "
+        + LABELS.get(pick.action, "无动作")
+        + " · "
+        + entry.applied,
         durationMs=pick.durationMs,
     )
     return {

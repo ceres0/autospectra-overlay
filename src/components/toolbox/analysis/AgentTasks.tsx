@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, ChevronDown, History, ShieldCheck } from 'lucide-react';
+import { Activity, ChevronDown, History, ShieldCheck, Sparkles } from 'lucide-react';
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCurveStore, useUiStore } from '@/store';
 import { useAgentSession } from '@/store/agentStore';
 import { analysisInput, stillCurrent, useAnalysisStore } from '@/store/analysisStore';
 import { binding, convertMeasurement, listTasks, readTask, submitTask, taskEvent, tasksPath, updateTask,
-  type Proposal, type Snapshot, type TaskAction, type TaskInfo, type TaskTool, type TaskView } from '@/lib/agentTasks';
+  type Proposal, type Snapshot, type TaskAction, type TaskPolicy, type TaskCadence, type TaskChoice, type TaskInfo, type TaskTool, type TaskView } from '@/lib/agentTasks';
+import { assistantMode, configuredCloudHost, configuredCloudModel } from '@/lib/assistant';
 import { skills, toolLabels, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 
 const cache = new QueryClient({ defaultOptions: { queries: { retry: 1, gcTime: 60_000 }, mutations: { retry: false, gcTime: 0 } } });
@@ -81,12 +82,80 @@ function Timeline({ task }: { task: TaskView }) {
   </details>;
 }
 
+const policyNames = { deterministic: '本机确定性策略', ollama: '本机模型', cloud: '云端模型' };
+const actionNames: Record<NonNullable<TaskChoice['action']>, string> = {
+  ...titles, retry_tool: '重试失败工具', lower_threshold: '申请降低阈值', expand_scope: '申请扩大范围',
+  use_correlation: '申请切换位移', review: '保留结果复核', finish: '结束测量', stop: '停止执行',
+};
+
+function ModelTrace({ task }: { task: TaskView }) {
+  const picks = task.choices ?? [];
+  const actual = picks.filter(c => c.requested);
+  const total = actual.reduce((n, c) => n + (c.usage ? c.usage.input + c.usage.output : 0), 0);
+  const metered = actual.filter(c => c.usage).length;
+  return <div className="rounded-md border border-line px-2 py-1.5 space-y-1">
+    <p className="text-ink font-medium">执行策略 · {policyNames[task.policy]}
+      {task.policy !== 'deterministic' && (task.cadence === 'branch' ? ' · 分支' : ' · 逐步')}</p>
+    {task.policy !== 'deterministic' && <p aria-label="执行阶段模型用量" className="tabular-nums">
+      {actual.length} 次请求{metered > 0 && ' · ' + total.toLocaleString() + ' tokens'}
+      {metered < actual.length && ' · 部分用量未知'}
+    </p>}
+    {picks.map((c, i) => <details key={c.decisionId} className="border-t border-line pt-1">
+      <summary className="cursor-pointer">
+        <span className={c.accepted ? 'text-accent-ink' : 'text-danger-ink'}>
+          {i + 1}. {c.action ? actionNames[c.action] : '未取得动作'} · {c.accepted ? '已放行' : '未放行'}
+        </span>
+      </summary>
+      <p className="break-all py-1">{c.model || '未请求模型'} · {c.durationMs} ms
+        {c.usage && ' · 输入 ' + c.usage.input + ' / 输出 ' + c.usage.output}
+        {c.costUsd != null && ' · 估算 $' + c.costUsd.toPrecision(4)}</p>
+      <p>上一步 · {titles[c.feedback.last]}</p>
+      <p>反馈 · {c.feedback.fault !== 'none' ? (c.feedback.fault === 'transient' ? '临时故障' : '永久故障')
+        : c.feedback.findings.map(code => reasons[code]).join('、') || '正常'}
+        {c.feedback.alternative && '，发现可靠候选位移'}</p>
+      <p className="text-ink py-1">{c.applied}</p>
+    </details>)}
+  </div>;
+}
+
+function CloudTurn({ task, busy, act }: { task: TaskView; busy: boolean; act: (action: TaskAction) => void }) {
+  const [checked, setChecked] = useState(false);
+  const host = configuredCloudHost();
+  const model = configuredCloudModel();
+  const ticket = task.turn;
+  if (!ticket || task.policy !== 'cloud' || task.status !== 'waiting') return null;
+  return <div className="rounded-md border border-line-strong bg-accent-subtle p-2 space-y-2" aria-label="单次反馈授权">
+    <p className="flex items-center gap-1 font-medium text-ink"><Sparkles size={13} /> 请模型选择下一步</p>
+    <p className="break-all">{host && model ? host + ' · ' + model + ' · 可能计费' : '云端不可用，可停止并保留已完成的测量。'}</p>
+    <p aria-label="本次反馈预览" className="whitespace-pre-wrap break-words rounded border border-line bg-surface p-2 text-ink">{ticket.preview}</p>
+    <p>只发送上面的分类状态和固定动作说明。若涉及调整测量参数，将另行请你确认。</p>
+    {task.consulting ? <p role="status">本轮已获授权，不能重复发送。若请求中断，可停止后重新提交任务。</p> :
+      host && model && <label className="flex items-start gap-1.5 text-ink">
+        <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} disabled={busy}/>
+        确认仅发送本次反馈
+      </label>}
+    <div className="flex flex-wrap gap-2">
+      {!task.consulting && host && model && <button className={primary} disabled={!checked || busy}
+        onClick={() => {
+          setChecked(false);
+          act({ decisionId: ticket.id, command: 'ask', host, model, preview: ticket.preview });
+        }}>发送并选择下一步</button>}
+      <button className={secondary} disabled={busy} onClick={() => act({ decisionId: ticket.id, command: 'stop' })}>
+        {task.consulting ? '停止此轮' : '不发送，停止'}
+      </button>
+    </div>
+  </div>;
+}
+
 function TaskWorkspace() {
   const { sessionId, activeId, select, remember, forget, matches } = useAgentSession();
   const { plan, pending, planning, applyTask, workspaceRevision } = useAnalysisStore();
   const { curves, stagingOrder, visibleCurves, offsets, locked } = useCurveStore();
   const range = useUiStore(s => s.xRange);
   const count = stagingOrder.filter(id => visibleCurves[id] && curves[id]).length;
+  const [policy, setPolicy] = useState<TaskPolicy>('deterministic');
+  const [cadence, setCadence] = useState<TaskCadence>('branch');
+  const cloudAvailable = !!configuredCloudHost() && !!configuredCloudModel();
   const [approved, consent] = useState(false);
   const [notice, setNotice] = useState('');
   const [live, setLive] = useState(false);
@@ -97,12 +166,12 @@ function TaskWorkspace() {
   useEffect(() => {
     consent(false);
     setNotice('');
-  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision]);
+  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence]);
   const history = useQuery({ queryKey: historyKey, queryFn: () => listTasks(sessionId) });
   const query = useQuery({
     queryKey: current, enabled: !!activeId,
     queryFn: () => activeId ? readTask(sessionId, activeId) : Promise.reject(new Error('未选择任务')),
-    refetchInterval: q => isProcessing(q.state.data) ? 1800 : false,
+    refetchInterval: q => isProcessing(q.state.data) || q.state.data?.consulting ? 1800 : false,
   });
   const task = query.data;
   const watching = isProcessing(task);
@@ -143,9 +212,9 @@ function TaskWorkspace() {
       const input = analysisInput(plan);
       const digest = await binding(input);
       if (!stillCurrent(input) || plan !== useAnalysisStore.getState().plan) throw new Error('输入已变化，请重新核对。');
-      const fingerprint = digest + JSON.stringify(plan);
+      const fingerprint = digest + JSON.stringify([plan, policy, cadence]);
       if (lastRequest.current?.fingerprint !== fingerprint) lastRequest.current = { fingerprint, id: crypto.randomUUID() };
-      const result = await submitTask(sessionId, lastRequest.current.id, input);
+      const result = await submitTask(sessionId, lastRequest.current.id, input, policy, cadence);
       remember(result.id, digest);
       lastRequest.current = undefined;
       return result;
@@ -159,13 +228,23 @@ function TaskWorkspace() {
   });
   const update = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: TaskAction }) => updateTask(sessionId, id, action),
+    onError() { void client.invalidateQueries({ queryKey: current }); },
     onSuccess(result, { id }) {
-      if (result) client.setQueryData(['agent', sessionId, id], result);
+      if (result) client.setQueryData<TaskView>(['agent', sessionId, id], old =>
+        old && old.revision > result.revision ? old : result);
       else {
         if (useAgentSession.getState().activeId === id) select();
         client.removeQueries({ queryKey: ['agent', sessionId, id] });
         forget(id);
       }
+      void client.invalidateQueries({ queryKey: historyKey });
+    },
+  });
+  // A long provider call must not hold the task's cancel button hostage.
+  const stop = useMutation({
+    mutationFn: (id: string) => updateTask(sessionId, id, 'cancel'),
+    onSuccess(result, id) {
+      if (result) client.setQueryData(['agent', sessionId, id], result);
       void client.invalidateQueries({ queryKey: historyKey });
     },
   });
@@ -184,9 +263,9 @@ function TaskWorkspace() {
       setNotice('已载入当前工作区，可继续复核或导出。');
     },
   });
-  const fault = create.error || update.error || load.error;
-  const reset = () => { create.reset(); update.reset(); load.reset(); setNotice(''); };
-  const busy = create.isPending || update.isPending || load.isPending;
+  const fault = create.error || (task?.status === 'cancelled' ? null : update.error) || stop.error || load.error;
+  const reset = () => { create.reset(); update.reset(); stop.reset(); load.reset(); setNotice(''); };
+  const busy = create.isPending || update.isPending || load.isPending || stop.isPending;
   const last = task?.snapshots[task.snapshots.length - 1];
   const ask = task?.status === 'waiting' ? task.proposal : null;
   function act(action: TaskAction) {
@@ -195,7 +274,31 @@ function TaskWorkspace() {
     update.mutate({ id: task.id, action });
   }
   return <div className="space-y-2 pb-2 text-xs leading-relaxed">
-    <p>确认后将可见曲线的数字采样、锁定与横移交给本机服务。等待确认时本机保留输入，结束后只留结果与记录。不会发给模型。</p>
+    <p>采样点、横移和锁定只交给本机服务。等待确认时保留输入，结束后保留结果和记录。</p>
+    <label className="flex flex-col gap-1 text-ink">执行决策
+      <select className="w-full border border-line-strong rounded-md bg-surface p-1.5" value={policy}
+        disabled={busy} onChange={e => {
+          const next = e.target.value;
+          if (next === 'cloud' || next === 'ollama' || next === 'deterministic') {
+            consent(false); setPolicy(next); setCadence('branch');
+          }
+        }}>
+        <option value="deterministic">本机确定性策略（推荐）</option>
+        <option value="cloud" disabled={!cloudAvailable}>云端模型 · 实验{!cloudAvailable && '（未配置）'}</option>
+        <option value="ollama" disabled={assistantMode() !== 'ollama'}>本机模型 · 实验{assistantMode() !== 'ollama' && '（未配置）'}</option>
+      </select>
+    </label>
+    {policy === 'deterministic' ? <p>本机根据工具反馈选择下一步，执行期间不调用模型。</p>
+      : <div className="space-y-1.5">
+        <p>{policy === 'cloud' ? '每次发送分类反馈前单独确认，不含原始数值。'
+          : '提交后将自动询问本机 Ollama，仅提供分类反馈。'}</p>
+        <label className="flex items-start gap-1.5">
+          <input type="checkbox" aria-label="逐步选择" checked={cadence === 'step'} disabled={busy}
+            onChange={e => { consent(false); setCadence(e.target.checked ? 'step' : 'branch'); }}/>
+          逐步选择（增加耗时和请求次数）
+        </label>
+        <p>{cadence === 'branch' ? '默认只在异常或诊断分支询问。' : '从读取完成后开始逐步询问。'}模型选错将停止或转人工复核。</p>
+      </div>}
     <p className="text-ink">{count} 条 · {describe(plan)}</p>
     <label className="flex items-center gap-1.5 text-ink">
       <input type="checkbox" checked={approved} onChange={e => consent(e.target.checked)} disabled={busy} />
@@ -226,6 +329,8 @@ function TaskWorkspace() {
         </div>
         <p>{task.message}</p>
       </div>
+      <ModelTrace task={task}/>
+      {task.turn && <CloudTurn key={task.turn.id} task={task} busy={busy} act={act}/>}
       {task.snapshots.map((item, i) => <Measurements item={item} key={task.id + i} index={i} />)}
       {ask && last && <div aria-label="调整确认" className="rounded-md bg-accent-subtle p-2 space-y-2 text-ink">
         <p className="font-medium">{changeText(last, ask)}</p>
@@ -238,10 +343,11 @@ function TaskWorkspace() {
       <Timeline task={task}/>
       <div className="flex flex-wrap gap-2">
         {task.canRecover && <button className={secondary} disabled={busy} onClick={() => act('recover')}>从检查点恢复</button>}
-        {(watching || ask) && <button className={secondary} disabled={busy} onClick={() => act('cancel')}>取消任务</button>}
+        {(watching || ask || task.turn) && <button className={secondary} disabled={stop.isPending || load.isPending}
+          onClick={() => stop.mutate(task.id)}>取消任务</button>}
         {last && ['review','succeeded'].includes(task.status) &&
           <button className={primary} disabled={busy || pending || planning} onClick={() => { reset(); load.mutate(task); }}>载入测量结果</button>}
-        {!watching && !ask && <button className={secondary} disabled={busy} onClick={() => {
+        {!watching && !ask && !task.turn && <button className={secondary} disabled={busy} onClick={() => {
           if (window.confirm('清除此任务的本机结果、轨迹和检查点？')) act('erase');
         }}>清除记录</button>}
       </div>

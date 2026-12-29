@@ -12,6 +12,9 @@ export type TaskEvent = Api['Event'];
 export type Proposal = Api['Proposal'];
 export type TaskTool = Api['ToolRun']['tool'];
 export type Snapshot = Api['Snapshot'];
+export type TaskPolicy = Api['CreateTask']['policy'];
+export type TaskCadence = Api['CreateTask']['cadence'];
+export type TaskChoice = Api['Judgement'];
 const id = z.string().regex(/^[a-zA-Z0-9_-]{12,64}$/);
 const count = z.number().int().nonnegative();
 const plan = z.custom<Api['Plan']>(isAnalysisPlan);
@@ -22,12 +25,32 @@ const finding = z.object({
     'short_viewport','truncated','insufficient_samples','numeric_error','ambiguous_shift']),
   index: count, value: z.number().nullish(),
 });
+const policy = z.enum(['deterministic', 'ollama', 'cloud']);
+const cadence = z.enum(['branch', 'step']);
+const feedback = z.object({
+  goal: z.enum(['inspect','detect','integrate','report']), scope: z.enum(['full','viewport']),
+  alignment: z.enum(['maximum','correlation','unavailable','off']), last: tool, completed: z.array(tool).max(7),
+  viability: z.enum(['all','partial','none']), peaks: z.enum(['unknown','empty','present']),
+  findings: z.array(finding.shape.code).max(10), alternative: z.boolean(),
+  fault: z.enum(['none','transient','permanent']), mayRetry: z.boolean(), mayRevise: z.boolean(),
+}).strict() satisfies z.ZodType<Api['Feedback']>;
+const choice = z.object({
+  decisionId: id, action: z.enum(['align','align_correlation','detect','integrate','summarize','diagnose_shift',
+    'retry_tool','lower_threshold','expand_scope','use_correlation','finish','review','stop']).nullish(),
+  problem: z.enum(['unavailable','invalid','timeout','budget','declined','unmetered']).nullish(),
+  durationMs: count, requested: z.boolean(), model: z.string().max(160), accepted: z.boolean(),
+  applied: z.string().max(96), feedback, usage: z.object({ input: count, output: count }).nullish(),
+  costUsd: z.number().nonnegative().nullish(),
+}).strict() satisfies z.ZodType<TaskChoice>;
+const turn = z.object({
+  id, feedback, preview: z.string().min(1).max(2048), remainingTokens: count, remainingMs: count,
+}).strict() satisfies z.ZodType<Api['Ticket']>;
 const metrics = z.object({ tool, succeeded: count, skipped: count, failed: count });
 export const taskEvent = z.object({
   seq: count, at: count, step: count, message: z.string().max(512), tool: tool.nullish(),
   durationMs: z.number().nonnegative().nullish(),
   kind: z.enum(['queued','running','planned','tool','observed','evaluated','retry','proposed','decision',
-    'replanned','waiting','succeeded','review','failed','cancelled','recovery']),
+    'replanned','consult','selection','waiting','succeeded','review','failed','cancelled','recovery']),
   observation: metrics.extend({ peaks: count, findings: z.array(finding) }).nullish(),
 }) satisfies z.ZodType<TaskEvent>;
 const peak = z.object({
@@ -52,10 +75,12 @@ const proposal = z.object({
   plan, strategy, affected: z.array(count), candidateOffsets: z.record(z.string(), z.number()),
 });
 const info = z.object({
+  policy: policy.default('deterministic'), cadence: cadence.default('branch'),
   id, sessionId: id, createdAt: count, updatedAt: count, revision: count, initialPlan: plan, canRecover: z.boolean(),
   status: z.enum(['queued','running','waiting','succeeded','review','failed','cancelled']),
 }) satisfies z.ZodType<TaskInfo>;
 export const view = info.extend({
+  choices: z.array(choice).max(16).default([]), turn: turn.nullish(), consulting: z.boolean().default(false),
   steps: count, retries: count, replans: count, snapshots: z.array(snapshot), message: z.string().max(512),
   events: z.array(taskEvent), proposal: proposal.nullish(),
 }) satisfies z.ZodType<TaskView>;
@@ -68,7 +93,7 @@ export function tasksPath(session: string, key?: string) {
 async function request(url: string, method = 'GET', data?: object): Promise<unknown> {
   const response = await fetch(url, {
     method, credentials: 'omit', mode: 'same-origin', redirect: 'error', cache: 'no-store',
-    signal: AbortSignal.timeout(20000), referrerPolicy: 'no-referrer',
+    signal: AbortSignal.timeout(url.endsWith('/consult') ? 30000 : 20000), referrerPolicy: 'no-referrer',
     ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
   });
   if (response.status === 204) return;
@@ -97,9 +122,10 @@ export async function readTask(session: string, taskId: string) {
   return parseTask(await request(tasksPath(session, taskId)), session, taskId);
 }
 
-export async function submitTask(session: string, requestId: string, input: AnalysisInput) {
+export async function submitTask(session: string, requestId: string, input: AnalysisInput,
+  strategy: TaskPolicy = 'deterministic', frequency: TaskCadence = 'branch') {
   const body: Api['CreateTask'] = {
-    requestId, confirmLocal: true, analysis: {
+    requestId, confirmLocal: true, policy: strategy, cadence: frequency, analysis: {
       plan: input.plan, viewport: input.viewport,
       // Explicit projection. Never serialize the local IDs, metadata or names.
       curves: input.curves.map(({ data, xOffset, locked }) => ({ data, xOffset, locked })),
@@ -108,7 +134,7 @@ export async function submitTask(session: string, requestId: string, input: Anal
   return parseTask(await request(tasksPath(session), 'POST', body), session);
 }
 
-export type TaskAction = 'cancel' | 'recover' | 'erase' | Api['Respond'];
+export type TaskAction = 'cancel' | 'recover' | 'erase' | Api['Respond'] | Api['Authorize'];
 
 export async function updateTask(session: string, key: string, action: TaskAction) {
   const url = tasksPath(session, key);
@@ -116,7 +142,7 @@ export async function updateTask(session: string, key: string, action: TaskActio
     await request(url, 'DELETE');
     return;
   }
-  const route = typeof action === 'string' ? action : 'decisions';
+  const route = typeof action === 'string' ? action : 'command' in action ? 'consult' : 'decisions';
   return parseTask(await request(url + '/' + route, 'POST', typeof action === 'string' ? {} : action), session, key);
 }
 

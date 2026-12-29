@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/sessions/{session_id}/tasks/{identity}/consult": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consult */
+        post: operations["consult_api_v2_sessions__session_id__tasks__identity__consult_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/sessions/{session_id}/tasks/{identity}/decisions": {
         parameters: {
             query?: never;
@@ -181,14 +198,42 @@ export interface components {
             /** Model */
             model?: string | null;
         };
+        /** Authorize */
+        Authorize: {
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "ask" | "stop";
+            /** Decisionid */
+            decisionId: string;
+            /** Host */
+            host?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Preview */
+            preview?: string | null;
+        };
         /** CreateTask */
         CreateTask: {
             analysis: components["schemas"]["AnalysisInput"];
+            /**
+             * Cadence
+             * @default branch
+             * @enum {string}
+             */
+            cadence: "branch" | "step";
             /**
              * Confirmlocal
              * @constant
              */
             confirmLocal: true;
+            /**
+             * Policy
+             * @default deterministic
+             * @enum {string}
+             */
+            policy: "deterministic" | "ollama" | "cloud";
             /** Requestid */
             requestId: string;
         };
@@ -222,7 +267,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "queued" | "running" | "planned" | "tool" | "observed" | "evaluated" | "retry" | "proposed" | "decision" | "replanned" | "waiting" | "succeeded" | "review" | "failed" | "cancelled" | "recovery";
+            kind: "queued" | "running" | "planned" | "tool" | "observed" | "evaluated" | "retry" | "proposed" | "decision" | "replanned" | "consult" | "selection" | "waiting" | "succeeded" | "review" | "failed" | "cancelled" | "recovery";
             /** Message */
             message: string;
             observation?: components["schemas"]["Observation"] | null;
@@ -235,6 +280,54 @@ export interface components {
             step: number;
             /** Tool */
             tool?: ("read" | "align" | "detect" | "integrate" | "summarize" | "diagnose_shift" | "align_correlation") | null;
+        };
+        /** Feedback */
+        Feedback: {
+            /**
+             * Alignment
+             * @enum {string}
+             */
+            alignment: "off" | "maximum" | "correlation" | "unavailable";
+            /** Alternative */
+            alternative: boolean;
+            /** Completed */
+            completed: ("read" | "align" | "detect" | "integrate" | "summarize" | "diagnose_shift" | "align_correlation")[];
+            /**
+             * Fault
+             * @enum {string}
+             */
+            fault: "none" | "transient" | "permanent";
+            /** Findings */
+            findings: ("invalid_curve" | "invalid_reference" | "low_alignment" | "empty_signal" | "weak_peaks" | "short_viewport" | "truncated" | "insufficient_samples" | "numeric_error" | "ambiguous_shift")[];
+            /**
+             * Goal
+             * @enum {string}
+             */
+            goal: "inspect" | "detect" | "integrate" | "report";
+            /**
+             * Last
+             * @enum {string}
+             */
+            last: "read" | "align" | "detect" | "integrate" | "summarize" | "diagnose_shift" | "align_correlation";
+            /** Mayretry */
+            mayRetry: boolean;
+            /** Mayrevise */
+            mayRevise: boolean;
+            /**
+             * Peaks
+             * @enum {string}
+             */
+            peaks: "unknown" | "present" | "empty";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "full" | "viewport";
+            /**
+             * Viability
+             * @enum {string}
+             */
+            viability: "all" | "partial" | "none";
         };
         /** Finding */
         Finding: {
@@ -252,6 +345,32 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Judgement */
+        Judgement: {
+            /** Accepted */
+            accepted: boolean;
+            /** Action */
+            action?: ("align" | "align_correlation" | "detect" | "integrate" | "summarize" | "diagnose_shift" | "retry_tool" | "lower_threshold" | "expand_scope" | "use_correlation" | "finish" | "review" | "stop") | null;
+            /** Applied */
+            applied: string;
+            /** Costusd */
+            costUsd?: number | null;
+            /** Decisionid */
+            decisionId: string;
+            /** Durationms */
+            durationMs: number;
+            feedback: components["schemas"]["Feedback"];
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Problem */
+            problem?: ("unavailable" | "invalid" | "timeout" | "budget" | "declined" | "unmetered") | null;
+            /** Requested */
+            requested: boolean;
+            usage?: components["schemas"]["Usage"] | null;
         };
         /** Measurement */
         Measurement: {
@@ -423,6 +542,12 @@ export interface components {
         };
         /** TaskInfo */
         TaskInfo: {
+            /**
+             * Cadence
+             * @default branch
+             * @enum {string}
+             */
+            cadence: "branch" | "step";
             /** Canrecover */
             canRecover: boolean;
             /** Createdat */
@@ -430,6 +555,12 @@ export interface components {
             /** Id */
             id: string;
             initialPlan: components["schemas"]["Plan"];
+            /**
+             * Policy
+             * @default deterministic
+             * @enum {string}
+             */
+            policy: "deterministic" | "ollama" | "cloud";
             /** Revision */
             revision: number;
             /** Sessionid */
@@ -449,8 +580,21 @@ export interface components {
         };
         /** TaskView */
         TaskView: {
+            /**
+             * Cadence
+             * @default branch
+             * @enum {string}
+             */
+            cadence: "branch" | "step";
             /** Canrecover */
             canRecover: boolean;
+            /** Choices */
+            choices?: components["schemas"]["Judgement"][];
+            /**
+             * Consulting
+             * @default false
+             */
+            consulting: boolean;
             /** Createdat */
             createdAt: number;
             /** Events */
@@ -460,6 +604,12 @@ export interface components {
             initialPlan: components["schemas"]["Plan"];
             /** Message */
             message: string;
+            /**
+             * Policy
+             * @default deterministic
+             * @enum {string}
+             */
+            policy: "deterministic" | "ollama" | "cloud";
             proposal?: components["schemas"]["Proposal"] | null;
             /** Replans */
             replans: number;
@@ -478,8 +628,21 @@ export interface components {
             status: "queued" | "running" | "waiting" | "succeeded" | "review" | "failed" | "cancelled";
             /** Steps */
             steps: number;
+            turn?: components["schemas"]["Ticket"] | null;
             /** Updatedat */
             updatedAt: number;
+        };
+        /** Ticket */
+        Ticket: {
+            feedback: components["schemas"]["Feedback"];
+            /** Id */
+            id: string;
+            /** Preview */
+            preview: string;
+            /** Remainingms */
+            remainingMs: number;
+            /** Remainingtokens */
+            remainingTokens: number;
         };
         /** ToolRun */
         ToolRun: {
@@ -503,6 +666,13 @@ export interface components {
             failures: number;
             /** Peakcount */
             peakCount: number;
+        };
+        /** Usage */
+        Usage: {
+            /** Input */
+            input: number;
+            /** Output */
+            output: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -780,6 +950,42 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    consult_api_v2_sessions__session_id__tasks__identity__consult_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                identity: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Authorize"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

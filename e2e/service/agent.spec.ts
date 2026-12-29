@@ -95,3 +95,88 @@ test('a completed task cannot write to a different workspace', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText('工作区');
   await expect(page.getByLabel('分析结果')).toHaveCount(0);
 });
+
+test('cloud feedback has independent single-use consent and cannot approve its own revision', async ({ page }) => {
+  const posts: string[] = [];
+  const external: string[] = [];
+  page.on('request', req => {
+    if (req.method() === 'POST') posts.push(req.postData() ?? '');
+    if (req.url().startsWith('http') && !req.url().startsWith('http://127.0.0.1:5182/')) external.push(req.url());
+  });
+  await loadSignal(page);
+  await page.getByLabel('最小突出度').fill('55');
+  await page.getByText('本机闭环分析', { exact: true }).click();
+  const policy = page.getByLabel('执行决策');
+  await expect(policy).toHaveValue('deterministic');
+  const create = page.getByRole('button', { name: '提交闭环任务' });
+  const consent = page.getByLabel('确认本次本机闭环计算');
+  await consent.check();
+  await policy.selectOption('cloud');
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByLabel('逐步选择')).not.toBeChecked();
+  await consent.check();
+  await create.click();
+  const preview = page.getByLabel('本次反馈预览');
+  await expect(preview).toContainText('低于阈值的候选峰');
+  const serialized = await preview.innerText();
+  expect(serialized).not.toMatch(/[0-9]|private|csv/);
+  expect(posts.length).toEqual(1);
+  expect(JSON.parse(posts[0])).toMatchObject({ policy:'cloud',cadence:'branch' });
+  const ask = page.getByRole('button', { name: '发送并选择下一步' });
+  const authorize = page.getByLabel('确认仅发送本次反馈');
+  await expect(ask).toBeDisabled();
+  await authorize.check();
+  await page.reload();
+  await page.getByRole('button', { name: '峰分析' }).click();
+  await page.getByText('本机闭环分析', { exact: true }).click();
+  await expect(authorize).not.toBeChecked();
+  await authorize.check();
+  await ask.click();
+  await expect(page.getByLabel('调整确认')).toContainText('55% → 10%');
+  expect(posts.length).toEqual(2);
+  expect(JSON.parse(posts[1])).toMatchObject({ preview: serialized, command:'ask', model:'qwen3.8-flash', host:'tools.example' });
+  expect(posts[1]).not.toContain('minProminencePct');
+  await expect(page.getByLabel('执行阶段模型用量')).toContainText('244 tokens');
+  await expect(page.getByLabel('分析结果')).toHaveCount(0);
+  await page.getByRole('button', { name: '确认调整并继续' }).click();
+  await expect(page.getByRole('button', { name: '载入测量结果' })).toBeVisible();
+  await expect(page.getByLabel('最小突出度')).toHaveValue('5');
+  await page.getByRole('button', { name: '载入测量结果' }).click();
+  await expect(page.getByLabel('最小突出度')).toHaveValue('10');
+  expect(external).toEqual([]);
+});
+
+test('step mode shows new feedback before every call and stops on refusal',async ({page})=>{
+  await loadSignal(page);
+  await page.getByText('本机闭环分析', { exact: true }).click();
+  await page.getByLabel('执行决策').selectOption('cloud');
+  await page.getByLabel('逐步选择').check();
+  await page.getByLabel('确认本次本机闭环计算').check();
+  await page.getByRole('button', { name: '提交闭环任务' }).click();
+  const preview=page.getByLabel('本次反馈预览');
+  await expect(preview).toContainText('已完成：读取');
+  const consent=page.getByLabel('确认仅发送本次反馈');
+  await consent.check();
+  await page.getByRole('button',{name:'发送并选择下一步'}).click();
+  await expect(preview).toContainText('已完成：读取、检测峰');
+  await expect(consent).not.toBeChecked();
+  await page.getByRole('button',{name:'不发送，停止'}).click();
+  await expect(page.getByLabel('本机任务详情')).toContainText('未授权');
+  await expect(page.getByLabel('执行阶段模型用量')).toContainText('1 次请求');
+  await expect(page.getByRole('button',{name:'载入测量结果'})).toHaveCount(0);
+});
+
+test('local decisions run automatically after local consent but still require measurement approval', async ({page}) => {
+  await loadSignal(page);
+  await page.getByLabel('最小突出度').fill('55');
+  await page.getByText('本机闭环分析', {exact:true}).click();
+  await page.getByLabel('执行决策').selectOption('ollama');
+  await page.getByLabel('确认本次本机闭环计算').check();
+  await page.getByRole('button',{name:'提交闭环任务'}).click();
+  await expect(page.getByLabel('调整确认')).toContainText('55% → 10%');
+  await expect(page.getByLabel('单次反馈授权')).toHaveCount(0);
+  await expect(page.getByLabel('执行阶段模型用量')).toContainText('131 tokens');
+  await page.getByRole('button',{name:'保留原结果'}).click();
+  await expect(page.getByLabel('本机任务详情')).toContainText('待复核');
+  await expect(page.getByLabel('最小突出度')).toHaveValue('55');
+});

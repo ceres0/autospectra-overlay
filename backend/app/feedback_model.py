@@ -73,7 +73,12 @@ def _parse(raw):
     if not isinstance(raw, str) or len(raw) > 256:
         raise ValueError("invalid response")
     obj = json.loads(raw, object_pairs_hook=_unique)
-    if not isinstance(obj, dict) or set(obj) != {"action"} or obj["action"] not in BY_LABEL:
+    if (
+        not isinstance(obj, dict)
+        or set(obj) != {"action"}
+        or not isinstance(obj["action"], str)
+        or obj["action"] not in BY_LABEL
+    ):
         raise ValueError("invalid action")
     return BY_LABEL[obj["action"]]
 
@@ -245,7 +250,7 @@ def choose(
         return result(problem="timeout")
     except (openai.OpenAIError, httpx.HTTPError):
         return result(problem="unavailable")
-    except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError, RecursionError):
         return result(problem="invalid")
 
 
