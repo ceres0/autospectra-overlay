@@ -30,9 +30,9 @@ ollama pull qwen2.5:1.5b
 OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 ```
 
-首次加载模型可能较慢。配置 Ollama 后，「本机自动」优先使用完整匹配的规则，其余合规指令交由本地模型。界面标明实际来源。遇到失败可手动切换模式，支持取消规划和执行。
+首次加载模型可能较慢。配置 Ollama 后，「本机自动」会先解析能完整匹配的指令，包括常见口语表达，其余合规指令交由本地模型选择技能。界面标明实际来源。遇到失败可手动切换模式，支持取消规划和执行。
 
-**云端 API 是可选备份**。在本机根目录将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，填入可信服务的完整 HTTPS Chat Completions 地址、模型名和密钥，设 `ASO_CLOUD_ENABLED=1` 后重启助手。仅支持带命名函数调用的服务。选择云端后，每次都需核对外发意图和目标主机。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
+**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址和密钥，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
 
 ## 数据与分析
 
@@ -72,10 +72,11 @@ Playwright 在本机启动开发版和使用独立内存库的助手服务，分
 ```bash
 npm run evaluate -- test/fixtures/peaks-example.json
 OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:planner
-OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite challenge --mode rules,auto,ollama
+npm run evaluate:agent -- --suite all --preflight
+OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite all --mode rules,auto,ollama
 ```
 
-第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条在固定指令和合成信号上核验参数、工具顺序、位移、峰数与面积，并报告延迟和模型调用次数。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
+第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条离线预检 133 条合成指令的云端准入情况，不调用模型。第四条在同一批指令上比较本机路径，核验参数、工具顺序、位移、峰数与面积，报告完成率、误接收率与规划耗时。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
 
 ## 运行与维护
 
