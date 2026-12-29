@@ -244,6 +244,26 @@ export interface components {
             /** Preview */
             preview?: string | null;
         };
+        /** CheckFinding */
+        CheckFinding: {
+            /** Candidatearea */
+            candidateArea?: number | null;
+            /** Candidatecount */
+            candidateCount: number;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "extra" | "changed" | "ambiguous" | "missing" | "integral" | "alignment" | "limits" | "unavailable";
+            /** Extraprominencepct */
+            extraProminencePct?: number | null;
+            /** Index */
+            index: number;
+            /** Originalarea */
+            originalArea?: number | null;
+            /** Originalcount */
+            originalCount: number;
+        };
         /** CreateTask */
         CreateTask: {
             analysis: components["schemas"]["AnalysisInput"];
@@ -299,7 +319,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "queued" | "running" | "planned" | "tool" | "observed" | "evaluated" | "retry" | "proposed" | "decision" | "replanned" | "consult" | "selection" | "waiting" | "succeeded" | "review" | "failed" | "cancelled" | "recovery";
+            kind: "queued" | "running" | "planned" | "tool" | "observed" | "evaluated" | "verified" | "retry" | "proposed" | "decision" | "replanned" | "consult" | "selection" | "waiting" | "succeeded" | "review" | "failed" | "cancelled" | "recovery";
             /** Message */
             message: string;
             observation?: components["schemas"]["Observation"] | null;
@@ -412,6 +432,41 @@ export interface components {
             summary?: components["schemas"]["Totals"] | null;
             /** Trace */
             trace: components["schemas"]["ToolRun"][];
+        };
+        /** MeasurementCheck */
+        MeasurementCheck: {
+            /** Ceilingpct */
+            ceilingPct?: number | null;
+            /**
+             * Checks
+             * @default 0
+             */
+            checks: number;
+            /** Chosenpct */
+            chosenPct?: number | null;
+            /** Cycle */
+            cycle: number;
+            /** Findings */
+            findings?: components["schemas"]["CheckFinding"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "threshold" | "final";
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "passed" | "adjusted" | "deferred" | "blocked";
+            /** Proposedpct */
+            proposedPct?: number | null;
+            /**
+             * Protectedrows
+             * @default 0
+             */
+            protectedRows: number;
+            /** Reason */
+            reason: string;
         };
         /** MethodView */
         MethodView: {
@@ -752,6 +807,8 @@ export interface components {
             turn?: components["schemas"]["Ticket"] | null;
             /** Updatedat */
             updatedAt: number;
+            /** Verification */
+            verification?: components["schemas"]["MeasurementCheck"][];
         };
         /** Ticket */
         Ticket: {

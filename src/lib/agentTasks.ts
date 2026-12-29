@@ -17,6 +17,7 @@ export type TaskCadence = Api['CreateTask']['cadence'];
 export type TaskChoice = Api['Judgement'];
 export type RecoveryOptions = Api['Recovery'];
 export type RevisionGrant = Api['RevisionGrant'];
+export type MeasurementCheck = Api['MeasurementCheck'];
 const id = z.string().regex(/^[a-zA-Z0-9_-]{12,64}$/);
 const count = z.number().int().nonnegative();
 const plan = z.custom<Api['Plan']>(isAnalysisPlan);
@@ -71,7 +72,7 @@ const metrics = z.object({ tool, succeeded: count, skipped: count, failed: count
 export const taskEvent = z.object({
   seq: count, at: count, step: count, message: z.string().max(512), tool: tool.nullish(),
   durationMs: z.number().nonnegative().nullish(),
-  kind: z.enum(['queued','running','planned','tool','observed','evaluated','retry','proposed','decision',
+  kind: z.enum(['queued','running','planned','tool','observed','evaluated','verified','retry','proposed','decision',
     'replanned','consult','selection','waiting','succeeded','review','failed','cancelled','recovery']),
   observation: metrics.extend({ peaks: count, findings: z.array(finding) }).nullish(),
 }) satisfies z.ZodType<TaskEvent>;
@@ -96,6 +97,17 @@ const proposal = z.object({
   id, kind: z.enum(['lower_threshold','expand_scope','use_correlation']), reason: z.string().max(512),
   plan, strategy, affected: z.array(count), candidateOffsets: z.record(z.string(), z.number()),
 });
+const checkFinding = z.object({
+  index: count.max(127), code: z.enum(['extra','changed','ambiguous','missing','integral','alignment','limits','unavailable']),
+  originalCount: count, candidateCount: count, extraProminencePct: z.number().nonnegative().nullish(),
+  originalArea: z.number().nonnegative().nullish(), candidateArea: z.number().nonnegative().nullish(),
+}).strict() satisfies z.ZodType<Api['CheckFinding']>;
+const check = z.object({
+  cycle: count.max(3), kind: z.enum(['threshold','final']), outcome: z.enum(['passed','adjusted','deferred','blocked']),
+  reason: z.string().max(164), proposedPct: z.number().min(0).max(100).nullish(),
+  chosenPct: z.number().min(0).max(100).nullish(), ceilingPct: z.number().min(0).max(100).nullish(),
+  protectedRows: count.max(128), checks: count, findings: z.array(checkFinding).max(128).default([]),
+}).strict() satisfies z.ZodType<MeasurementCheck>;
 const info = z.object({
   policy: policy.default('deterministic'), cadence: cadence.default('branch'),
   recovery: recovery.nullish(), grant: grant.nullish(),
@@ -103,6 +115,7 @@ const info = z.object({
   status: z.enum(['queued','running','waiting','succeeded','review','failed','cancelled']),
 }) satisfies z.ZodType<TaskInfo>;
 export const view = info.extend({
+  verification: z.array(check).max(4).default([]),
   routing: z.array(routeRecord).max(4).default([]), automatic: z.array(automatic).max(3).default([]),
   choices: z.array(choice).max(16).default([]), turn: turn.nullish(), consulting: z.boolean().default(false),
   steps: count, retries: count, replans: count, snapshots: z.array(snapshot), message: z.string().max(512),

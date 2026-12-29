@@ -8,6 +8,9 @@ import { binding, convertMeasurement, listTasks, readTask, submitTask, taskEvent
   type Proposal, type Snapshot, type TaskAction, type TaskPolicy, type TaskCadence, type TaskChoice, type TaskInfo, type TaskTool, type TaskView,
   type RecoveryOptions } from '@/lib/agentTasks';
 import { checkGrant, grantSummary, noGrant } from '@/lib/revisionGrant';
+import { blockedResult, checkRevisionHistory } from '@/lib/taskChecks';
+import { verifyTask } from '@/lib/verifyTask';
+import MeasurementChecks from './MeasurementChecks';
 import { assistantMode, configuredCloudHost, configuredCloudModel } from '@/lib/assistant';
 import { skills, toolLabels, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 
@@ -306,6 +309,10 @@ function TaskWorkspace() {
     },
   });
 
+  const verification = useRef<AbortController>();
+  useEffect(() => () => verification.current?.abort(), [activeId, workspaceRevision, plan, curves, offsets,
+    stagingOrder, locked, visibleCurves, range]);
+
   const load = useMutation({
     mutationFn: async (value: TaskView) => {
       const snapshot = value.snapshots[value.snapshots.length - 1];
@@ -314,10 +321,26 @@ function TaskWorkspace() {
       if (!matches(value.id, await binding(input)) || value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
         throw new Error('工作区、采样或范围已变化。仅可查看此记录，请重新提交。');
       }
+      checkRevisionHistory(value);
       if (value.status === 'review' && !window.confirm('存在质量提示。仍将有效曲线的测量载入当前工作区吗？')) return;
       const result = convertMeasurement(input, snapshot);
+      if (value.grant) {
+        const controller = new AbortController();
+        verification.current?.abort();
+        verification.current = controller;
+        try {
+          await verifyTask({ input, plan: snapshot.plan, measured: result }, controller.signal);
+          const live = useAnalysisStore.getState();
+          if (controller.signal.aborted || live.workspaceRevision !== workspaceRevision || live.plan !== plan ||
+            value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
+            throw new Error('复算期间输入或任务已变化，未载入。');
+          }
+        } finally {
+          if (verification.current === controller) verification.current = undefined;
+        }
+      }
       if (!applyTask(input, snapshot.plan, result)) throw new Error('当前输入已变化或仍有分析正在运行。');
-      setNotice('已载入当前工作区，可继续复核或导出。');
+      setNotice(value.grant ? '浏览器已独立复算并载入测量结果。' : '已载入当前工作区，可继续复核或导出。');
     },
   });
   const fault = create.error || (task?.status === 'cancelled' ? null : update.error) || stop.error || load.error;
@@ -418,7 +441,7 @@ function TaskWorkspace() {
                 type="number" min={0} max={plan.minProminencePct} step="any" value={draft.floor}
                 onChange={e => setDraft({ ...draft, floor: e.target.value })} />
             </label>
-            <p>影响全部曲线，可能将噪声识别为峰。下限需低于当前值 {plan.minProminencePct}%。</p>
+            <p>影响全部曲线。先保护已有峰表，若没有公共阈值或出现多个待确认峰，将保留测量供复核。下限需低于 {plan.minProminencePct}%。</p>
           </div>}
           <label className="flex items-start gap-1.5 text-ink">
             <input type="checkbox" className="mt-1" disabled={!plan.align || prefs.lockAlignment}
@@ -486,6 +509,7 @@ function TaskWorkspace() {
         </div>
         <p>{task.message}</p>
       </div>
+      <MeasurementChecks key={task.id} task={task}/>
       <ModelTrace task={task}/>
       {task.turn && <CloudTurn key={task.turn.id} task={task} busy={busy} act={act}/>}
       {task.snapshots.map((item, i) => <Measurements item={item} key={task.id + i} index={i} />)}
@@ -505,8 +529,12 @@ function TaskWorkspace() {
         {task.canRecover && <button className={secondary} disabled={busy} onClick={() => act('recover')}>从检查点恢复</button>}
         {(watching || ask || task.turn) && <button className={secondary} disabled={stop.isPending || load.isPending}
           onClick={() => stop.mutate(task.id)}>取消任务</button>}
-        {last && ['review','succeeded'].includes(task.status) &&
-          <button className={primary} disabled={busy || pending || planning} onClick={() => { reset(); load.mutate(task); }}>载入测量结果</button>}
+        {last && ['review','succeeded'].includes(task.status) && (blockedResult(task) ?
+          <p className="text-danger-ink">最终测量未通过核验，不能载入工作区。</p> :
+          <button className={primary} disabled={busy || pending || planning} onClick={() => { reset(); load.mutate(task); }}>
+            {task.grant && load.isPending ? '浏览器复算中…' : '载入测量结果'}
+          </button>)}
+        {task.grant && load.isPending && <button className={secondary} onClick={() => verification.current?.abort()}>取消复算</button>}
         {!watching && !ask && !task.turn && <button className={secondary} disabled={busy} onClick={() => {
           if (window.confirm('清除此任务的本机结果、轨迹和检查点？')) act('erase');
         }}>清除记录</button>}
