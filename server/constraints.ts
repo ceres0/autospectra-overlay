@@ -1,6 +1,15 @@
-import { isSkill, skills, type AnalysisPlan } from '../src/types/analysis.ts';
+import { isSkill, skills, defaultPlan, planSteps, type AnalysisPlan, type ToolId } from '../src/types/analysis.ts';
 import { readSettings } from '../src/engine/intent.ts';
 import { PlannerError, unsupported, type Constraints } from './provider.ts';
+
+const triggers: Record<ToolId, RegExp> = {
+  read: /读取|概况|基本信息|曲线信息|采样点/g,
+  align: /对齐|叠齐|校齐/g,
+  detect: /寻峰|找峰|峰识别|峰检测|(?:识别|检测|找出|寻找|查找)[^,。;]{0,10}?峰|哪些峰|峰的位置/g,
+  integrate: /积分|峰?面积/g,
+  summarize: /汇总|报告/g,
+};
+const order = planSteps({ ...defaultPlan, align: true });
 
 // Check each mention separately. An early "only" or "don't" must still
 // constrain later clauses even when the complete sentence is outside the grammar.
@@ -23,15 +32,32 @@ function mentions(text: string, pattern: RegExp) {
   return { requested, forbidden, exclusive };
 }
 
+// Compare separate temporal clauses. In “汇总峰面积”, the noun 峰面积
+// names the subject of the command and does not impose a sequence.
+function verifyOrder(text: string) {
+  const clauses = text.split(/然后|接着|接下来|随后|再|之后|以后|最后|下一步|完毕后|完成后|后(?=做|算|求|进行|执行|对齐|识别|检测|找峰|寻峰|积分|汇总|计算)/);
+  if (clauses.length === 1) return;
+  let previous = -1;
+  for (const clause of clauses) {
+    const requested = order.filter(tool => mentions(clause, triggers[tool]).requested);
+    if (!requested.length) continue;
+    if (order.indexOf(requested[0]) < previous) {
+      throw new PlannerError(422, '步骤顺序冲突，请按读取、可选对齐、识别、积分、汇总的顺序选择。');
+    }
+    previous = order.indexOf(requested[requested.length - 1]);
+  }
+}
+
 export function constrain(text: string, expected?: AnalysisPlan): Constraints {
   const parsed = readSettings(text);
   if (!parsed.ok) throw new PlannerError(422, parsed.error);
   const s = parsed.masked;
-  const shift = mentions(s, /对齐|叠齐|校齐/g);
-  const detect = mentions(s, /寻峰|找峰|峰识别|峰检测|(?:识别|检测|找出|寻找|查找)[^,。;]{0,10}?峰|哪些峰|峰的位置/g);
-  const area = mentions(s, /积分|峰?面积/g);
-  const report = mentions(s, /汇总|报告/g);
-  const inspect = mentions(s, /读取|概况|基本信息|曲线信息|采样点/g);
+  verifyOrder(s);
+  const shift = mentions(s, triggers.align);
+  const detect = mentions(s, triggers.detect);
+  const area = mentions(s, triggers.integrate);
+  const report = mentions(s, triggers.summarize);
+  const inspect = mentions(s, triggers.read);
   const align = expected?.align ?? shift.requested;
   const viewport = /视口|屏幕|可视范围|可见范围|当前显示|眼前/.test(s);
   const full = /全程|完整范围|全部范围|全范围/.test(s);
@@ -54,10 +80,10 @@ export function constrain(text: string, expected?: AnalysisPlan): Constraints {
     if (skill === 'inspect' && /〈[高距]〉/.test(s)) return false;
     if (report.requested) return skill === 'report';
     if (skill === 'report' && (report.forbidden || area.exclusive)) return false;
-    if (area.requested) return skill === 'integrate' || skill === 'report';
+    if (area.requested) return skill === 'integrate';
     if (detect.forbidden || onlyAlign || (inspect.requested && !detect.requested)) return skill === 'inspect';
     if (area.forbidden && (skill === 'integrate' || skill === 'report')) return false;
-    if (detect.exclusive) return skill === 'detect';
+    if (detect.requested) return skill === 'detect';
     return true;
   });
   if (!permitted.length) throw unsupported();

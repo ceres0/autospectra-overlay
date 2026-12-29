@@ -1,4 +1,4 @@
-import { defaultPlan, isAnalysisPlan, isSkill, type AnalysisPlan } from '../src/types/analysis.ts';
+import { defaultPlan, isAnalysisPlan, isSkill, skills, type AnalysisPlan } from '../src/types/analysis.ts';
 import { PlannerError, object, unsupported, requireDirectConnection, requestSignal, tokenUsage,
   type ModelProvider, type Constraints } from './provider.ts';
 
@@ -82,27 +82,45 @@ export function localProvider(model: string | undefined, transport: typeof fetch
           object(item) && Object.keys(item).some(key => /^remote/i.test(key)))) {
         throw new PlannerError(503, '未能确认模型为本机 GGUF 模型，请检查 Ollama 配置。');
       }
-      const format = choices.selectionOnly ? {
-        type: 'object', additionalProperties: false, required: ['skill'],
-        properties: { skill: { type: 'string', enum: [...choices.permitted, 'decline'] } },
-      } : {
-        type: 'object', additionalProperties: false, required: ['supported', ...Object.keys(defaultPlan)],
-        properties: {
-          supported: { type: 'boolean' },
-          skill: { type: 'string', enum: choices.permitted },
-          align: { type: 'boolean', enum: [choices.align] },
-          scope: { type: 'string', enum: [choices.scope] },
-          minProminencePct: { type: 'number', enum: [choices.settings.minProminencePct] },
-          minDistance: { type: 'number', enum: [choices.settings.minDistance] },
-        },
-      };
-      const response = await ollama('chat', {
-        model, stream: false, think: false, format, options: { temperature: 0, num_predict: choices.selectionOnly ? 32 : 256 },
-        messages: [{ role: 'system', content: choices.selectionOnly ? selectSkill : system }, { role: 'user', content: instruction }],
-      }, signal, transport);
-      const plan = parseResponse(response, choices);
-      const usage = object(response) ? tokenUsage(response.prompt_eval_count, response.eval_count) : undefined;
-      return { plan, attempts: 1, usage };
+      async function ask(previous?: AnalysisPlan['skill']) {
+        if (signal.aborted) throw new PlannerError(504, '本机规划超时或已取消。');
+        const format = choices.selectionOnly ? {
+          type: 'object', additionalProperties: false, required: ['skill'],
+          properties: { skill: { type: 'string', enum: [...(previous ? choices.permitted : Object.keys(skills)), 'decline'] } },
+        } : {
+          type: 'object', additionalProperties: false, required: ['supported', ...Object.keys(defaultPlan)],
+          properties: {
+            supported: { type: 'boolean' },
+            skill: { type: 'string', enum: choices.permitted },
+            align: { type: 'boolean', enum: [choices.align] },
+            scope: { type: 'string', enum: [choices.scope] },
+            minProminencePct: { type: 'number', enum: [choices.settings.minProminencePct] },
+            minDistance: { type: 'number', enum: [choices.settings.minDistance] },
+          },
+        };
+        const correction = previous
+          ? '上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
+          : '';
+        const response = await ollama('chat', {
+          model, stream: false, think: false, format, options: { temperature: 0, num_predict: choices.selectionOnly ? 32 : 256 },
+          messages: [{ role: 'system', content: choices.selectionOnly ? selectSkill + correction : system }, { role: 'user', content: instruction }],
+        }, signal, transport);
+        const plan = parseResponse(response, choices);
+        const usage = object(response) ? tokenUsage(response.prompt_eval_count, response.eval_count) : undefined;
+        return { plan, usage };
+      }
+      const first = await ask();
+      if (!choices.selectionOnly || choices.permitted.includes(first.plan.skill)) {
+        return { ...first, attempts: 1 };
+      }
+
+      // Only a well-formed but incompatible registered skill can be repaired.
+      // Reject malformed payloads, explicit refusals and transport errors above.
+      const second = await ask(first.plan.skill);
+      const usage = first.usage && second.usage ? tokenUsage(
+        first.usage.input + second.usage.input, first.usage.output + second.usage.output,
+      ) : undefined;
+      return { plan: second.plan, attempts: 2, usage };
     },
   };
 }

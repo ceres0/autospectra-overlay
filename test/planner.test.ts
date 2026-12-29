@@ -99,6 +99,36 @@ describe('structured Ollama planner', () => {
     await expect(planTask(task, providers)).rejects.toMatchObject({ status: 422 });
   });
 
+  it('repairs only a known conflicting selection once and counts both generations', async () => {
+    const task: PlanRequest = { mode: 'auto', instruction: '先对齐，随后帮忙找峰，最小峰距 0.7' };
+    const providers = { local: localProvider('demo') };
+    const selection = (skill: string) => Response.json({
+      done: true, prompt_eval_count: 100, eval_count: 6,
+      message: { content: JSON.stringify({ skill }) },
+    });
+    request.mockResolvedValueOnce(Response.json(metadata))
+      .mockResolvedValueOnce(selection('inspect')).mockResolvedValueOnce(selection('detect'));
+    const { plan, receipt } = await planTask(task, providers);
+    expect(plan).toMatchObject({ skill: 'detect', align: true, minDistance: 0.7 });
+    expect(receipt).toMatchObject({ attempts: 2, usage: { input: 200, output: 12 } });
+    const [, first, second] = request.mock.calls;
+    const choices = (body: unknown) => JSON.parse(String(body)).format.properties.skill.enum;
+    expect(choices(first[1]?.body)).toEqual(['inspect', 'detect', 'integrate', 'report', 'decline']);
+    expect(choices(second[1]?.body)).toEqual(['detect', 'decline']);
+    expect(first[1]?.signal).toBe(second[1]?.signal);
+    request.mockReset().mockResolvedValueOnce(Response.json(metadata))
+      .mockResolvedValueOnce(selection('inspect')).mockResolvedValueOnce(selection('integrate'));
+    await expect(planTask(task, providers)).rejects.toMatchObject({ status: 502 });
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects explicitly reversed tool order before contacting a provider', async () => {
+    for (const requestText of ['先汇总再去识别峰', '先做积分，随后对齐', '先检测峰，然后读取曲线概况']) {
+      await expect(local(requestText)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('verifies local model metadata before passing user text to the structured chat endpoint', async () => {
     const text = '可以帮我看看各个峰的面积吗？';
     const plan = { ...defaultPlan, skill: 'integrate' };

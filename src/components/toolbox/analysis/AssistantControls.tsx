@@ -17,7 +17,7 @@ function describe(plan: AnalysisPlan) {
 
 export default function AssistantControls({ initialMode }: { initialMode: 'rules' | 'ollama' }) {
   const { plan, pending, configure, planning, propose, cancelPlanning, receipt } = useAnalysisStore();
-  const [mode, setMode] = useState<PlannerRoute | 'edit'>(initialMode === 'ollama' ? 'auto' : 'rules');
+  const [mode, setMode] = useState<PlannerRoute | 'edit'>('rules');
   const [instruction, setInstruction] = useState('');
   const [approved, setApproved] = useState(false);
   const host = configuredCloudHost();
