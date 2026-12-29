@@ -125,8 +125,11 @@ export function summarizeObservations(rows: Observation[]) {
   const rejection = negative ? refused / negative : null;
   const metered = rows.flatMap(r => r.usage ? [r.usage] : []);
   const costs = rows.flatMap(r => r.costUsd === undefined ? [] : [r.costUsd]);
+  const repaired = valid.filter(r => r.verdict === 'completed' && (r.attempts ?? 0) > 1).length;
   return {
     total: rows.length, valid: valid.length, completed, completion, negative, refused, rejection,
+    firstPass: completed - repaired, completedAfterRetry: repaired,
+    localRefusals: rows.filter(r => r.verdict === 'correctRefusal' && r.modelCalls === 0).length,
     unsafeAcceptance: count('unsafeAcceptance'), falseRefusal: count('falseRefusal'),
     wrongPlan: count('wrongPlan'), wrongExecution: count('wrongExecution'), serviceError: count('serviceError'),
     planningMs: latency(valid.map(r => r.planningMs)),

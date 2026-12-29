@@ -8,6 +8,7 @@ import { challenge, holdout } from '../test/fixtures/agent/scenarios.ts';
 import { regression } from '../test/fixtures/agent/regression.ts';
 import { audit } from '../test/fixtures/agent/audit.ts';
 import { evaluateScenario, gate, summarizeObservations, type Observation } from './agentMetrics.ts';
+import { agentReport, type EvaluationRun } from './agentReport.ts';
 
 const suites = { regression, challenge, holdout, audit };
 
@@ -18,10 +19,12 @@ async function main() {
       suite: { type: 'string', default: 'challenge' },
       'allow-cloud': { type: 'boolean' },
       json: { type: 'boolean' },
+      html: { type: 'boolean' },
       gate: { type: 'boolean' },
     },
   });
   const suite = values.suite;
+  if (values.html && values.json) throw new Error('请仅选择一种输出格式。');
   if (suite !== 'regression' && suite !== 'challenge' && suite !== 'holdout' && suite !== 'audit') {
     throw new Error('选择 --suite regression、challenge、holdout 或 audit。');
   }
@@ -41,7 +44,7 @@ async function main() {
     throw new Error('云端未测。须有有效的服务端配置并显式指定 --allow-cloud 才能外发固定合成意图。');
   }
 
-  const results = [];
+  const results: EvaluationRun[] = [];
   for (const mode of modes) {
     let modelCalls = 0;
     const counted: typeof fetch = (url, options) => {
@@ -62,7 +65,7 @@ async function main() {
         return planTask({ mode, instruction, approval: { host: providers.cloud.host, intent: preview.intent } }, providers);
       });
       observations.push({ ...row, modelCalls: modelCalls - callsBefore });
-      if (!values.json && !['completed', 'correctRefusal'].includes(row.verdict)) {
+      if (!values.json && !values.html && !['completed', 'correctRefusal'].includes(row.verdict)) {
         console.log(mode, '#' + row.index, row.verdict, row.mismatches?.join(',') ?? row.status ?? '');
       }
     }
@@ -71,6 +74,10 @@ async function main() {
     results.push({ mode, model: backend, modelCalls, summary, observations });
     if (summary.serviceError || (values.gate && !summary.passes)) process.exitCode = 1;
   }
+  if (values.html) {
+    console.log(agentReport(suite, suites[suite], results));
+    return;
+  }
   if (values.json) {
     console.log(JSON.stringify({ version: 1, suite, gate, results }, null, 2));
     return;
@@ -78,7 +85,7 @@ async function main() {
   console.log('合成指令集 ' + suite + '，耗时按有效任务统计，单位 ms。');
   console.table(results.map(({ mode, modelCalls, summary: s }) => ({
     mode, completed: s.completed + '/' + s.valid, refused: s.refused + '/' + s.negative,
-    unsafe: s.unsafeAcceptance, errors: s.serviceError, calls: modelCalls,
+    firstPass: s.firstPass, unsafe: s.unsafeAcceptance, errors: s.serviceError, calls: modelCalls,
     p50: s.planningMs.p50, p95: s.planningMs.p95, gate: s.passes ? 'pass' : 'fail',
   })));
 }
