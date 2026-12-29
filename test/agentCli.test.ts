@@ -11,6 +11,28 @@ function run(...args: string[]) {
   });
 }
 
+function select(...args: string[]) {
+  return spawnSync(process.execPath, ['scripts/evaluateSelection.ts', ...args], {
+    encoding: 'utf8', env: {}, timeout: 10_000,
+  });
+}
+
+it('preflights the frozen choice experiment without a model', () => {
+  const dry = select('--suite', 'blind', '--preflight');
+  expect(dry.status).toBe(0);
+  expect(JSON.parse(dry.stdout)).toMatchObject({
+    suite: 'blind', fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/), dryRun: true,
+    admission: { total: 48 },
+  });
+});
+
+it.each([
+  '--suite /tmp/other', '--suite all', '--mode cloud', '--mode cloud --allow-cloud',
+  '--mode rules', '--preflight --allow-cloud',
+])('rejects unknown or unauthorized selection options %s', args => {
+  expect(select(...args.split(' ')).status).toBe(2);
+});
+
 it('preflights the combined suite offline and refuses implicit external evaluation', () => {
   const dry = run('--preflight');
   expect(dry.status).toBe(0);

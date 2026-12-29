@@ -266,8 +266,12 @@ describe('structured Ollama planner', () => {
   });
 
   it('enforces the semantic refusal flag and validates every model field', async () => {
-    mockChat({ supported: false, ...defaultPlan });
     await expect(local('这些峰是否异常')).rejects.toMatchObject({ status: 422 });
+    expect(request).not.toHaveBeenCalled();
+    // Even a supported request may be declined by the model.
+    mockChat({ supported: false, ...defaultPlan });
+    await expect(local('计算峰面积')).rejects.toMatchObject({ status: 422 });
+    expect(request).toHaveBeenCalledTimes(2);
     for (const plan of [defaultPlan, ...[
       { skill: 'upload' }, { scope: 'one' }, { minDistance: -1 }, { minProminencePct: 101 },
       { align: 'no' }, { execute: true },

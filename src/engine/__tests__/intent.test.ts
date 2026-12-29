@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { cloudIntent } from '../intent';
+import { cloudIntent, goalCompletions } from '../intent';
+
+describe('complete an underspecified request locally', () => {
+  it('preserves the viewport, zero thresholds and valid units without guessing the final operation', () => {
+    const options = goalCompletions('当前视口，峰距 0.42，突出度 0%');
+    expect(options.map(o => o.label)).toEqual(['识别峰', '计算峰面积', '积分并汇总']);
+    expect(options[1].text).toBe('当前视口，最小突出度 0%，最小峰距 0.42，计算峰面积');
+    expect(goalCompletions('全程').map(o => o.label)).toContain('按最大峰对齐');
+    expect(goalCompletions('这些曲线')).toHaveLength(5);
+  });
+
+  it.each([
+    '', '，', '当前屏幕和全程', '视口，峰距 0.2，峰距 1.2', '全程，峰距 10%',
+    '不对齐，突出度 8%', '只分析部分曲线', '当前视口，峰距 0.2，只检测最大峰',
+    '视口，积分', '只要一条曲线，峰距 0.2', '视口，峰距 0.2，样本A',
+  ])('cannot silently omit clauses from %s', text => {
+    expect(goalCompletions(text)).toEqual([]);
+  });
+});
 
 describe('local cloud preview', () => {
   it.each([

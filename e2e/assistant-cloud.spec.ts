@@ -60,6 +60,39 @@ test.afterAll(() => {
   db?.close();
 });
 
+test('clarifying a missing goal is local, preserves thresholds and requires fresh approval', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST') posts.push(r.url()); });
+  await page.goto(home);
+  await page.getByRole('button', { name: '峰分析' }).click();
+  await page.getByLabel('解析模式').selectOption('cloud');
+  const text = page.getByLabel('分析指令');
+  const confirm = page.getByLabel('确认本次云端调用');
+  const send = page.getByRole('button', { name: '发送并生成计划' });
+  await text.fill('计算峰面积');
+  await confirm.check();
+  await text.fill('全程，突出度 9.75%，峰距 0.52');
+  const choices = page.getByRole('group', { name: '补全分析目标' });
+  await expect(choices).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await choices.getByRole('button', { name: '积分并汇总' }).click();
+  await expect(text).toHaveValue('全程，最小突出度 9.75%，最小峰距 0.52，积分并汇总');
+  await expect(confirm).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await expect(page.getByLabel('外发意图')).not.toHaveText(/[0-9]/);
+  await expect(page.getByLabel('规划记录')).toHaveCount(0);
+  expect(posts).toEqual([]);
+  expect(sent).toHaveLength(0);
+  await confirm.check();
+  await send.click();
+  await expect(page.getByLabel('规划记录')).toContainText('云端 API');
+  await expect(page.getByLabel('最小突出度')).toHaveValue('9.75');
+  await expect(page.getByLabel('最小峰距')).toHaveValue('0.52');
+  await expect(page.getByLabel('分析结果')).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+});
+
 test('only the approved intent leaves the local service and a confirmed skill runs on local data', async ({ page }) => {
   const external: string[] = [];
   page.on('request', r => { if (!r.url().startsWith(home) && !r.url().startsWith('blob:')) external.push(r.url()); });

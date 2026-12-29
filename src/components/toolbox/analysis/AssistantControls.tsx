@@ -3,7 +3,7 @@ import { Bookmark, Sparkles } from 'lucide-react';
 import { configuredCloudHost, configuredCloudModel, loadMethods, removeMethod, saveMethod } from '@/lib/assistant';
 import { isAnalysisPlan, skills, type AnalysisPlan } from '@/types/analysis';
 import { plannerLabels, type PlannerRoute, type PlanRequest } from '@/types/planning';
-import { cloudIntent } from '@/engine/intent';
+import { cloudIntent, goalCompletions } from '@/engine/intent';
 import { refinePlan } from '@/engine/refinePlan';
 import { useAnalysisStore } from '@/store/analysisStore';
 
@@ -22,6 +22,8 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
   const [approved, setApproved] = useState(false);
   const host = configuredCloudHost();
   const cloudModel = configuredCloudModel();
+  const completions = mode === 'edit' ? [] : goalCompletions(instruction);
+  const missingGoal = completions.length > 0;
   const preview = mode === 'cloud' && instruction.trim() ? cloudIntent(instruction.trim()) : undefined;
   const examples = mode === 'edit' ? ['改为当前视口，取消对齐', '突出度 8%，峰距 0.2'] : ['先对齐再积分并汇总', '在当前视口识别峰'];
   function updateText(value: string) {
@@ -97,17 +99,29 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
           onChange={e => updateText(e.target.value)}
           placeholder={mode === 'edit' ? '例如，改为全程，取消对齐' : '例如，全程积分并汇总，最小突出度 5%'}
           className="w-full border border-line-strong rounded-md p-2 resize-y text-ink" />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {missingGoal ? <div role="group" aria-label="补全分析目标"
+          className="rounded-md border border-line bg-surface p-2 space-y-2">
+          <p className="font-medium text-ink">希望得到什么结果？</p>
+          <p>选择目标只会补全指令，保留已填的范围和参数。</p>
+          <div className="flex flex-wrap gap-1.5">
+            {completions.map(({ label, text }) => (
+              <button type="button" key={label}
+                className="rounded-md border border-line-strong text-accent-ink px-2 py-1 hover:bg-accent-subtle"
+                onClick={() => updateText(text)}>{label}</button>
+            ))}
+          </div>
+        </div> : <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {examples.map(example => (
             <button key={example} className="text-accent-ink hover:underline"
               onClick={() => updateText(example)}>{example}</button>
           ))}
-        </div>
+        </div>}
         {mode === 'cloud' ? (
           <div className="space-y-2 rounded-md bg-surface border border-line p-2">
             <p className="break-all">发送至 {host} · 可能计费</p>
             {cloudModel && <p className="break-all text-ink font-medium">模型 {cloudModel}</p>}
-            {!preview ? <p>输入操作指令后可预览外发内容。</p> : !preview.ok
+            {missingGoal ? <p>补全指令后再核对外发内容。</p>
+              : !preview ? <p>输入操作指令后可预览外发内容。</p> : !preview.ok
               ? <p role="alert" className="text-danger-ink">{preview.error}</p>
               : <>
                 <p aria-label="外发意图" className="text-ink">{preview.intent}</p>
@@ -122,7 +136,7 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
           : mode === 'edit' ? <p>本机修订，保留其余设置。修改项请用逗号分隔。</p>
           : <p>只向本机发送指令。请勿输入文件名和批次号。</p>}
         <button className="rounded-md border border-accent text-accent-ink py-1.5 hover:bg-accent-subtle disabled:opacity-50"
-          disabled={!instruction.trim() || (mode === 'cloud' && (!preview?.ok || !approved))}
+          disabled={!instruction.trim() || missingGoal || (mode === 'cloud' && (!preview?.ok || !approved))}
           onClick={() => request('generate', generate)}>
           {action === 'generate' ? '规划中…' : mode === 'edit' ? '应用修改' : mode === 'cloud' ? '发送并生成计划' : '生成计划'}
         </button>

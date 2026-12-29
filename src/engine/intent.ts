@@ -3,14 +3,20 @@ import { defaultPlan, type AnalysisPlan } from '../types/analysis.ts';
 type Settings = Pick<AnalysisPlan, 'minProminencePct' | 'minDistance'>;
 type Slots = { ok: true; settings: Settings; masked: string } | { ok: false; error: string };
 const numberField = /(?:最小|最低)?(突出度|峰间距|峰距)(?:阈值)?(?:设为|设置为|改为|改成|调到|为|:|=)?([+-]?(?:\d+(?:\.\d+)?|\.\d+))(%?)/g;
+// Do not let a second number join the first one during reordering, e.g.
+// “以 1 为峰距 5” must never be rewritten as a distance of 15.
+const reversedField = /以([+-]?(?:\d+(?:\.\d+)?|\.\d+)%?)(?:作为|为)((?:最小|最低)?(?:突出度|峰间距|峰距)(?:阈值)?)(?!阈值|[+\-.\d%])/g;
 
 /** Bind numerical literals locally, independent of the language model.
  * A missing or ambiguous value must never silently become a default. */
 export function readSettings(instruction: string, base: Settings = defaultPlan): Slots {
   const settings: Settings = { minProminencePct: base.minProminencePct, minDistance: base.minDistance };
   const seen = new Set<keyof Settings>();
-  const normalized = instruction.normalize('NFKC').replace(/\s+/g, '');
-  if (/\d\s+\d/.test(instruction.normalize('NFKC'))) return { ok: false, error: '参数数字之间不能包含空格。' };
+  const source = instruction.normalize('NFKC');
+  if (/\d\s+\d/.test(source)) return { ok: false, error: '参数数字之间不能包含空格。' };
+  // Normalize both word orders before binding. Units, bounds, duplicates
+  // and remaining numeric fragments are checked by the same code below.
+  const normalized = source.replace(/\s+/g, '').replace(reversedField, '$2为$1');
   let error = '';
   const masked = normalized.replace(numberField, (_match, name: string, raw: string, unit: string) => {
     const prominence = name === '突出度';
@@ -40,6 +46,30 @@ export function ambiguousShift(instruction: string) {
     .test(instruction.replace(/\s+/g, ''));
 }
 
+/** Offer completions only for a fully recognized fragment. No free-form
+ * part of an instruction may be dropped to produce a valid command. */
+export function goalCompletions(instruction: string): { label: string; text: string }[] {
+  if (!instruction.trim() || instruction.length > 300) return [];
+  const parsed = readSettings(instruction);
+  if (!parsed.ok) return [];
+  const { masked, settings } = parsed;
+  const scopes = masked.match(/(?:当前)?(?:视口|可视范围|可见范围|屏幕|窗口)|全程|全范围|完整范围|全部范围/g) ?? [];
+  if (scopes.length > 1) return [];
+  const remainder = (scopes[0] ? masked.replace(scopes[0], '') : masked)
+    .replace(/〈[高距]〉|[,;、。]/g, '');
+  if (!/^(?:在|对)?(?:这些|全部|所有)?(?:可见)?(?:曲线)?$/.test(remainder)) return [];
+  const hasHeight = masked.includes('〈高〉');
+  const hasDistance = masked.includes('〈距〉');
+  if (!scopes.length && !hasHeight && !hasDistance && !remainder.includes('曲线')) return [];
+  const prefix = [scopes[0] && !/全|完整/.test(scopes[0]) ? '当前视口' : '全程'];
+  if (hasHeight) prefix.push('最小突出度 ' + settings.minProminencePct + '%');
+  if (hasDistance) prefix.push('最小峰距 ' + settings.minDistance);
+  if (prefix.some(p => /e[+-]/i.test(p))) return [];
+  const actions = ['识别峰', '计算峰面积', '积分并汇总'];
+  if (!hasHeight && !hasDistance) actions.unshift('读取曲线概况', '按最大峰对齐');
+  return actions.map(label => ({ label, text: [...prefix, label].join('，') }));
+}
+
 // Every token below is authored here. Do not copy free-form fragments or strip
 // unrecognized identifiers and then act on the remaining partial command.
 const vocabulary = [
@@ -49,6 +79,7 @@ const vocabulary = [
   '统计', '计算', '自动', '积分', '面积', '汇总', '生成', '报告', '结果', '分析',
   '全程', '全范围', '全部范围', '完整范围', '当前', '可见', '可视', '显示', '视口',
   '屏幕', '眼前', '区域', '范围', '部分', '内', '里面', '里', '中', '上',
+  '窗口', '视窗', '画面', '视野', '位置', '这个', '之后', '直接', '为', '也', '想',
   '不需要', '不要', '不用', '无需', '不做', '跳过', '不要做', '不', '别', '仅需', '仅', '只需', '只',
   '先', '再', '然后', '接着', '最后', '并且', '并', '以及', '和', '后', '以后', '再做',
   '看看', '查看', '看', '查一下', '列出', '列一下', '给出', '给我', '帮忙', '帮我', '我想',
