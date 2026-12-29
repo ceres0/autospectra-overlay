@@ -25,6 +25,7 @@ from app.schemas import AnalysisInput, Proposal
 from .loops import metric, quantiles
 
 COHORTS = {
+    "shift": "1c09e13ebb2e98c99a2140e73c691f12e8c9bf8eec51d9fdf275a199b52c70c5",
     "discovery": "1d1a3613ac8420924dfb817f1cde5c1249eaeb6cdd9a55e641887864f95d0837",
     "transfer": "bc975a8b04fcc064e5354475690ffa1b9400491ceb1037432e8b25211150c7c3",
     "audit": "2db5310563205ccd422daa1975fc8ba2ae5118f7e3f4fd0a9f2c041b02339120",
@@ -50,12 +51,16 @@ def load_cases(suite):
     body = (Path(__file__).parent / "fixtures" / ("priority_" + suite + ".json")).read_bytes()
     require(hashlib.sha256(body).hexdigest() == COHORTS[suite], "Frozen source changed")
     items = json.loads(body)
-    require(len(items) == {"discovery": 24, "transfer": 32, "audit": 16}[suite], "Missing cases")
+    require(len(items) == {"discovery": 24, "transfer": 32, "audit": 16, "shift":16}[suite], "Missing cases")
     for a, b in zip(items[::2], items[1::2], strict=True):
-        require(
-            a["family"] == b["family"] and a["input"] == b["input"] and a["goal"] != b["goal"],
-            "Not a matched pair",
-        )
+        require(a["family"]==b["family"],"Mismatched family")
+        if suite=="shift":
+            require(a["goal"]==b["goal"] and a["input"]["plan"]==b["input"]["plan"]
+                and a["input"]["viewport"]==b["input"]["viewport"]
+                and sum(x!=y for x,y in zip(a["input"]["curves"],b["input"]["curves"],strict=True))==1,
+                "Change exactly one signal, keep the goal and plan")
+        else:
+            require(a["input"] == b["input"] and a["goal"] != b["goal"],"Not a matched pair")
         require(a["oracle"]["actions"] != b["oracle"]["actions"], "Pair must have different targets")
     return items
 
