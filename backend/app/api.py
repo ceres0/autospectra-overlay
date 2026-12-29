@@ -223,11 +223,17 @@ def create_app(config: Settings | None = None, *, transport=None, enable_tasks: 
             return Saved(method=method)
 
     @app.delete("/api/v1/methods/{identity}", status_code=204)
-    def remove(identity: int):
-        if not 0 < identity <= 9007199254740991:
+    def remove(identity: str):
+        if (
+            not identity.isascii()
+            or not identity.isdecimal()
+            or len(identity) > 16
+            or identity.startswith("0")
+            or int(identity) > 9007199254740991
+        ):
             raise Problem(400, "方法编号无效。")
         with sessions.begin() as db:
-            if not db.execute(delete(Method).where(Method.id == identity)).rowcount:
+            if not db.execute(delete(Method).where(Method.id == int(identity))).rowcount:
                 raise Problem(404, "方法不存在。")
         return Response(status_code=204)
 

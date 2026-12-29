@@ -92,6 +92,13 @@ class Settings:
         port = int(get("ASSISTANT_PORT", "3210"))
         if not 1024 <= port <= 65535:
             raise ValueError("ASSISTANT_PORT 应在 1024 到 65535 之间。")
+
+        def budget(key: str, default: int, low: int, high: int):
+            value = int(get(key, str(default)))
+            if not low <= value <= high:
+                raise ValueError(f"{key} 应在 {low} 到 {high} 之间。")
+            return value
+
         price = None
         try:
             pair = (float(get("ASO_CLOUD_INPUT_USD_PER_M")), float(get("ASO_CLOUD_OUTPUT_USD_PER_M")))
@@ -112,4 +119,7 @@ class Settings:
             broker_url=get("ASO_REDIS_URL"),
             trace_path=get("ASO_TRACE_PATH"),
             migrate=get("ASO_AUTO_MIGRATE", "1") == "1",
+            timeout_seconds=budget("ASO_TASK_TIMEOUT", 60, 1, 300),
+            max_model_tokens=budget("ASO_MAX_MODEL_TOKENS", 2048, 64, 8192),
+            max_model_calls=budget("ASO_MAX_MODEL_CALLS", 2, 1, 2),
         )

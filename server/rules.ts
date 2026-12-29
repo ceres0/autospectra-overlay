@@ -76,6 +76,8 @@ export function parseConversationalCommand(text: string): AnalysisPlan | undefin
     .replace(/(?:随后|接下来|最后)/g, '然后')
     .replace(/(?:针对|在|对)?(?:当前)?(?:屏幕|视口|可视范围|可见范围|显示区域)(?:中|内|里)?/g, '视口')
     .replace(/(?:针对|在|对)?(?:完整范围|全程|全部范围)/g, '全程')
+    // A scoped object before 积分 still describes the full peak set in that scope.
+    .replace(/(视口|全程)的?(?:所有|各个|每个)?峰(?=(?:自动)?积分)/g, '$1')
     .replace(/(?:保留|保持)(?:现有|原来的)横移/g, '不对齐')
     .replace(/(?:读取|查看|查阅)(?:所有|可见|全部)?曲线的?(?:概况|基本信息|信息|数据)/g, '读取曲线')
     .replace(/(?:按)?最大峰对齐/g, '对齐')

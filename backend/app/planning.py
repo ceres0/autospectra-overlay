@@ -359,7 +359,9 @@ class Planner:
                     not approval
                     or approval.host != self.config.cloud_host
                     or approval.intent != p.intent
-                    or approval.model != self.config.cloud_model
+                    # Older v1 clients echoed only host and intent. New clients
+                    # bind the displayed alias and reject a stale confirmation.
+                    or ("model" in approval.model_fields_set and approval.model != self.config.cloud_model)
                 ):
                     raise Problem(403, "请重新授权本次目标主机、模型和外发意图。")
             lock = self.busy[service]

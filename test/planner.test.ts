@@ -78,6 +78,8 @@ describe('conservative local fast path', () => {
     ['请查看全部曲线的基本信息', 'inspect', 'full', false],
     ['请把曲线对齐后，再在当前视口内进行找峰', 'detect', 'viewport', true],
     ['对全程做一次积分汇总，不要对齐', 'report', 'full', false],
+    ['对当前可见范围内的所有峰积分并汇总', 'report', 'viewport', false],
+    ['在全程的每个峰积分', 'integrate', 'full', false],
   ])('normalizes only a complete command: %s', async (text, skill, scope, align) => {
     const result = await auto(text);
     expect(result.plan).toEqual({ ...defaultPlan, skill, scope, align });

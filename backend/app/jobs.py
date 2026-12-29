@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from langgraph.types import Command
 from langsmith import tracing_context
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .checkpoints import open_saver
@@ -108,7 +108,9 @@ class TaskService:
         with self.tx() as db:
             pending = list(
                 db.scalars(
-                    select(Task.id).where(Task.status.in_(["running", "queued"]), Task.expires <= now())
+                    select(Task.id).where(
+                        or_(Task.status == "queued", and_(Task.status == "running", Task.expires <= now()))
+                    )
                 )
             )
         for task_id in pending:
@@ -153,7 +155,7 @@ class TaskService:
                     created_at=timestamp,
                     updated_at=timestamp,
                     revision=0,
-                    expires=0,
+                    expires=timestamp + 15000,
                     payload=data.model_dump(),
                     output={"steps": 0, "retries": 0, "replans": 0, "snapshots": []},
                     decisions={},
@@ -221,7 +223,7 @@ class TaskService:
             else:
                 task.decisions = {**task.decisions, decision.decisionId: decision.action}
                 task.pending = decision.model_dump()
-                task.expires = 0
+                task.expires = now() + 15000
                 append(
                     db,
                     task,
@@ -243,7 +245,7 @@ class TaskService:
             if not info(task).canRecover:
                 raise Problem(409, "任务仍在运行、等待确认或已结束。")
             task.lease = None
-            task.expires = 0
+            task.expires = now() + 15000
             transition(db, task, "queued", "请求从最近检查点恢复。")
         self.dispatch(identity)
         return self.view(sid, identity)
