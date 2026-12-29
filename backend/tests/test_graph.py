@@ -87,3 +87,28 @@ def test_clock_budget_interrupts_before_computing():
     ctx.started = time.perf_counter() - 1
     out = build_graph(InMemorySaver()).invoke(initial(analysis), thread_config("deadline"), context=ctx)
     assert out["status"] == "failed" and out["steps"] == 0
+
+
+def test_drift_proposal_matches_the_confirmed_decimal():
+    from app.config import ROOT
+
+    rows = (ROOT / "test/fixtures/agent-drift.csv").read_text().splitlines()
+    points = [list(map(float, r.split(","))) for r in rows]
+    data = AnalysisInput.model_validate(
+        {
+            "curves": [{"data": points, "xOffset": 0, "locked": False}],
+            "viewport": [0, 100],
+            "plan": {**BODY["analysis"]["plan"], "minProminencePct": 55, "scope": "full"},
+        }
+    )
+    graph = build_graph(InMemorySaver())
+    key = thread_config("drift")
+    stage = graph.invoke(initial(data), key, context=Context(data))
+    assert stage["proposal"]["plan"]["minProminencePct"] == 11.25307
+    done = graph.invoke(
+        Command(resume={"decisionId": stage["proposal"]["id"], "action": "approve"}),
+        key,
+        context=Context(data),
+    )
+    assert done["snapshots"][-1]["plan"] == stage["proposal"]["plan"]
+    assert done["snapshots"][-1]["measurement"]["summary"]["peakCount"] == 2

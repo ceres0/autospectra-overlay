@@ -340,7 +340,9 @@ def propose(state: State) -> Proposal | None:
     elif weak := [f for f in issues if f.code == "weak_peaks" and f.value is not None]:
         kind = "lower_threshold"
         targets = [f.index for f in weak]
-        cutoff = min(f.value for f in weak) / 2
+        # The machine-generated proposal must be exactly what the user sees
+        # and later approves. Avoid presenting binary floating-point residue.
+        cutoff = float(format(min(f.value for f in weak) / 2, ".12g"))
         if not 0 < cutoff < plan.minProminencePct:
             return None
         plan.minProminencePct = cutoff
