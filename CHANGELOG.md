@@ -9,6 +9,7 @@ Release workflow: see [docs/VERSIONING.md](docs/VERSIONING.md).
 ## [Unreleased]
 
 ### Added
+- 闭环任务支持让模型根据分类反馈选择下一步，云端逐轮授权。本机独立校验动作，记录模型用量和被阻止的提议。新增 8 对反馈场景及可离线复验的策略对照报告。
 - 个人版默认启动 FastAPI 本机分析服务，SQLite 方法库原位迁移，另支持 PostgreSQL、Redis、Celery 与本地脱敏 OpenTelemetry。
 - 新增 LangGraph 闭环任务、SSE 轨迹、人工确认、断点续算、任务幂等及原始和修订结果对照。普通分析继续用 Web Worker。
 - 智能推荐优先完整本机规则，复杂请求可逐次授权 Qwen3.8 Flash，也可明确改用 Ollama。新增 253 条历史端到端回归和 48 条执行恢复专项验收。

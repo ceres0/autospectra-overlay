@@ -30,6 +30,8 @@ npm run assistant
 
 ![漂移信号经本机服务复核，确认修改后保留初始与修订面积](docs/images/agent-recovery.png)
 
+「执行决策」默认由本机确定性策略处理。可选让 Qwen3.8 Flash 或 Ollama 根据工具反馈选择下一步。建议只在异常分支询问，每次云端请求单独授权，改动阈值、范围和位移仍需人工批准。[查看实测对照与复现方法](docs/FEEDBACK_POLICY.md)。
+
 [部署、同源 API、断点恢复与隐私边界](docs/AGENT_SERVICE.md) · [253 条规划回归和 48 条执行专项对照](docs/EXECUTION_BENCHMARK.md)
 
 **启用本机模型**时，先启动 Ollama 并准备可信的本地 GGUF 模型。以下命令适用于 macOS 和 Linux，获取模型需要联网。启动带模型的服务前先停止同端口的规则服务。
@@ -43,7 +45,7 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 
 如果只给出“当前视口，突出度 8%，峰距 0.2”，面板会让你补选识别峰、计算峰面积或积分并汇总。选择后只更新输入框。询问是否需要某项操作、限制只计算最大峰面积或操作顺序冲突时，先澄清需求再生成计划。
 
-**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址，将密钥临时注入 FastAPI 进程环境，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
+**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址，将密钥临时注入 FastAPI 进程环境，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。初始规划只发送白名单重建的动作词和固定工具描述。可选的云端重规划另行预览分类状态。数字、曲线、标识与定量结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
 
 ## 数据与分析
 
