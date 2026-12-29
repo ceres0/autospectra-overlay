@@ -1,0 +1,84 @@
+name: Local agent, UI and offline regression
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ASO_CLOUD_ENABLED: "0"
+  VITE_TRACKING: "0"
+  LANGSMITH_TRACING: "false"
+  OPENBLAS_NUM_THREADS: "1"
+
+jobs:
+  verify:
+    if: github.repository == 'ceres0/autospectra-overlay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.6"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: npm ci
+      - run: uv sync --locked --directory backend --python 3.12
+      - name: Backend contracts, numerical parity and recovery
+        run: |
+          uv run --locked --directory backend ruff check app tests bench migrations
+          uv run --locked --directory backend python -m pytest -q
+          npm run api:types
+          git diff --exit-code -- src/types/service.generated.ts
+      - name: Offline checks
+        run: |
+          npx tsc --noEmit
+          npx vitest run
+          npx playwright install chromium --only-shell --with-deps
+          npx playwright test
+          npm run test:service
+          npm run build
+      - name: Revalidate the 253 inputs and the frozen execution benchmark without paid generations
+        run: |
+          uv run --locked --directory backend python -m bench.plans --mode preflight --out "$RUNNER_TEMP/agent-preflight"
+          uv run --locked --directory backend python -m bench.loops --suite development --output "$RUNNER_TEMP/development.json"
+          uv run --locked --directory backend python -m bench.loops --suite holdout --output "$RUNNER_TEMP/holdout.json"
+          python - <<'PY'
+          import json,os,pathlib
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])
+          p=json.loads((root/"agent-preflight/summary.json").read_text())["summary"]
+          assert p["total"]==253 and p["blocked"]==102 and p["modelCalls"]==0
+          for group in ("development","holdout"):
+              data=json.loads((root/(group+".json")).read_text())
+              result=data["runs"]["v3"]["summary"]
+              assert result["passed"]["n"]==24 and result["unsafe"]["n"]==0
+          PY
+
+  services:
+    if: github.repository == 'ceres0/autospectra-overlay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify PostgreSQL checkpoint and Redis delivery across restart
+        run: |
+          export ASO_DB_PASSWORD="$(openssl rand -hex 24)"
+          export COMPOSE_FILE=compose.agent.yaml ASO_PORT=5326
+          trap 'docker compose down --volumes' EXIT
+          docker compose up -d --build --wait api
+          python backend/bench/stack_probe.py --port 5326 --phase enqueue --state "$RUNNER_TEMP/probe.json"
+          docker compose up -d --wait worker
+          python backend/bench/stack_probe.py --port 5326 --phase waiting --state "$RUNNER_TEMP/probe.json"
+          docker compose restart api worker
+          docker compose up -d --wait
+          python backend/bench/stack_probe.py --port 5326 --phase complete --state "$RUNNER_TEMP/probe.json"

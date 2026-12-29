@@ -1,0 +1,95 @@
+name: autospectra-agent
+
+x-service: &service
+  image: ${ASO_IMAGE:-autospectra-agent:local}
+  init: true
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: [/tmp]
+  volumes: [observability:/var/lib/autospectra]
+  networks: [local]
+
+x-core: &core
+  ASO_DATABASE_URL: postgresql+psycopg://spectra:${ASO_DB_PASSWORD:?set a URL-safe ASO_DB_PASSWORD}@db:5432/spectra
+  ASO_REDIS_URL: redis://redis:6379/0
+  ASO_TRACE_PATH: /var/lib/autospectra/traces.jsonl
+  ASO_TASK_TIMEOUT: ${ASO_TASK_TIMEOUT:-60}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: spectra
+      POSTGRES_DB: spectra
+      POSTGRES_PASSWORD: ${ASO_DB_PASSWORD:?required}
+    volumes: [records:/var/lib/postgresql/data]
+    networks: [local]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spectra -d spectra"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [queue:/data]
+    networks: [local]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *service
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *core
+      ASSISTANT_PORT: ${ASO_PORT:-3210}
+      ASO_CLOUD_ENABLED: ${ASO_CLOUD_ENABLED:-0}
+      ASO_CLOUD_MODEL: ${ASO_CLOUD_MODEL:-qwen3.8-flash}
+      ASO_CLOUD_THINKING: ${ASO_CLOUD_THINKING:-qwen-off}
+      ASO_CLOUD_ENDPOINT: ${ASO_CLOUD_ENDPOINT:-}
+      ASO_CLOUD_API_KEY: ${ASO_CLOUD_API_KEY:-}
+      ASO_MAX_MODEL_TOKENS: ${ASO_MAX_MODEL_TOKENS:-2048}
+      ASO_MAX_MODEL_CALLS: ${ASO_MAX_MODEL_CALLS:-2}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    ports: ["127.0.0.1:${ASO_PORT:-3210}:${ASO_PORT:-3210}"]
+    networks: [local, egress]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:$$ASSISTANT_PORT/healthz')\""]
+      interval: 5s
+      timeout: 4s
+      retries: 28
+  worker:
+    <<: *service
+    environment:
+      <<: *core
+      ASO_AUTO_MIGRATE: "0"
+      ASO_CLOUD_ENABLED: "0"
+    command: ["celery", "-A", "app.worker:celery", "worker", "--loglevel=WARNING", "--concurrency=2", "--without-gossip", "--without-mingle"]
+    depends_on:
+      api: {condition: service_healthy}
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    network_mode: service:api
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_NO_CLOUD: "1"
+    volumes: [models:/root/.ollama]
+    depends_on:
+      api: {condition: service_healthy}
+networks:
+  local: {internal: true}
+  egress: {}
+volumes:
+  records: {}
+  queue: {}
+  observability: {}
+  models: {}
