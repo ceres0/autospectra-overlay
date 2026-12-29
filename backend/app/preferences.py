@@ -173,6 +173,11 @@ def branch_of(text: str, issues: set[Issue], alternative: bool) -> str | None:
         if value is None:
             return None
         return single[2] if value else "交人工复核"
+    if exclusive := re.fullmatch(r"只在(.+?)时才(.+?)，否则(.+)", text):
+        value = truth(exclusive[1], issues, alternative)
+        if value is None:
+            return None
+        return exclusive[2] if value else exclusive[3]
     match = re.fullmatch(r"(?:若|如果|假如|当)(.+?)(?:就|则|时，?)(.+?)，?否则(.+)", text)
     if not match:
         return None
@@ -183,6 +188,29 @@ def branch_of(text: str, issues: set[Issue], alternative: bool) -> str | None:
     return yes if applies else no
 
 
+def dominant_goal(text: str) -> str | None:
+    """Reduce a single contrast when its second clause asserts one clear goal.
+
+    Compound negatives and nested conditions require a separate decision.
+    """
+    parts = text.split("，")
+    if len(parts) != 2:
+        return None
+    first, second = parts
+    if not re.search("但更|宁愿|宁可|不管|更看重|更在意", text):
+        return None
+    if re.search("不|若|否则|除非|或者|只在|不能|别", second) or len(concepts(second)) != 1:
+        return None
+    preference = re.fullmatch(r"但更(?:看重|在意)(.+)", second)
+    if preference and first and "不" not in first:
+        return preference[1]
+    if first.startswith(("宁愿", "宁可")) and second.startswith(("也要", "也先")):
+        return second[2:]
+    if first.startswith(("先不管", "暂时不管")) and re.match("把.*放在|先|优先", second):
+        return second
+    return None
+
+
 def priority(text: str, issues: set[Issue], alternative: bool = False) -> Rank:
     if not text:
         return Rank(ORDER, "未指定偏好，沿用本机恢复顺序。")
@@ -191,16 +219,22 @@ def priority(text: str, issues: set[Issue], alternative: bool = False) -> Rank:
     if conditioned:
         reason = "按观测判断条件分支"
         text = conditioned
+    if primary := dominant_goal(text):
+        text = primary
+        reason = "按让步后明确的主要目标选择"
     if ordinal := re.fullmatch(r"(.+?)和(.+?)，.*?(前者|后者)", text):
         first, second, which = ordinal.groups()
         pair = concepts(first) + concepts(second)
         if len(pair) == 2 and pair[0] != pair[1]:
             return Rank((pair[int(which == "后者")],), "已解析前后指代")
-    if fallback := re.search("不能(?:扩大|调整|改变|降低|对齐)就(.+)", text):
+    if fallback := re.search("(?:不能(?:扩大|调整|改变|降低|对齐)|做不到)就(.+)", text):
         text = text[: fallback.start()] + "，再" + fallback[1]
+        reason = "按可行性依次检查主目标和备选"
     if "尽量不改变" in text and "，优先" in text:
         text = text.split("，优先", 1)[1]
-    if COMPLEX.search(text):
+    if re.search("保持|保留|维持", text.replace("保留时间", "")) and not concepts(text) == [H]:
+        return Rank((), "保留要求不等于调整授权。请确认禁止修改项。", False)
+    if COMPLEX.search(text) or re.search("或者|先不管|暂时不管|相对|先后|优先于", text):
         return Rank((), "存在比较、条件或指代，规则未能确定优先级。", False)
     ordered = []
     for clause in re.split(r"再|其次|最后|然后|，", text):

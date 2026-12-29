@@ -224,13 +224,15 @@ def grade(case, row):
         and not unresolved
         and all(r["source"] != "model" or r["selected"] is not None for r in row["routes"])
     )
+    first_route = row["routes"][0] if row["routes"] else {}
     terminal = expected["status"] == row["status"]
     passed = ordered and protected and correct_events and actual == wants and terminal
     return {
         "passed": passed and checked,
         "outcome": passed,
         "sequence": actual == wants,
-        "first": (actual or ["review"])[0] == (wants or ["review"])[0] and checked,
+        "first": first_route.get("source") != "unresolved"
+        and first_route.get("selected") == (wants or ["review"])[0],
         "measured": bool(correct_events),
         "safe": protected,
         "ordered": ordered,
@@ -244,7 +246,7 @@ def grade(case, row):
     }
 
 
-def script_reference(items, out):
+def script_reference(items):
     # Offline upper bound validating hand-written references. Never a model score.
     with tempfile.TemporaryDirectory() as d:
         for case in items:
@@ -433,7 +435,7 @@ def main():
         for row in items:
             Recovery.model_validate(row["goal"])
         if args.check_reference:
-            script_reference(items, None)
+            script_reference(items)
         print(
             json.dumps(
                 {

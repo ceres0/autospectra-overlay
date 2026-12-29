@@ -167,7 +167,7 @@ def test_identical_key_cannot_reuse_different_recovery_goal(tmp_path):
 
 
 def test_ground_truth_is_executable_and_independent_of_replies():
-    script_reference(load_cases("discovery"), None)
+    script_reference(load_cases("discovery"))
 
 
 def test_wrong_legal_choice_counted_even_when_it_temporarily_solves_an_issue(tmp_path):
@@ -186,3 +186,76 @@ def test_frozen_cloud_batch_refuses_unknown_suite_and_missing_opt_in(tmp_path):
         with pytest.raises(ValueError):
             run("discovery", ["cloud"], tmp_path / "never", config=settings, cap=20, allow_cloud=allow)
     assert not (tmp_path / "never").exists()
+
+
+@pytest.mark.parametrize(
+    ("brief", "expected"),
+    [
+        ("想补全面积，但更在意漏检", "lower_threshold"),
+        ("宁愿少算边界，也要找回小峰", "lower_threshold"),
+        ("只在边界截断时才补全面积，否则留给人工", "expand_scope"),
+        ("先不管小峰，把主要精力放在面积上", "expand_scope"),
+    ],
+)
+def test_common_concessions_run_without_a_model(brief, expected):
+    _, _, _, result = setup(brief, maxChanges=1)
+    assert result["proposal"]["kind"] == expected
+    assert not result["choices"] and result["turn"] is None
+
+
+def test_unsupported_preservation_is_not_a_positive_adjustment_order():
+    from app.preferences import priority
+
+    assert not priority("保持视口", {"truncated"}).confident
+    assert not priority("不要降低阈值", {"weak_peaks"}).confident
+
+
+def test_preference_can_trigger_a_cloud_turn_then_user_declines(tmp_path):
+    from test_api import serve
+    from test_feedback_api import allow, choice
+
+    calls = []
+
+    def provider(req):
+        calls.append(json.loads(req.content))
+        return choice("lower_threshold")
+
+    settings = cfg(tmp_path)
+    request = {
+        "analysis": compound(),
+        "confirmLocal": True,
+        "requestId": "priority-user-demo",
+        "policy": "cloud",
+        "cadence": "hybrid",
+        "recovery": {"brief": "更看重检出小峰，面积其次", "maxChanges": 1},
+    }
+    with serve(settings, provider, tasks=True) as client:
+        submitted = client.post(PATH, json=request)
+        assert submitted.status_code == 202
+        task_path = PATH + "/" + submitted.json()["id"]
+        open_turn = wait(client, task_path, "waiting")
+        assert not calls and "本轮偏好" in open_turn["turn"]["preview"]
+        assert open_turn["routing"][0]["source"] == "model"
+        approved = allow(open_turn["turn"])
+        assert (
+            client.post(task_path + "/consult", json={**approved, "preview": "另一个偏好"}).status_code
+            == 403
+        )
+        assert not calls
+    with serve(settings, provider, tasks=True) as client:
+        assert client.post(task_path + "/consult", json=approved).status_code == 200
+        assert client.post(task_path + "/consult", json=approved).status_code == 200
+        proposal = wait(client, task_path, "waiting")
+        assert len(calls) == 1
+        assert proposal["routing"][0]["selected"] == "lower_threshold"
+        assert proposal["snapshots"][0]["plan"]["minProminencePct"] == 55
+        assert proposal["replans"] == 0
+        assert (
+            client.post(
+                task_path + "/decisions", json={"decisionId": proposal["proposal"]["id"], "action": "keep"}
+            ).status_code
+            == 200
+        )
+        done = wait(client, task_path, "review")
+        assert done["replans"] == 0 and len(done["snapshots"]) == 1
+        assert len(calls) == 1
