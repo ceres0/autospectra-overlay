@@ -1,44 +1,18 @@
-"""Wire contracts. Inputs intentionally have no name, filename or free-form metadata field."""
+"""Validated wire contracts for planning, tasks and SSE."""
 
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, validate_assignment=True)
-
-
-Skill = Literal["inspect", "detect", "integrate", "report"]
-Scope = Literal["full", "viewport"]
-Mode = Literal["smart", "rules", "ollama", "auto", "cloud"]
-Tool = Literal["read", "align", "detect", "integrate", "summarize", "diagnose_shift", "align_correlation"]
-Strategy = Literal["maximum", "correlation"]
-Status = Literal["queued", "running", "waiting", "succeeded", "review", "failed", "cancelled"]
-Issue = Literal[
-    "invalid_curve",
-    "invalid_reference",
-    "low_alignment",
-    "empty_signal",
-    "weak_peaks",
-    "short_viewport",
-    "truncated",
-    "insufficient_samples",
-    "numeric_error",
-    "ambiguous_shift",
-]
-Decision = Literal["lower_threshold", "expand_scope", "use_correlation"]
-Reply = Literal["approve", "keep"]
-Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
-Key = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{12,64}$")]
-
-
-class Plan(Strict):
-    skill: Skill
-    align: bool
-    scope: Scope
-    minProminencePct: float = Field(ge=0, le=100)
-    minDistance: float = Field(ge=0)
+from .decisions import Cadence, Judgement, Policy, Ticket
+from .schemas_base import Decision, Issue, Mode, Pair, Reply, Status, Strategy
+from .schemas_base import Key as Key
+from .schemas_base import Plan as Plan
+from .schemas_base import Scope as Scope
+from .schemas_base import Skill as Skill
+from .schemas_base import Strict as Strict
+from .schemas_base import Tool as Tool
+from .schemas_base import Usage as Usage
 
 
 class Approval(Strict):
@@ -62,11 +36,6 @@ class PlanRequest(Strict):
 class Planned(Strict):
     mode: Mode
     plan: Plan
-
-
-class Usage(Strict):
-    input: int = Field(ge=0)
-    output: int = Field(ge=0)
 
 
 class Receipt(Strict):
@@ -116,6 +85,8 @@ class AnalysisInput(Strict):
 class CreateTask(Strict):
     requestId: Key
     confirmLocal: Literal[True]
+    policy: Policy = "deterministic"
+    cadence: Cadence = "branch"
     analysis: AnalysisInput
 
     @model_validator(mode="before")
@@ -226,6 +197,8 @@ class Event(Strict):
         "proposed",
         "decision",
         "replanned",
+        "consult",
+        "selection",
         "waiting",
         "succeeded",
         "review",
@@ -249,11 +222,16 @@ class TaskInfo(Strict):
     updatedAt: int
     initialPlan: Plan
     canRecover: bool
+    policy: Policy = "deterministic"
+    cadence: Cadence = "branch"
 
 
 class TaskView(TaskInfo):
     snapshots: list[Snapshot]
     proposal: Proposal | None = None
+    turn: Ticket | None = None
+    consulting: bool = False
+    choices: list[Judgement] = Field(default_factory=list)
     events: list[Event]
     steps: int
     retries: int

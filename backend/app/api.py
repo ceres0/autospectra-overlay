@@ -130,7 +130,7 @@ def create_app(config: Settings | None = None, *, transport=None, enable_tasks: 
             if enable_tasks:
                 from .jobs import TaskService
 
-                app.state.jobs = TaskService(cfg, sessions)
+                app.state.jobs = TaskService(cfg, sessions, model_transport=transport)
                 await asyncio.to_thread(app.state.jobs.start)
             yield
         finally:

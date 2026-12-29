@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
+from .decisions import Authorize
 from .schemas import CreateTask, Key, Respond, TaskList, TaskView
 
 router = APIRouter(prefix="/api/v2/sessions/{session_id}/tasks", tags=["agent"])
@@ -30,6 +31,11 @@ def view(session_id: Key, identity: Key, request: Request):
 @router.post("/{identity}/decisions", response_model=TaskView)
 def respond(session_id: Key, identity: Key, body: Respond, request: Request):
     return request.app.state.jobs.respond(session_id, identity, body)
+
+
+@router.post("/{identity}/consult", response_model=TaskView)
+def consult(session_id: Key, identity: Key, body: Authorize, request: Request):
+    return request.app.state.jobs.consult(session_id, identity, body)
 
 
 @router.post("/{identity}/cancel", response_model=TaskView)

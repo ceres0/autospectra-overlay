@@ -28,6 +28,8 @@ class Settings:
     timeout_seconds: float = 60.0
     max_model_tokens: int = 2048
     max_model_calls: int = 2
+    decision_calls: int = 10
+    decision_tokens: int = 10_000
 
     @property
     def dist(self) -> Path:
@@ -122,4 +124,6 @@ class Settings:
             timeout_seconds=budget("ASO_TASK_TIMEOUT", 60, 1, 300),
             max_model_tokens=budget("ASO_MAX_MODEL_TOKENS", 2048, 64, 8192),
             max_model_calls=budget("ASO_MAX_MODEL_CALLS", 2, 1, 2),
+            decision_calls=budget("ASO_DECISION_CALLS", 10, 1, 16),
+            decision_tokens=budget("ASO_DECISION_TOKENS", 10_000, 1200, 32_000),
         )

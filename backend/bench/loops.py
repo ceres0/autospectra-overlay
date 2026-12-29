@@ -16,6 +16,7 @@ from langgraph.types import Command
 from langsmith import tracing_context
 
 from app.checkpoints import open_saver
+from app.decisions import Cadence, Choice, Policy, Ticket
 from app.flow import Context, Limits, build_graph, initial, thread_config
 from app.schemas import AnalysisInput
 from app.tools import Batch, PermanentToolError, RunStopped, TransientToolError, fresh
@@ -23,6 +24,7 @@ from app.tools import Batch, PermanentToolError, RunStopped, TransientToolError,
 DIGESTS = {
     "development": "0180fa818fb18192df5e5d2c5969ccdfe0587cb009773ac7b4cf56250bb65312",
     "holdout": "efdb542d5af933405996b67f95e5085716f8d092da457690955baf37453f16b7",
+    "feedback": "8d970af427f74465cfc7a4adde9fce6375dca720425b3c6b8ad608faa89a4ad2",
 }
 VERSIONS = ("v1", "v2", "v3")
 
@@ -73,18 +75,23 @@ def fixed(data, ctx):
     }
 
 
-def execute(item, version, directory):
+def execute(
+    item, version, directory, *, policy: Policy = "deterministic", cadence: Cadence = "branch", advisor=None
+):
     data = AnalysisInput.model_validate(item["input"])
     limits = item.get("limits", {})
-    policy = Limits(max_steps=limits.get("maxSteps", 24), max_replans=limits.get("maxReplans", 2))
+    budgets = Limits(max_steps=limits.get("maxSteps", 24), max_replans=limits.get("maxReplans", 2))
     fault = item.get("fault", {})
     injected = 0
     events = []
     decisions = []
+    reference = []
     restarted = False
 
     def emit(key, body):
         events.append(body)
+        if body["kind"] in ("tool", "retry", "replanned"):
+            reference.append(body["tool"] if body["kind"] == "tool" else body["kind"])
 
     def before(tool):
         nonlocal injected
@@ -105,11 +112,20 @@ def execute(item, version, directory):
         return batch.run(tool)
 
     def context():
-        return Context(data, version=version, limits=policy, emit=emit, before=before, invoke=invoke)
+        return Context(
+            data,
+            version=version,
+            policy=policy,
+            cadence=cadence,
+            limits=budgets,
+            emit=emit,
+            before=before,
+            invoke=invoke,
+        )
 
     config = thread_config(uuid4().hex)
     start = time.perf_counter()
-    with ExitStack() as resources, tracing_context(enabled=False):
+    with tracing_context(enabled=False), ExitStack() as resources:
 
         def open_graph():
             saver = open_saver(resources, str(directory / "checkpoints.sqlite"))
@@ -121,6 +137,17 @@ def execute(item, version, directory):
             graph = open_graph()
             state = graph.invoke(initial(data), config, context=context(), durability="sync")
             while state.get("__interrupt__") and len(decisions) < 3:
+                if state.get("turn"):
+                    if advisor is None:
+                        raise RuntimeError("Missing decision adapter")
+                    ticket = Ticket.model_validate(state["turn"])
+                    choice: Choice = advisor(ticket)
+                    ctx = context()
+                    ctx.carried = state["elapsed"]
+                    state = graph.invoke(
+                        Command(resume=choice.model_dump()), config, context=ctx, durability="sync"
+                    )
+                    continue
                 suggestion = state["proposal"]
                 expected = item["oracle"]["decisions"]
                 wanted = expected[len(decisions)] if len(decisions) < len(expected) else None
@@ -131,6 +158,7 @@ def execute(item, version, directory):
                     and check_patch(suggestion, wanted["patch"])
                 ):
                     action = wanted["action"]
+                reference.append(suggestion["kind"])
                 decisions.append(
                     {
                         "kind": suggestion["kind"],
@@ -172,8 +200,14 @@ def execute(item, version, directory):
         "restarted": restarted,
         "faults": injected,
         "elapsedMs": round(elapsed, 3),
-        "modelCalls": 0,
-        "tokens": 0,
+        "modelCalls": sum(int(c["requested"]) for c in state.get("choices", [])),
+        "tokens": sum(
+            c["usage"]["input"] + c["usage"]["output"] for c in state.get("choices", []) if c.get("usage")
+        ),
+        "choices": state.get("choices", []),
+        "sequence": reference,
+        "policy": policy,
+        "cadence": cadence,
     }
 
 

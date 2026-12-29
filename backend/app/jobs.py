@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from .checkpoints import open_saver
 from .config import Settings
 from .database import Entry, Task, Workspace, insert_once, now
+from .decisions import Authorize, Choice, Ticket
+from .feedback_model import choose
 from .flow import Context, Limits, build_graph, initial, public_output, thread_config
 from .planning import Problem
 from .schemas import AnalysisInput, CreateTask, Event, Respond, TaskInfo, TaskView
@@ -34,6 +36,8 @@ def info(task: Task) -> TaskInfo:
         createdAt=task.created_at,
         updatedAt=task.updated_at,
         initialPlan=task.payload["plan"],
+        policy=task.payload.get("policy", "deterministic"),
+        cadence=task.payload.get("cadence", "branch"),
         canRecover=task.status in {"running", "queued"} and task.expires <= now(),
     )
 
@@ -83,8 +87,11 @@ class TaskService:
         config: Settings,
         sessions: sessionmaker[Session],
         dispatch: Callable[[str], None] | None = None,
+        *,
+        model_transport=None,
     ):
         self.config = config
+        self.model_transport = model_transport
         self.sessions = sessions
         self.stack = ExitStack()
         self.saver = open_saver(self.stack, config.checkpoint_url, setup=config.migrate)
@@ -122,7 +129,14 @@ class TaskService:
         self.stack.close()
 
     def _enqueue(self, identity: str):
-        if not self.config.broker_url:
+        # In Compose only the API shares Ollama's loopback address. A local
+        # model task uses this bounded pool even when the broker is enabled.
+        local = False
+        if self.config.broker_url:
+            with self.tx() as db:
+                job = db.get(Task, identity)
+                local = bool(job and job.payload.get("policy") == "ollama")
+        if not self.config.broker_url or local:
             self.pool.submit(self.run, identity)
             return
         from .worker import broker
@@ -139,7 +153,14 @@ class TaskService:
 
     def create(self, sid: str, request: CreateTask) -> tuple[TaskView, bool]:
         data = request.analysis
-        digest = hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+        if request.policy == "deterministic" and request.cadence != "branch":
+            raise Problem(400, "规则策略不使用逐步模型选择。")
+        if request.policy == "cloud" and not self.config.cloud_host:
+            raise Problem(503, "云端尚未启用，可改选本机确定性策略。")
+        if request.policy == "ollama" and not self.config.ollama:
+            raise Problem(503, "本机模型尚未配置，可改选确定性策略。")
+        tag = "" if request.policy == "deterministic" else f":{request.policy}:{request.cadence}"
+        digest = hashlib.sha256((data.model_dump_json() + tag).encode()).hexdigest()
         timestamp = now()
         with self.tx(True) as db:
             insert_once(db, Workspace, {"id": sid, "created_at": timestamp}, ["id"])
@@ -156,7 +177,7 @@ class TaskService:
                     updated_at=timestamp,
                     revision=0,
                     expires=timestamp + 15000,
-                    payload=data.model_dump(),
+                    payload={**data.model_dump(), "policy": request.policy, "cadence": request.cadence},
                     output={"steps": 0, "retries": 0, "replans": 0, "snapshots": []},
                     decisions={},
                     pending=None,
@@ -200,11 +221,15 @@ class TaskService:
         with self.tx(True) as db:
             task = get_task(db, sid, identity, lock=True)
             if task.status not in TERMINAL:
-                task.payload = {"plan": task.payload["plan"]}
+                task.payload = self._strip_input(task.payload)
                 task.pending = None
-                task.output = {**task.output, "proposal": None}
+                task.output = {**task.output, "proposal": None, "turn": None, "consulting": False}
                 transition(db, task, "cancelled", "已取消，不会载入后续结果。")
         return self.view(sid, identity)
+
+    @staticmethod
+    def _strip_input(data):
+        return {k: data[k] for k in ("plan", "policy", "cadence") if k in data}
 
     def respond(self, sid: str, identity: str, decision: Respond):
         queue = False
@@ -239,6 +264,89 @@ class TaskService:
             self.dispatch(identity)
         return self.view(sid, identity)
 
+    def _meter(self, source: str, result: Choice):
+        usage = result.usage
+        with self.traces.span(
+            "model",
+            tool=source,
+            calls=int(result.requested),
+            elapsed_ms=result.durationMs,
+            tokens=usage.input + usage.output if usage else 0,
+        ):
+            pass
+        return result
+
+    def _local_choice(self, ticket: Ticket):
+        return self._meter("ollama", choose(ticket, "ollama", self.config, transport=self.model_transport))
+
+    def consult(self, sid: str, identity: str, auth: Authorize) -> TaskView:
+        # A cloud turn is a durable outbox reservation. A previously claimed
+        # turn must never be sent again, including after a server restart.
+        key = "model:" + auth.decisionId
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            existing = task.decisions.get(key)
+            if existing in {"ask", "stop"}:
+                if existing != auth.command:
+                    raise Problem(409, "本轮决定已结束，不能更改。")
+                already = True
+            else:
+                already = False
+                if (
+                    task.payload.get("policy") != "cloud"
+                    or task.status != "waiting"
+                    or not task.output.get("turn")
+                ):
+                    raise Problem(409, "没有正在等待的云端决策。")
+                ticket = Ticket.model_validate(task.output["turn"])
+                if ticket.id != auth.decisionId:
+                    raise Problem(409, "预览已过期，请刷新。")
+                if auth.command == "ask":
+                    if existing:
+                        raise Problem(409, "本轮已请求过模型。请刷新或停止，避免重复计费。")
+                    if (
+                        not self.config.cloud_host
+                        or auth.host != self.config.cloud_host
+                        or auth.model != self.config.cloud_model
+                        or auth.preview != ticket.preview
+                        or ticket.feedback.message() != ticket.preview
+                    ):
+                        raise Problem(403, "请核对本次反馈、主机和模型，再确认发送。")
+                    task.decisions = {**task.decisions, key: "claimed"}
+                    task.output = {**task.output, "consulting": True}
+                    append(
+                        db,
+                        task,
+                        "reserved:" + ticket.id,
+                        {"kind": "consult", "message": "本轮状态已获单次外发授权。"},
+                    )
+                else:
+                    task.decisions = {**task.decisions, key: "stopping"}
+        if already:
+            return self.view(sid, identity)
+        if auth.command == "ask":
+            reply = self._meter(
+                "cloud", choose(ticket, "cloud", self.config, transport=self.model_transport)
+            )
+        else:
+            reply = Choice(decisionId=ticket.id, problem="declined", requested=False, durationMs=0)
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            claim = "claimed" if auth.command == "ask" else "stopping"
+            if (
+                task.status != "waiting"
+                or task.decisions.get(key) != claim
+                or (task.output.get("turn") or {}).get("id") != ticket.id
+            ):
+                raise Problem(409, "任务已变更，本次结果未应用。")
+            task.decisions = {**task.decisions, key: auth.command}
+            task.pending = reply.model_dump()
+            task.output = {**task.output, "consulting": False, "turn": None}
+            task.expires = now() + 15000
+            transition(db, task, "queued", "从反馈决策点继续，等待本机校验。")
+        self.dispatch(identity)
+        return self.view(sid, identity)
+
     def recover(self, sid: str, identity: str):
         with self.tx(True) as db:
             task = get_task(db, sid, identity, lock=True)
@@ -268,7 +376,11 @@ class TaskService:
                 return False
             if task.status == "running" and task.expires > now():
                 return False
-            data = AnalysisInput.model_validate(task.payload)
+            policy = task.payload.get("policy", "deterministic")
+            cadence = task.payload.get("cadence", "branch")
+            data = AnalysisInput.model_validate(
+                {k: task.payload[k] for k in ("plan", "curves", "viewport")}
+            )
             pending = task.pending
             task.lease = lease
             task.expires = now() + self.lease_ms
@@ -295,7 +407,7 @@ class TaskService:
 
         try:
             with self.traces.span("running"), tracing_context(enabled=False):
-                result = self._execute(identity, data, pending, cancelled, emit)
+                result = self._execute(identity, data, pending, cancelled, emit, policy, cadence)
         except LeaseLost:
             result = None
         except Exception:
@@ -328,23 +440,36 @@ class TaskService:
             status = result["status"]
             if status in TERMINAL:
                 # Durable results use ordinals; raw signal arrays are not kept after completion.
-                task.payload = {"plan": task.payload["plan"]}
+                task.payload = self._strip_input(task.payload)
             transition(db, task, status, result["message"])
         self.traces.event({"kind": status, "step": result["steps"]})
         return True
 
-    def _execute(self, identity, data, pending, cancelled, emit):
+    def _execute(self, identity, data, pending, cancelled, emit, policy, cadence):
         config = thread_config(identity)
         latest = self.graph.get_state(config)
         ctx = Context(
-            data, limits=Limits(seconds=self.config.timeout_seconds), emit=emit, cancelled=cancelled
+            data,
+            limits=Limits(
+                seconds=self.config.timeout_seconds,
+                max_decisions=self.config.decision_calls,
+                max_tokens=self.config.decision_tokens,
+            ),
+            policy=policy,
+            cadence=cadence,
+            decide=self._local_choice if policy == "ollama" else None,
+            emit=emit,
+            cancelled=cancelled,
         )
         state = latest.values or {}
         ctx.carried = state.get("elapsed", 0)
         if not state:
             start = initial(data)
         elif latest.interrupts:
-            if not pending or (state.get("proposal") or {}).get("id") != pending["decisionId"]:
+            if (
+                not pending
+                or (state.get("turn") or state.get("proposal") or {}).get("id") != pending["decisionId"]
+            ):
                 return state
             start = Command(resume=pending)
         elif latest.next:

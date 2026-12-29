@@ -12,6 +12,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import interrupt
 
+from .decisions import Cadence, Choice, Judgement, Policy, Ticket, project
+from .feedback_model import RESERVE
 from .numeric import Signal
 from .schemas import (
     AnalysisInput,
@@ -36,12 +38,17 @@ class Limits:
     max_retries: int = 1
     max_replans: int = 2
     seconds: float = 60
+    max_decisions: int = 10
+    max_tokens: int = 10_000
 
 
 @dataclass
 class Context:
     data: AnalysisInput
     version: Version = "v3"
+    policy: Policy = "deterministic"
+    cadence: Cadence = "branch"
+    decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
     emit: Callable[[str, dict], None] = lambda key, event: None
     cancelled: Callable[[], bool] = lambda: False
@@ -92,6 +99,8 @@ class State(TypedDict, total=False):
     message: str
     action: str
     duration: float
+    turn: dict | None
+    choices: list[dict]
 
 
 def signature(plan: Plan, strategy: str) -> str:
@@ -117,11 +126,13 @@ def initial(data: AnalysisInput) -> State:
         proposal=None,
         fault="",
         last=None,
+        choices=[],
+        turn=None,
     )
 
 
 def finish(status, message):
-    return {"status": status, "message": message, "route": "end", "proposal": None}
+    return {"status": status, "message": message, "route": "end", "proposal": None, "turn": None}
 
 
 def stopped(reason):
@@ -291,8 +302,160 @@ def snapshot(state: State) -> dict:
     ).model_dump()
 
 
+def needs_choice(state: State, ctx: Context) -> bool:
+    # The first read and normal dependency chain do not require any prediction
+    # in branch mode. Do not let a generated instruction bypass a hard step cap.
+    if state["fault"]:
+        return True
+    next_name = next_tool(state, ctx)
+    if next_name and state["steps"] >= ctx.limits.max_steps:
+        return False
+    if ctx.cadence == "step":
+        return True
+    if next_name == "diagnose_shift":
+        return True
+    if next_name is None:
+        return bool(state["findings"])
+    return bool(state["last"] and state["last"]["failed"])
+
+
+def prepare_turn(state: State, ctx: Context):
+    try:
+        ctx.check(True)
+    except RunStopped as e:
+        return stopped(e.reason)
+    update = {}
+    if not state["fault"] and next_tool(state, ctx) is None:
+        update["snapshots"] = [*state["snapshots"], snapshot(state)]
+        event(ctx, state, "evaluated", "本轮测量已保存，等待选择下一步。")
+    prior = state.get("choices", [])
+    remaining = ctx.limits.max_tokens - sum(
+        c["usage"]["input"] + c["usage"]["output"] for c in prior if c.get("usage")
+    )
+    if len(prior) >= ctx.limits.max_decisions or remaining < RESERVE:
+        return {**update, **finish("review" if update else "failed", "模型决策预算已用完，未继续执行。")}
+    feedback = project(state, ctx.data, ctx.limits.max_retries, ctx.limits.max_replans)
+    ticket = Ticket(
+        id=uuid4().hex,
+        feedback=feedback,
+        preview=feedback.message(),
+        remainingTokens=remaining,
+        remainingMs=max(0, int((ctx.limits.seconds - ctx.elapsed()) * 1000)),
+    )
+    message = (
+        "请核对本次分类反馈，授权云端选择下一步。" if ctx.policy == "cloud" else "本机模型正在选择下一步。"
+    )
+    event(ctx, state, "consult", message, tool=state["tool"])
+    return {
+        **update,
+        "turn": ticket.model_dump(),
+        "message": message,
+        "route": "choose",
+        "status": "waiting",
+        "elapsed": ctx.elapsed(),
+    }
+
+
+def authorize_choice(state: State, ctx: Context, pick: Choice):
+    """Validate effects independently of inference. Never repair a model action into a V3 answer."""
+    action = pick.action
+    next_name = None if state["fault"] else next_tool(state, ctx)
+    complete = not state["fault"] and next_name is None
+    review = (
+        "review" if complete and any(not r.get("error") for r in state["current"]["rows"]) else "failed"
+    )
+
+    def reject(message):
+        return False, finish(review, message)
+
+    if pick.problem or not action:
+        detail = {
+            "invalid": "模型格式或动作无效。",
+            "timeout": "决策超时。",
+            "unmetered": "缺少模型用量。",
+            "unavailable": "模型暂不可用。",
+            "declined": "本次未授权发送。",
+            "budget": "模型预算不足。",
+        }.get(pick.problem, "没有有效决定。")
+        return reject(detail + "已停止，未切换提供方。")
+    if action == "stop" and (state["fault"] or all(r.get("error") for r in state["current"]["rows"])):
+        return True, finish("failed", "模型选择停止，未宣布任务成功。")
+    if action == "stop":
+        return reject("仍有有效测量，不能标记为全部失败。")
+    if action == "review" and complete and review == "review":
+        return True, finish("review", "模型选择保留本轮测量，等待人工复核。")
+    if action == "finish":
+        if complete and not state["findings"] and review == "review":
+            return True, finish("succeeded", "模型选择结束，本机已核验完成条件。")
+        return reject("步骤不完整或存在质量问题，已阻止模型宣布成功。")
+    if state["steps"] >= ctx.limits.max_steps:
+        return reject("已达到工具调用上限。")
+    if state["fault"]:
+        if (
+            action == "retry_tool"
+            and state["fault"] == "transient"
+            and state["retries"] < ctx.limits.max_retries
+        ):
+            return True, {"action": "retry", "route": "replan", "message": "重试临时故障。"}
+        return reject("故障类型或预算不允许这项操作。")
+    if action in {"expand_scope", "lower_threshold", "use_correlation"}:
+        if complete and state["replans"] < ctx.limits.max_replans and propose(state, action):
+            return True, {"route": "replan", "action": action, "message": "本机验证通过，仍需用户确认。"}
+        return reject("缺少对应的可行调整、完整测量或修订预算。")
+    if action == next_name:
+        # The model commits the tool ID. next_tool here is only a guard on
+        # prerequisites. No graph result is sent back to the provider.
+        return True, {"tool": action, "route": "execute", "message": "下一工具满足本机执行条件。"}
+    return reject("工具依赖或观测条件不满足，已阻止此选择。")
+
+
+def choose_next(state: State, runtime: Runtime[Context]):
+    ctx = runtime.context
+    ticket = Ticket.model_validate(state["turn"])
+    # On cloud routes the worker always pauses, even if a local adapter is configured.
+    if ctx.policy == "cloud" or ctx.decide is None:
+        pick = Choice.model_validate(interrupt({"kind": "feedback", **ticket.model_dump()}))
+        ctx.carried += pick.durationMs / 1000
+    else:
+        ctx.check(True)
+        pick = ctx.decide(ticket)
+    if pick.decisionId != ticket.id:
+        raise ValueError("选择与当前反馈不匹配")
+    if pick.requested and not pick.problem:
+        if not pick.usage:
+            pick = pick.model_copy(update={"problem": "unmetered"})
+        elif pick.usage.input + pick.usage.output > ticket.remainingTokens:
+            pick = pick.model_copy(update={"problem": "budget"})
+    if not pick.requested and not pick.problem:
+        pick = pick.model_copy(update={"problem": "invalid"})
+    try:
+        ctx.check(True)
+        accepted, consequence = authorize_choice(state, ctx, pick)
+    except RunStopped as e:
+        accepted, consequence = False, stopped(e.reason)
+    entry = Judgement(
+        **pick.model_dump(), accepted=accepted, applied=consequence["message"], feedback=ticket.feedback
+    )
+    event(
+        ctx,
+        state,
+        "selection",
+        ("已放行" if accepted else "未放行") + " · " + (pick.action or "无动作") + " · " + entry.applied,
+        durationMs=pick.durationMs,
+    )
+    return {
+        "turn": None,
+        "choices": [*state.get("choices", []), entry.model_dump()],
+        "status": "running",
+        "elapsed": ctx.elapsed(),
+        **consequence,
+    }
+
+
 def evaluate(state: State, runtime: Runtime[Context]):
     ctx = runtime.context
+    if ctx.policy != "deterministic" and needs_choice(state, ctx):
+        return prepare_turn(state, ctx)
     if state["fault"]:
         if (
             state["fault"] == "transient"
@@ -318,7 +481,7 @@ def evaluate(state: State, runtime: Runtime[Context]):
     return {**update, **finish("succeeded", "已完成本机分析。")}
 
 
-def propose(state: State) -> Proposal | None:
+def propose(state: State, requested: str | None = None) -> Proposal | None:
     plan = Plan.model_validate(state["plan"])
     issues = [Finding.model_validate(x) for x in state["findings"]]
 
@@ -327,17 +490,23 @@ def propose(state: State) -> Proposal | None:
 
     strategy = state["strategy"]
     options = {}
-    if plan.scope == "viewport" and (targets := affected("truncated", "short_viewport")):
+    if (
+        requested in (None, "expand_scope")
+        and plan.scope == "viewport"
+        and (targets := affected("truncated", "short_viewport"))
+    ):
         kind = "expand_scope"
         plan.scope = "full"
         reason = "当前视口截断峰的侧翼或不足三个采样点。改为全程会重新计算全部可见曲线。"
-    elif state["suggested"] and strategy == "maximum":
+    elif requested in (None, "use_correlation") and state["suggested"] and strategy == "maximum":
         kind = "use_correlation"
         strategy = "correlation"
         options = state["suggested"]
         targets = sorted(int(k) for k in options)
         reason = "最大峰对齐后的重叠质量不足，互相关诊断找到更高的匹配分数。确认后按候选位移重新计算。"
-    elif weak := [f for f in issues if f.code == "weak_peaks" and f.value is not None]:
+    elif requested in (None, "lower_threshold") and (
+        weak := [f for f in issues if f.code == "weak_peaks" and f.value is not None]
+    ):
         kind = "lower_threshold"
         targets = [f.index for f in weak]
         # The machine-generated proposal must be exactly what the user sees
@@ -369,7 +538,7 @@ def replan(state: State, runtime: Runtime[Context]):
             return finish("failed", "工具调用预算不足，已停止。")
         event(ctx, state, "retry", "临时故障，在剩余预算中只重试失败工具。", tool=state["tool"])
         return {"route": "plan", "retries": state["retries"] + 1, "fault": "", "elapsed": ctx.elapsed()}
-    proposal = propose(state)
+    proposal = propose(state, None if state["action"] == "assess" else state["action"])
     if not proposal or state["steps"] >= ctx.limits.max_steps:
         if all(r.get("error") for r in state["current"]["rows"]):
             return finish("failed", "全部曲线均无法测量。")
@@ -454,6 +623,7 @@ def build_graph(saver):
         ("execute", executor),
         ("observe", observe),
         ("evaluate", evaluate),
+        ("choose", choose_next),
         ("replan", replan),
         ("confirm", confirm),
     ):
@@ -466,7 +636,8 @@ def build_graph(saver):
     for node, targets in {
         "plan": ["execute", "evaluate"],
         "execute": ["observe"],
-        "evaluate": ["plan", "replan"],
+        "evaluate": ["plan", "replan", "choose"],
+        "choose": ["execute", "replan"],
         "replan": ["plan", "confirm"],
         "confirm": ["plan"],
     }.items():
@@ -476,8 +647,11 @@ def build_graph(saver):
 
 
 def thread_config(identity: str):
-    return {"configurable": {"thread_id": identity}, "recursion_limit": 160}
+    return {"configurable": {"thread_id": identity}, "recursion_limit": 192}
 
 
 def public_output(state: State) -> dict:
-    return {k: state.get(k) for k in ("steps", "retries", "replans", "snapshots", "proposal")}
+    return {
+        **{k: state.get(k) for k in ("steps", "retries", "replans", "snapshots", "proposal", "turn")},
+        "choices": state.get("choices", []),
+    }

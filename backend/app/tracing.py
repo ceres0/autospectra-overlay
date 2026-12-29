@@ -20,6 +20,8 @@ KEYS = (
     "calls",
 )
 STAGES = {
+    "consult",
+    "selection",
     "planned",
     "observed",
     "replanned",
