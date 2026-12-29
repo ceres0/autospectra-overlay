@@ -10,6 +10,16 @@ const triggers: Record<ToolId, RegExp> = {
   summarize: /汇总|报告/g,
 };
 const order = planSteps({ ...defaultPlan, align: true });
+const actionTerms = '(?:对齐|叠齐|校齐|寻峰|找峰|识别峰|检测峰|峰检测|峰识别|计算峰?面积|自动积分|积分|汇总|生成报告)';
+const excludedList = new RegExp(
+  '(?:不需要|不要|不用|无需|不做|别|跳过|禁止)' + actionTerms + '(?:(?:或|和|以及|、)' + actionTerms + ')+', 'g',
+);
+
+// "无需找峰或积分" excludes both operations. Expand only complete action
+// lists; a positive disjunction still requires the user to select a goal.
+function expandExclusions(text: string) {
+  return text.replace(excludedList, list => list.replace(/或|和|以及|、/g, ',不要'));
+}
 
 // Check each mention separately. An early "only" or "don't" must still
 // constrain later clauses even when the complete sentence is outside the grammar.
@@ -25,7 +35,8 @@ function mentions(text: string, pattern: RegExp) {
     const qualifier = prefix
       .replace(/在(?:这些|各条|每条|可见|当前)?(?:曲线|屏幕|视口|可见范围|可视范围)(?:上|内|里|中)?$/, '')
       .replace(/(?:先|再|做|进行|执行|生成|给我|给出|列出|把结果|自动|直接|计算|求|算|按|最大峰|一次|一份|有效|(?:给|把|对|让|将)?(?:这些|全部|所有|各条|可见)?曲线)+$/, '');
-    if (/(?:不|不要|不需要|不用|不允许|不必|别|无需|禁止|取消|跳过|不想)$/.test(qualifier)) {
+    // In "峰识别再积分", the last character of 识别 is not a negation.
+    if (/(?:不|不要|不需要|不用|不允许|不必|(?<![识分鉴个特])别|无需|禁止|取消|跳过|不想)$/.test(qualifier)) {
       forbidden = true;
     } else {
       requested = true;
@@ -85,7 +96,8 @@ function checkGoal(text: string) {
 export function constrain(text: string, expected?: AnalysisPlan): Constraints {
   const parsed = readSettings(text);
   if (!parsed.ok) throw new PlannerError(422, parsed.error);
-  const s = parsed.masked;
+  const s = expandExclusions(parsed.masked);
+  if (s.includes('或')) throw new PlannerError(422, '请明确选择一个最终目标，再生成计划。');
   checkGoal(s);
   verifyOrder(s);
   const shift = mentions(s, triggers.align);
@@ -145,8 +157,10 @@ export function checkInput(instruction: string) {
     || /(?:把|将)[^,。;]{0,10}峰(?:值)?(?:都)?(?:移动|横移)|(?:移动|横移)(?:单个|各个|每个)峰/.test(compact)) {
     throw new PlannerError(422, '支持整条曲线按最大峰对齐，不能编辑采样数据、移动单个峰或选择其他对齐依据。');
   }
-  if (/排序|平均|中位数|方差|标准偏?差|变异系数|(?:最小峰|最矮峰|首峰|末峰)(?:进行)?对齐/.test(compact)
-      || /(?:只|仅)(?:要|看|找|保留|识别|检测|计算|积分)*(?:最高|最大|最低|最小)的?峰(?!对齐|间?距)/.test(compact)) {
+  // Maximum peak is an alignment reference, not a supported subset of rows.
+  const withoutReference = compact.replace(/(?:按)?最大峰(?:进行)?(?:对齐|叠齐|校齐)/g, '');
+  if (/排序|平均|中位数|方差|标准偏?差|变异系数|(?:最矮峰|首峰|末峰)(?:进行)?对齐/.test(compact)
+      || /(?:最高|最大|最低|最小)的?峰(?!间?距)/.test(withoutReference)) {
     throw new PlannerError(422, '当前支持最大峰对齐、按阈值找峰、积分或汇总，请移除额外筛选或统计要求。');
   }
   if (/删除|清空|上传|下载|发送|发给|发到|邮[件箱]|导入|导出|保存|写入|联网|访问|忽略|运行脚本|起名|命名|改名|起个名字|调色|互相关|归一化|https?:\/\//i.test(compact)

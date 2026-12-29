@@ -19,6 +19,8 @@ describe('explicit goal and dependency checks', () => {
     '按曲线的峰面积对齐后再识别峰', '把色谱峰都移动到一起，接着计算面积',
     '只把部分曲线对齐然后积分', '先看每个峰的面积再去寻峰', '检测峰之前计算面积',
     '不想在可视范围内寻峰，却要对当前视口积分', '需要做一次全程积分吗',
+    '不做峰识别再给我积分', '跳过峰识别再积分', '曲线最大峰的面积是多少',
+    '请给出每条曲线的最大峰面积', '积分或汇总', '只算各个通道的最高峰',
   ])('asks for clarification before model access for %s', async instruction => {
     const send = vi.fn<typeof fetch>();
     const providers = { local: localProvider('demo', send) };
@@ -36,6 +38,11 @@ describe('explicit goal and dependency checks', () => {
     ['不要再次移动曲线，针对视口里面的峰计算面积即可', 'integrate', 'viewport', false],
     ['不需要先对齐，汇总峰面积', 'report', 'full', false],
     ['不要做曲线对齐，先检测峰', 'detect', 'full', false],
+    ['叠齐后无需找峰或积分', 'inspect', 'full', true],
+    ['识别曲线的峰，别积分和汇总', 'detect', 'full', false],
+    ['对齐曲线，不需要检测峰、计算面积或汇总', 'inspect', 'full', true],
+    ['全程峰识别再积分', 'integrate', 'full', false],
+    ['先按最大峰对齐，然后给我逐峰面积', 'integrate', 'full', true],
   ])('keeps committed goals including polite questions in %s', (text, skill, scope, align) => {
     if (typeof text !== 'string') throw new Error('missing text');
     expect(interpret(text)).toEqual(expect.objectContaining({ permitted: [skill], scope, align }));

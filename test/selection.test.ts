@@ -14,6 +14,24 @@ const answer = (name: string, args = '{}') => Response.json({ choices: [{
 }] });
 
 describe('frozen evaluation suites', () => {
+  it('keeps whole linguistic families on one side and never recycles the original 133 prompts', async () => {
+    const dev = await loadSuite('blind');
+    const holdout = await loadSuite('transfer');
+    const families = new Set(dev.cases.map(t => t.family));
+    expect(families.size).toBe(24);
+    expect(new Set(holdout.cases.map(t => t.family)).size).toBe(24);
+    expect(holdout.cases.some(t => families.has(t.family))).toBe(false);
+    expect(holdout.cases.filter(t => t.multiStep)).toHaveLength(16);
+    const combined = [...selectCases('all'), ...dev.cases, ...holdout.cases];
+    const canonical = (text: string) => text.normalize('NFKC').replace(/[\s,;。?、!]/g, '');
+    expect(new Set(combined.map(t => canonical(t.text))).size).toBe(229);
+    for (const cohort of [dev, holdout]) {
+      expect(cohort.cases.filter(t => t.expected)).toHaveLength(24);
+      expect(cohort.cases.filter(t => t.group === 'ambiguous')).toHaveLength(12);
+      expect(cohort.cases.filter(t => t.group === 'incompatible')).toHaveLength(12);
+    }
+  });
+
   it('keeps the historical 133 separate, pins questions and labels and balances the development suite', async () => {
     const { cases } = await loadSuite('blind');
     const all = selectCases('all');
