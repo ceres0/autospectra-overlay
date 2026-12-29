@@ -69,6 +69,20 @@ describe('explicit local rules', () => {
 });
 
 describe('structured Ollama planner', () => {
+  it.each([
+    '只检测峰并同时计算面积', '对齐完不要再对齐', '只读取，另外给一份汇总',
+    '禁止识别峰，再算峰面积', '仅做积分并且汇总',
+  ])('rejects contradictory clauses before calling the model: %s', async instruction => {
+    await expect(local(instruction)).rejects.toMatchObject({ status: 422 });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('does not invent peak detection for an alignment-only request', async () => {
+    mockChat({ supported: true, ...defaultPlan, scope: 'viewport', align: true, skill: 'detect' });
+    await expect(local('对当前视口做一次对齐就行')).rejects.toMatchObject({ status: 502 });
+    mockChat({ supported: true, ...defaultPlan, align: true, skill: 'detect' });
+    await expect(local('先对齐，再帮忙检测曲线上的峰，不要积分')).resolves.toMatchObject({ skill: 'detect' });
+  });
   it('selects one skill in automatic mode and binds explicit parameters locally', async () => {
     const providers = { local: localProvider('qwen2.5:1.5b') };
     const task: PlanRequest = { mode: 'auto', instruction: '想知道屏幕里有哪些峰，突出度 9%，峰距 0.05' };

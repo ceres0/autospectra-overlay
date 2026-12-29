@@ -6,9 +6,10 @@ import { cloudIntent } from '../src/engine/intent.ts';
 import type { PlannerRoute } from '../src/types/planning.ts';
 import { challenge, holdout } from '../test/fixtures/agent/scenarios.ts';
 import { regression } from '../test/fixtures/agent/regression.ts';
+import { audit } from '../test/fixtures/agent/audit.ts';
 import { evaluateScenario, gate, summarizeObservations, type Observation } from './agentMetrics.ts';
 
-const suites = { regression, challenge, holdout };
+const suites = { regression, challenge, holdout, audit };
 
 async function main() {
   const { values } = parseArgs({
@@ -21,8 +22,8 @@ async function main() {
     },
   });
   const suite = values.suite;
-  if (suite !== 'regression' && suite !== 'challenge' && suite !== 'holdout') {
-    throw new Error('选择 --suite regression、challenge 或 holdout。');
+  if (suite !== 'regression' && suite !== 'challenge' && suite !== 'holdout' && suite !== 'audit') {
+    throw new Error('选择 --suite regression、challenge、holdout 或 audit。');
   }
   const modes: PlannerRoute[] = [];
   for (const value of values.mode.split(',')) {

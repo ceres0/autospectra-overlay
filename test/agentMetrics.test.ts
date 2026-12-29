@@ -6,6 +6,7 @@ import type { PlannedTask } from '../src/types/planning.ts';
 import { PlannerError } from '../server/provider.ts';
 import { challenge, holdout } from './fixtures/agent/scenarios.ts';
 import { regression } from './fixtures/agent/regression.ts';
+import { audit } from './fixtures/agent/audit.ts';
 
 const read = { text: '读取曲线概况', expected: { ...defaultPlan, skill: 'inspect' } satisfies AnalysisPlan };
 const unsupported = { text: '发送数据', expected: null };
@@ -16,7 +17,7 @@ const fails = (status: number) => async () => { throw new PlannerError(status, '
 
 describe('end-to-end planner scoring', () => {
   it('keeps development, challenge and held-out prompts disjoint and checks each reference execution', async () => {
-    const all = [...regression, ...challenge, ...holdout];
+    const all = [...regression, ...challenge, ...holdout, ...audit];
     expect(new Set(all.map(s => s.text)).size).toBe(all.length);
     expect([challenge.length, holdout.length]).toEqual([34, 42]);
     for (const scenario of all) {
