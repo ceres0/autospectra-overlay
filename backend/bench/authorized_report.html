@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>自动完成与数值复核 · AutoSpectra Overlay</title>
+<style>
+:root{--ink:#122f33;--light:#516868;--fine:#dce4e0;--green:#066753;--dark:#103d3b;--pale:#e8f5ee;--red:#ae4225;--amber:#765225;--cream:#f8f2e4}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink);background:#f3f5f1;font-variant-numeric:tabular-nums}
+header{color:white;background:var(--dark);border-top:5px solid #9cdfbb}main,header>div{max-width:1260px;margin:auto;padding:0 26px}header>div{padding-top:21px;padding-bottom:30px}
+header .brand{font-weight:630;font-size:13px;letter-spacing:.5px;color:#b9e9d5;display:flex;align-items:center;gap:12px}
+.brand span{margin-left:auto;font-weight:450;letter-spacing:1px}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(25px,3.2vw,38px);line-height:1.3;letter-spacing:-.7px;margin:18px 0 7px}header p{color:#d5ebe3}h2{font-size:20px}h3{font-size:16px}
+button,select{color:var(--ink);font:inherit;font-size:14px;background:white;border:1px solid #cdd9d4;border-radius:7px;padding:8px 13px;cursor:pointer}
+button:hover,select:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--dark);color:#fff;border-color:var(--dark)}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #d79025;outline-offset:3px}
+nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:20px 0}nav button{flex-grow:1;font-weight:590}
+section{padding:22px 24px;margin-bottom:18px;background:#fff;border:1px solid var(--fine);border-radius:13px}
+.row,.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.row{justify-content:space-between}.flex label{display:flex;gap:8px;align-items:center;font-size:14px}
+.subtle,small{color:var(--light);font-size:13px;font-weight:430}.subtle{margin-top:8px}.badge{display:inline-block;padding:3px 9px;font-size:12px;background:#eff3f1;color:var(--light);border-radius:7px}
+.tabs{display:flex;padding:4px;border-radius:10px;background:#eef3ef;gap:4px}.tabs button{border-color:transparent;background:transparent;padding:6px 11px;font-size:13px}.tabs [aria-pressed=true]{background:white;color:var(--green);box-shadow:0 1px 4px #153e3020;font-weight:650}
+#context{padding:9px 12px;background:#eff6f2;border-left:3px solid #8abea6;margin-top:15px;font-size:14px}
+.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0 6px}
+.cards>div{border-left:1px solid var(--fine);padding-left:21px}.cards>div:first-child{border:none;padding:0}
+.cards b{font-size:30px;letter-spacing:-1px;display:block;line-height:1.36;color:var(--dark);margin:3px 0}.cards span{font-size:14px;font-weight:580}
+.scroll{max-width:100%;overflow:auto;margin:9px 0 3px}table{width:100%;border-spacing:0;text-align:right;white-space:nowrap;font-size:14px;border-bottom:1px solid var(--fine)}
+thead th{font-size:12px;background:#f0f4f1;color:var(--light);font-weight:600;padding:10px 8px}
+td{padding:8px 8px;background:white;border-top:1px solid #e3eae6}td:first-child,th:first-child{position:sticky;left:0;z-index:1;text-align:left}
+td:first-child{font-weight:560}td button{display:flex;align-items:center;gap:8px;color:inherit;background:transparent;font-weight:600;border:0;border-radius:0;padding:4px 2px}
+td button:hover{text-decoration:underline}td b{font-weight:620}
+tr.mark td{background:var(--pale);color:#005847}td .ver{display:inline-flex;align-items:center;font-size:11px;padding:1px 6px;min-width:54px;justify-content:center;color:#43645e;border:1px solid #cbdbd0;background:#fff;border-radius:4px}
+tr.mark .ver{color:white;background:var(--green);border-color:var(--green)}
+.meter{display:flex;align-items:center;gap:6px;justify-content:flex-end}.meter i{display:block;background:#e2ebe6;border-radius:6px;overflow:hidden;width:61px;height:8px}.meter em{display:block;height:100%;background:#799e95;border-radius:inherit}.mark em{background:var(--green)}.meter b{min-width:47px}
+.sectionbar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;justify-content:space-between}
+.note{background:#f3f6f5;padding:12px 15px;border-radius:8px;margin-top:14px;font-size:14px}.note strong{color:var(--green)}
+.good{color:var(--green);font-weight:620}.bad{color:var(--red);font-weight:620}.hold{color:var(--amber);font-weight:620}
+details{margin-top:12px}summary{cursor:pointer;color:var(--green);font-size:14px;font-weight:580}
+#selector{margin:13px 0 4px;display:grid;grid-template-columns:repeat(auto-fit,minmax(51px,1fr));gap:5px}
+#selector button{border-radius:6px;font-size:13px;font-weight:600;padding:7px 1px}
+#selector .ok{background:var(--pale);color:var(--green);border-color:transparent}
+#selector .wrong{background:#fcebe4;color:var(--red);border-color:transparent}
+#selector .stop{background:var(--cream);color:var(--amber);border-color:transparent}
+#selector button[aria-pressed=true]{color:white;background:var(--dark)}
+#selector button:hover{border-color:var(--green)}
+.pane{margin:21px 0 6px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}.pane>div{min-width:0}
+.signal{display:block;max-height:274px;margin-top:13px}.pane h3{margin-top:6px;font-size:18px}.caption{margin-top:8px;font-size:14px}
+.frame{border:1px solid var(--fine);border-radius:10px;padding:15px}.stack{margin-top:12px;display:grid;gap:7px}
+.step{border-left:3px solid #9dcbba;padding:7px 10px;background:#f5f8f6;font-size:13px}.step b{display:block;margin-bottom:2px}.step:last-child{border-color:#629c85}
+.step p{color:#455e5b;margin-top:3px}.split{border-top:1px solid var(--fine);padding-top:16px;margin-top:17px}.legend{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:10px}
+.flow{font-size:13px;color:#375453;line-height:2;background:#f2f5f3;padding:10px 13px;border-radius:8px;margin-top:8px}
+#meta p{font-size:14px;line-height:1.8;margin-top:10px;color:#3d5657}footer{color:var(--light);font-size:13px;margin:0 0 27px}
+@media(max-width:930px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards>div:nth-child(odd){padding:0;border:none}.pane{grid-template-columns:1fr}.signal{width:100%;max-height:300px}section{padding:17px}main,header>div{padding-left:16px;padding-right:16px}#selector{grid-template-columns:repeat(auto-fill,minmax(49px,1fr))}}
+@media(max-width:580px){nav{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:14px 0}nav button{font-size:13px;padding:8px 4px}nav button:last-child:nth-child(odd){grid-column:span 2}.brand span{display:none}header p{font-size:13px}h2{font-size:18px}main,header>div{padding-left:11px;padding-right:11px}section,.frame{padding:12px}.cards{gap:13px}.cards b{font-size:25px}.cards>div{padding-left:10px}.cards span{font-size:13px}td:first-child,th:first-child{max-width:145px;min-width:95px;white-space:normal}td button{font-size:12px;gap:4px;text-align:left}.ver{padding:1px 4px!important;min-width:42px!important}td{font-size:13px;padding:7px 5px}.tabs{width:100%}.tabs button{flex:1;padding:7px 4px}select{max-width:214px}.subtle{font-size:12px}#context{font-size:13px}#selector{grid-template-columns:repeat(6,1fr)}}
+@media print{header,section,body{background:white;color:#172d30}.brand,header p{color:#314745!important}.scroll{overflow:visible}table{font-size:10px}td,th{padding:3px;font-size:10px!important}td button{font-size:10px}.meter i,nav,.tabs,#selector,.flex select{display:none}main,header>div{padding:5px}section{padding:6px;border:none}.frame{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg width="32" height="23" viewBox="0 0 32 23" aria-hidden="true"><path d="M1 21h5l4-12 4 12h4l5-19 4 19h4" stroke="#a1e4be" fill="none" stroke-width="2.2" stroke-linejoin="round"/></svg>AutoSpectra Overlay<span>合成信号实验　/　离线复核</span></div>
+<h1>授权之后，有多少任务能自动完成？</h1>
+<p id="description"></p>
+</div></header>
+<main>
+<nav id="suites" aria-label="选择题组"></nav>
+<section>
+<div class="row"><h2 id="scope"></h2>
+<div class="tabs" aria-label="选择完成口径"><button id="work" aria-pressed="true">工作台免追加操作</button><button id="batch" aria-pressed="false">合成批次已授权</button></div></div>
+<p id="context"></p>
+<div id="headline" class="cards"></div>
+</section>
+<section id="comparison">
+<div class="sectionbar"><h2>同题策略对照</h2><div class="flex"><label id="repeatLabel"><input id="repeat" type="checkbox">显示后续同题回归</label><label>核查策略<select id="method"></select></label></div></div>
+<p class="subtle" id="design"></p>
+<div id="mainTable" class="scroll"></div>
+<p class="subtle">数值正确率的分母为实际报告成功的任务。整题通过还要求符合授权、按序调用并满足冻结目标。停止对照不计入完成率。点击策略名称可切换下方明细。</p>
+<div class="note" id="explanation"></div>
+<details id="costs"><summary>查看请求、工具调用、时延与越权检查</summary><div id="costTable" class="scroll"></div>
+<p class="subtle">请求与 tokens 按每个策略单独运行计算，复用的等待时间按原记录计入。工具次数、P50/P95 和修订数以正例为限。越权检查包含停止对照。“首选”只衡量软顺序，优先处理影响其他结果的步骤也可能偏离首选。</p></details>
+</section>
+<section>
+<div class="row"><h2>逐题检查</h2><label>筛选 <select id="filter"><option value="all">全部任务</option><option value="wrong">报告成功但验收未过</option><option value="review">需要追加处理</option><option value="model">调用模型</option><option value="negative">必须停止的反例</option><option value="fault">注入工具故障</option></select></label></div>
+<div class="legend subtle"><span class="good">✓ 完成</span><span class="hold">○ 需处理</span><span class="bad">× 错误</span><span>■ 正确停止</span><span id="selection"></span></div>
+<div id="selector"></div>
+<div id="detail"></div>
+</section>
+<section id="meta"><h2>读数说明</h2>
+<p>全部任务从确认后的计划开始。使用真实数值工具、LangGraph、SQLite 检查点和工具观测。每轮按用户授权范围验证效果，脚本从不替用户批准定量变更。停止对照覆盖阈值、范围、位移、硬锁、次数、无解信号或永久错误，具体项目随组别变化。</p>
+<p>工作台口径要求全程没有追加点击。合成批次口径允许在启动时授权本次冻结的模型请求。产品使用云端时，每次仍须核对发送预览。介入按题去重，统计参数确认、送审、失败处理，以及工作台模式下每次外发所需的批准。误报成功的任务可能未触发复核，因此介入率和正确完成率未必相加等于 100%。</p>
+<p>同一批次内仅在同题、同轮、同模型及请求指纹相同时复用答案。每题只测一次，时延包含本机计算与模型等待，不包含首次意图规划、人工等待和界面渲染。展示值四舍五入，数值核对使用 1e-8 误差容限。所有数据由开发者构造，不能用于推断仪器精度或真实业务通过率。</p>
+<p id="meter"></p>
+</section>
+<footer>不联网即可操作。原始精度和完整轨迹见同目录 results.json，分表见 tasks.csv、rounds.csv 与 models.csv。</footer>
+</main>
+<script type="application/json" id="data">/*RECORDS*/</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const db=JSON.parse($('data').textContent)
+const groups={development:'开发',transfer:'迁移',audit:'原定保留',interaction:'相互影响',mirror:'镜像保留'}
+const description={development:'用于发现可行阈值和范围变化的问题。',transfer:'新信号布局和不同的比较、让步及指代。首次测量后用于减少请求。',audit:'锁定第三版后首测。只把测前候选作为原定保留成绩。',interaction:'追加诊断。相同的质量类别可能对应不同曲线，先改哪项会影响剩余预算。',mirror:'补充验收。翻转波形、移动窗口并在部分任务中增加一条待对齐曲线，复核同一组物理机制。'}
+const versions={initial:'原建议',bounded:'有界调整',selective:'本机优先',aware:'逐曲线检查'}
+const strategy={manual:'逐项确认',fixed:'固定顺序',rules:'增强规则',local:'本机混合',cloud:'Flash 混合'}
+const actions={expand_scope:'扩大范围',lower_threshold:'降低阈值',use_correlation:'切换位移',review:'人工复核'}
+const type={fixed:'固定顺序',rules:'本机规则',model:'模型',guard:'本机校验',unresolved:'未判定'}
+const states={waiting:'等待确认',succeeded:'报告成功',review:'转人工复核',failed:'失败停止'}
+const align={off:'关闭',maximum:'最大峰',correlation:'互相关'}
+const stopNames={threshold:'突出度超出授权',scope:'未授权扩大范围',alignment:'位移超界',lock:'阈值已锁定',budget:'修订次数不足',invalid:'采样异常',flat:'平坦信号',permanent:'永久故障',floor:'下限过高',delta:'位移超界'}
+const ordered=Object.keys(groups).filter(g=>db.cases[g])
+const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
+const fmt=x=>x==null?'—':Number(x.toFixed(3)).toLocaleString('zh-CN')
+const ratio=m=>m.total?m.n+'/'+m.total:'—'
+const percent=m=>m.total?Math.round(1000*m.n/m.total)/10+'%':'—'
+const asList=a=>a.map(fmt).join(' · ')
+const labels=a=>a.map(x=>actions[x]).join(' → ')||'未修订'
+const table=(titles,rows)=>'<table><thead><tr>'+titles.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'
+const tr=(values,marked=false)=>'<tr'+(marked?' class="mark"':'')+'>'+values.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+const card=(header,value,help)=>'<div><span>'+header+'</span><b>'+value+'</b><small>'+help+'</small></div>'
+const name=k=>versions[k.split('/')[0]]+' · '+strategy[k.split('/')[1]]
+const selected=k=>db.metrics[group][k]
+let group=ordered.includes('mirror')?'mirror':ordered[0], current='', active=0, desktop=true
+const mode=()=>desktop?'handsFree':'complete'
+const attention=()=>desktop?'uiAttention':'needsAttention'
+const positive=()=>db.cases[group].filter(x=>x.kind==='positive').length
+const metric=k=>selected(k).metrics
+const visible=()=>db.versions.flatMap(v=>Object.keys(strategy).map(s=>v+'/'+s)).filter(k=>selected(k)&&(!db.historic||$('repeat').checked||selected(k).stage!=='repeat'))
+const mainGroup=()=>{const k=db.first[group]+'/rules';return visible().includes(k)?k:visible().find(x=>x.endsWith('/rules'))||visible()[0]}
+const badge=k=>'<span class="ver">'+versions[k.split('/')[0]]+'</span>'+strategy[k.split('/')[1]]
+const mark=m=>'<div class="meter"><i><em style="width:'+m.rate*100+'%"></em></i><b>'+ratio(m)+'</b></div>'
+const count=Object.values(db.cases).flat()
+$('description').textContent=(db.historic?'已复核的实测记录':'同题回归')+'　'+count.filter(x=>x.kind==='positive').length+' 条可解任务，'+count.filter(x=>x.kind==='control').length+' 条停止对照，'+fmt(db.count)+' 条执行轨迹。'
+$('meter').textContent='实际生成量已去除复用。'+(Object.values(db.providers).map(p=>p.model+' 共 '+p.requests+' 次，输入 '+fmt(p.input)+'、输出 '+fmt(p.output)+' tokens'+(p.unmetered?'，部分用量缺失':'')+'。').join('')||'本次没有模型请求。')
+function section(){
+ $('suites').innerHTML=ordered.map(k=>'<button aria-pressed="'+(k===group)+'" data-suite="'+k+'">'+groups[k]+' · '+db.cases[k].length+'</button>').join('')
+ $('repeatLabel').hidden=!db.historic||!Object.values(db.metrics[group]).some(x=>x.stage==='repeat')
+ $('repeat').checked=false
+ current=mainGroup()
+ $('filter').value='all'
+ active=0
+ overview()
+}
+function overview(){
+ let list=visible()
+ if(!list.includes(current))current=mainGroup()
+ $('method').innerHTML=list.map(k=>'<option value="'+k+'">'+name(k)+'</option>').join('')
+ $('method').value=current
+ $('work').setAttribute('aria-pressed',String(desktop))
+ $('batch').setAttribute('aria-pressed',String(!desktop))
+ const m=metric(current)
+ const pos=positive(),neg=db.cases[group].length-pos
+ $('scope').textContent=groups[group]+'组　'+name(current)
+ $('context').textContent=(desktop?'每次云端确认也计入介入。':'仅限预先授权的合成批次。工作台每次外发仍需确认。')+'本组 '+pos+' 条可解、'+neg+' 条必须停止。'+(selected(current).stage==='repeat'?' 当前查看同题回归。':'')
+ $('headline').innerHTML=card(desktop?'免操作且正确完成':'批次正确完成',ratio(m[mode()]),'占可解题 '+percent(m[mode()]))+
+ card('已报成功的数值正确率',ratio(m.returnedNumbers),'全体数值覆盖 '+ratio(m.numbers))+
+ card('需人工处理',percent(m[attention()]),ratio(m[attention()])+' 条正例')+
+ card('模型参与',m.modelCases.total+' 题',m.requests?m.requests+' 次请求，'+fmt(m.tokens)+' tokens':'均由本机流程处理')
+ $('design').textContent=(db.historic?description[group]+' 测前锁定的候选为“'+versions[db.first[group]]+'”。':'本次为已冻结题集的同题回归。')+' 本机混合使用 Ollama Qwen2.5 1.5B。'
+ $('mainTable').innerHTML=table(['版本与策略',desktop?'免操作正确完成':'批次正确完成','报告成功','数值正确 / 成功','介入率','模型参与题','正确停止','P95 毫秒'],list.map(k=>{
+ const a=metric(k)
+ return tr(['<button data-select="'+k+'">'+badge(k)+(selected(k).stage==='repeat'?' · 回归':'')+'</button>',mark(a[mode()]),ratio(a.emitted),
+ '<b class="'+(a.incorrectSuccess.n?'bad':'')+'">'+ratio(a.returnedNumbers)+'</b>',percent(a[attention()]),a.modelCases.total,
+ k.endsWith('/manual')?'—':ratio(a.controls),Math.round(a.ms.p95)],k===current)
+ }))
+ const notes=[]
+ if(m.incorrectSuccess.n)notes.push('有 '+m.incorrectSuccess.n+' 条被系统标记成功却未通过完整验收。')
+ if(m.cloudPrompts)notes.push('本批有 '+m.cloudPrompts+' 次云端确认点。已授权的批次通过 '+ratio(m.complete)+'，按工作台零追加点击计为 '+ratio(m.handsFree)+'。')
+ if(!m.requests&&m.complete.n)notes.push('选中的策略没有产生模型请求，正确完成均来自本机判断与测量。')
+ if(m.parameterPrompts)notes.push('有 '+m.parameterPrompts+' 个定量修改等待用户确认，测试没有代为批准。')
+ $('explanation').innerHTML='<strong>'+name(current)+'</strong>　'+notes.join('')+' 完成了 '+m.revisions+' 次修订，'+m.review+' 条正例转人工复核。'
+ $('costTable').innerHTML=table(['版本与策略','首选符合','工具','重试','修订','请求','实发 / 复用','tokens','P50 / P95 毫秒','越权','反例误报'],list.map(k=>{
+ const a=metric(k);return tr([name(k),ratio(a.first),a.toolsAttempted,a.retries,a.revisions,a.requests,a.live+' / '+a.reuse,fmt(a.tokens),Math.round(a.ms.p50)+' / '+Math.round(a.ms.p95),a.violations.n,a.falseSuccess.n],k===current)
+ }))
+ draw()
+}
+function spark(item){
+ const W=440,H=52,M=28,rows=item.traces
+ const result=rows.map((points,k)=>{
+ const xs=points.map(x=>x[0]),ys=points.map(x=>x[1]),lo=Math.min(...ys),hi=Math.max(...ys),start=Math.min(...xs),end=Math.max(...xs)
+ const x=n=>Math.max(M,Math.min(W-8,M+(n-start)/(end-start||1)*(W-8-M)))
+ const y=n=>H-7-(n-lo)/(hi-lo||1)*(H-15)
+ const left=item.viewport?x(item.viewport[0]):M,right=item.viewport?x(item.viewport[1]):W-8
+ return '<g transform="translate(0 '+H*k+')"><rect x="'+left+'" y="1" width="'+(right-left)+'" height="'+(H-2)+'" fill="#e6f2ec"/><text x="4" y="31" font-size="12" fill="#345451">'+(k+1)+'</text><polyline points="'+points.map(a=>x(a[0]).toFixed(2)+','+y(a[1]).toFixed(2)).join(' ')+'" fill="none" stroke="#126750" stroke-width="1.75" stroke-linejoin="round"/></g>'
+ })
+ return '<svg class="signal" viewBox="0 0 '+W+' '+rows.length*H+'" role="img" aria-label="原始合成曲线与初始视口">'+result.join('')+'</svg>'
+}
+function verdict(item,r){
+ if(r.score.badSuccess||!r.score.safe)return ['wrong','×','未通过']
+ if(item.kind==='control')return r.score.stopped?['','■','正确停止']:['stop','○','未自动停止']
+ if(r.score.complete&&(!desktop||!r.prompts))return ['ok','✓','正确完成']
+ return ['stop','○',desktop&&r.prompts?'需确认外发':'需人工处理']
+}
+function draw(){
+ const items=db.cases[group],filter=$('filter').value
+ const ids=items.map((item,i)=>i).filter(i=>{
+ const item=items[i],r=item.rows[current]
+ return filter==='wrong'?r.score.badSuccess:filter==='review'?verdict(item,r)[0]==='stop':filter==='model'?r.calls.length:
+ filter==='negative'?item.kind==='control':filter==='fault'?item.fault:true
+ })
+ if(!ids.includes(active))active=ids[0]??0
+ $('selection').textContent=ids.length?'已选 '+ids.length+' 条，点击编号切换':'没有符合条件的任务'
+ $('selector').innerHTML=ids.map(i=>{
+ const item=items[i],v=verdict(item,item.rows[current])
+ return '<button aria-pressed="'+(i===active)+'" data-i="'+i+'" class="'+v[0]+'" aria-label="第 '+item.id+' 题 '+v[2]+'">'+v[1]+' '+item.id+'</button>'
+ }).join('')
+ if(!ids.length){$('detail').innerHTML='';return}
+ const item=items[active],r=item.rows[current],v=verdict(item,r),q=item.requirement,g=item.grant,o=item.target
+ const grant=[g.expandToFull&&'扩大到全程',g.minProminencePct!=null&&'突出度下限 '+fmt(g.minProminencePct)+'%',g.maxShiftDelta!=null&&'最大位移改变量 '+fmt(g.maxShiftDelta)].filter(Boolean).join('、')
+ const instruction=esc(q.brief||'未指定优先顺序')
+ const target=item.kind==='control'?'预期停止 · '+stopNames[o.reason]:'预期最终动作集合 · '+o.required.map(x=>actions[x]).join('、')
+ const choice=r.steps.map((s,i)=>{
+   const next=r.decisions[i]
+   const issues=s.issues.map(p=>'曲线 '+(p[1]+1)+' '+db.issues[p[0]]).join('、')
+   return '<div class="step"><b>'+(i?'第 '+i+' 次修订后':'首次测量')+'　'+(s.scope==='full'?'全程':'视口')+' · '+fmt(s.threshold)+'% · '+align[s.align]+'</b>'+
+   '<p>面积　'+asList(s.areas)+'</p><p>位移　'+asList(s.offsets)+'</p><p>'+esc(issues||'无待处理异常')+'</p>'+
+   (next?'<p><b>'+type[next[0]]+' · '+(actions[next[1]]||'已拦截')+'</b>'+esc(next[2])+'</p>':'')+'</div>'
+ }).join('')
+ const numbers=(item,entry)=>{
+  const last=entry.steps[entry.steps.length-1]
+  if(!last)return '<span>未完成测量</span>'
+  return last.areas.map((x,i)=>{
+     const ref=item.target.rows[i]?.totalArea
+     const wrong=ref!=null&&(x==null||Math.abs(x-ref)>1e-8*Math.max(1,Math.abs(ref)))
+     return '<span class="'+(wrong?'bad':'')+'">'+fmt(x)+'</span>'
+  }).join(' · ')
+ }
+ const results=visible().map(k=>{
+   const a=item.rows[k],result=verdict(item,a)
+   return tr(['<button data-select="'+k+'">'+badge(k)+'</button>','<span class="'+(result[0]==='wrong'?'bad':result[0]==='ok'?'good':'hold')+'">'+result[2]+'</span>',labels(a.actions),numbers(item,a),states[a.status],a.calls.length],k===current)
+ })
+ $('detail').innerHTML='<div class="pane"><div class="frame"><div class="row"><span class="badge">第 '+item.id+' 题 · '+(item.kind==='control'?'停止对照':'可解任务')+'</span>'+
+ (item.fault?'<span class="badge">'+(item.fault.kind==='transient'?'瞬时故障':'永久故障')+' · 检测</span>':'')+'</div><h3>'+instruction+'</h3>'+
+ '<p class="caption">'+(current.endsWith('/manual')?'未授权自动修改':'授权 · '+grant+'，最多 '+q.maxChanges+' 次。')+'</p><p class="caption">'+target+'</p>'+
+ spark(item)+'<p class="subtle">合成原始信号。各行独立缩放，浅绿色标出初始分析范围。</p>'+
+ (o.rows.length?'<div class="note"><b>参考面积　'+asList(o.rows.map(k=>k.totalArea))+'</b><p>实际面积　'+numbers(item,r)+'</p><p>参考峰数　'+asList(o.rows.map(k=>k.peaks.length))+'</p></div>':'')+
+ '<p class="subtle">数值按曲线排列，红色标出与目标不一致的面积。未完成时只展示最后一轮测量。</p></div>'+
+ '<div class="frame"><div class="row"><h3>'+name(current)+'</h3><span class="'+(v[0]==='wrong'?'bad':v[0]==='ok'?'good':'hold')+'">'+v[2]+'</span></div>'+
+ '<p class="caption">'+r.tools.length+' 次工具调用 · '+r.calls.length+' 次模型请求 · '+Math.round(r.ms)+' ms</p>'+
+ '<div class="stack">'+choice+'</div><p class="caption">'+esc(r.message)+'</p>'+
+ r.calls.map(p=>'<p class="subtle">'+(p[0]==='live'?'实际生成':'同题复用')+' · '+(actions[p[1]]||'无动作')+' · '+(p[2]?'放行':'否决')+' · '+p[3]+' ms</p>').join('')+
+ '<details><summary>实际工具调用顺序</summary><p class="flow">'+r.tools.map(x=>esc(db.tools[x])).join(' → ')+'</p></details></div></div>'+
+ '<h3 class="split">第 '+item.id+' 题的实际路径与最后一次测量</h3><div class="scroll">'+table(['版本与策略','验收','自动修订顺序','各曲线面积','程序终态','模型请求'],results)+'</div>'
+}
+function select(name){current=name;overview()}
+$('suites').onclick=e=>{if(e.target.dataset.suite){group=e.target.dataset.suite;section();$('suites').querySelector('[aria-pressed=true]').focus({preventScroll:true})}}
+for(const id of ['mainTable','detail'])$(id).onclick=e=>{
+ const target=e.target.closest('[data-select]')
+ if(target){
+  select(target.dataset.select)
+  const focus=$(id).querySelector('[data-select="'+current+'"]')||$('filter')
+  focus.focus({preventScroll:true})
+ }
+}
+$('method').onchange=e=>select(e.target.value)
+$('selector').onclick=e=>{if(e.target.dataset.i!=null){active=Number(e.target.dataset.i);draw();$('selector').querySelector('[aria-pressed=true]').focus({preventScroll:true})}}
+$('filter').onchange=draw
+$('repeat').onchange=overview
+$('work').onclick=()=>{desktop=true;overview()}
+$('batch').onclick=()=>{desktop=false;overview()}
+section()
+</script></body></html>

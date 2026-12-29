@@ -47,6 +47,14 @@ def main():
         raise TimeoutError(f"Task did not reach {target}")
 
     assert call("/healthz")["tasks"]
+    # The client runs outside the containers. Submit only the frozen synthetic signal;
+    # keep the expected outcomes on this side of the service boundary.
+    case = json.loads((Path(__file__).parent / "fixtures" / "authorized_audit.json").read_text())[12]
+    assert case["id"] == 13 and not case["fault"] and case["recovery"]["maxChanges"] == 3
+    automatic = {k: case[k] for k in ("analysis", "recovery", "grant")}
+    automatic.update(
+        requestId="scoped-stack-13", confirmLocal=True, policy="deterministic", cadence="hybrid"
+    )
     if args.phase in {"all", "enqueue"}:
         plan = call("/api/v1/plan", {"mode": "smart", "instruction": "全程积分并汇总，最小突出度 50%"})
         assert plan["plan"] == BASE
@@ -65,11 +73,16 @@ def main():
         assert call(path, body)["id"] == job["id"]
         assert job["status"] in {"queued", "running", "waiting"}
         url = path + "/" + job["id"]
+        scoped = call(path, automatic)
+        direct = path + "/" + scoped["id"]
+        assert call(path, automatic)["id"] == scoped["id"]
         with args.state.open("x") as f:
-            json.dump({"url": url}, f)
+            json.dump({"url": url, "direct": direct}, f)
         print("submitted once", job["status"])
     else:
-        url = json.loads(args.state.read_text())["url"]
+        previous = json.loads(args.state.read_text())
+        url = previous["url"]
+        direct = previous["direct"]
     if args.phase in {"waiting", "all", "complete"}:
         job = wait(url, "waiting")
         assert (
@@ -78,10 +91,37 @@ def main():
         )
         assert job["snapshots"][0]["measurement"]["rows"][0]["totalArea"] == 0
         print("checkpoint and proposal verified")
+        auto = wait(direct, "succeeded")
+        assert auto["grant"] == case["grant"] and auto["replans"] == 3
+        assert (
+            len(auto["snapshots"]) == 4
+            and not auto["turn"]
+            and not auto["proposal"]
+            and not auto["choices"]
+        )
+        assert sorted(s["kind"] for s in auto["automatic"]) == case["oracle"]["required"]
+        assert [s["totalArea"] for s in auto["snapshots"][-1]["measurement"]["rows"]] == [
+            s["totalArea"] for s in case["oracle"]["rows"]
+        ]
+        trace = call(direct + "/events")
+        assert not any(e["kind"] in ("waiting", "decision", "consult") for e in trace)
+        assert sum(e["kind"] == "replanned" for e in trace) == 3
+        assert call(direct.rsplit("/", 1)[0], automatic)["revision"] == auto["revision"]
+        print("three scoped revisions and four measurements without intervention verified")
         if args.phase == "waiting":
-            args.state.write_text(json.dumps({"url": url, "proposal": job["proposal"]["id"]}))
+            args.state.write_text(
+                json.dumps(
+                    {
+                        "url": url,
+                        "direct": direct,
+                        "directRevision": auto["revision"],
+                        "proposal": job["proposal"]["id"],
+                    }
+                )
+            )
         if args.phase == "complete":
-            assert json.loads(args.state.read_text())["proposal"] == job["proposal"]["id"]
+            assert previous["proposal"] == job["proposal"]["id"]
+            assert previous["directRevision"] == auto["revision"]
     if args.phase in {"all", "complete"}:
         response = {"decisionId": job["proposal"]["id"], "action": "approve"}
         call(url + "/decisions", response)
@@ -94,6 +134,7 @@ def main():
         assert [e["seq"] for e in entries] == list(range(1, done["revision"] + 1))
         assert len([e for e in entries if e["kind"] == "replanned"]) == 1
         call(url, delete=True)
+        call(direct, delete=True)
         assert not call(url.rsplit("/", 1)[0])["tasks"]
         print("approved once, restored areas [0, 5], events and deletion verified")
 
