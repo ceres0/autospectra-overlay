@@ -1,5 +1,5 @@
 import type { DataPoint } from '../types/curve.ts';
-import { detectPeaks, integratePeaks } from './peaks.ts';
+import { detectPeaks, integratePeaks, validateData } from './peaks.ts';
 
 interface Label {
   rt: number;
@@ -86,6 +86,22 @@ function ratio(numerator: number, denominator: number) {
 
 /** Score a complete local reference set. Reject invalid input rather than dropping hard cases. */
 export function evaluatePeaks(input: unknown) {
+  return evaluateDetailed(input).summary;
+}
+
+export interface ScoredCurve {
+  curve: number;
+  predicted: number;
+  annotated: number;
+  matched: number;
+  compared: number;
+  withinTolerance: number;
+  meanAbsoluteRtError: number | null;
+  meanAbsoluteErrorPct: number | null;
+}
+
+/** Use supplied measurements only for comparisons against independently entered references. */
+export function evaluateDetailed(input: unknown, measurements?: Required<Label>[][]) {
   if (!record(input) || !Array.isArray(input.curves) || input.curves.length === 0) {
     throw new Error('curves 必须是非空数组');
   }
@@ -96,6 +112,8 @@ export function evaluatePeaks(input: unknown) {
     throw new Error('检测阈值或评估容差无效');
   }
 
+  if (measurements && measurements.length !== input.curves.length) throw new Error('标注与测量条数不符');
+  const rows: ScoredCurve[] = [];
   const total = { ...empty };
   let predicted = 0;
   let annotated = 0;
@@ -110,11 +128,20 @@ export function evaluatePeaks(input: unknown) {
       rt < data[0][0] || rt > data[data.length - 1][0] || rt === refs[j - 1]?.rt)) {
       throw new Error(`第 ${i + 1} 条曲线采样不足，或标注时间越界、重复`);
     }
-    const peaks = detectPeaks(data, { minProminencePct, minDistance });
-    const found = integratePeaks(data, peaks)
-      .map(({ apex, area }) => ({ rt: data[apex][0], area }))
-      .sort((a, b) => a.rt - b.rt);
+    if (measurements) validateData(data);
+    const found = measurements ? [...measurements[i]] :
+      integratePeaks(data, detectPeaks(data, { minProminencePct, minDistance }))
+        .map(({ apex, area }) => ({ rt: data[apex][0], area }));
+    found.sort((a, b) => a.rt - b.rt);
+    if (found.some(({ rt, area }, j) => !finite(rt) || !finite(area) || area < 0 ||
+      rt < data[0][0] || rt > data[data.length - 1][0] || rt === found[j - 1]?.rt)) {
+      throw new Error(`第 ${i + 1} 条曲线的测量无效`);
+    }
     const score = match(refs, found, rtTolerance, areaTolerancePct);
+    rows.push({ curve: i + 1, predicted: found.length, annotated: refs.length,
+      matched: score.matched, compared: score.compared, withinTolerance: score.withinTolerance,
+      meanAbsoluteRtError: ratio(score.rtError, score.matched),
+      meanAbsoluteErrorPct: ratio(score.areaErrorPct, score.compared) });
     predicted += found.length;
     annotated += refs.length;
     total.matched += score.matched;
@@ -127,7 +154,7 @@ export function evaluatePeaks(input: unknown) {
   if (!Number.isFinite(areaErrorPct) || !Number.isFinite(rtError)) {
     throw new Error('误差累计溢出，请检查采样值和人工标注');
   }
-  return {
+  const summary = {
     settings: { minProminencePct, minDistance, rtTolerance, areaTolerancePct },
     curves: input.curves.length,
     annotated, predicted, matched,
@@ -143,4 +170,5 @@ export function evaluatePeaks(input: unknown) {
       meanAbsoluteErrorPct: ratio(areaErrorPct, compared),
     },
   };
+  return { summary, rows };
 }

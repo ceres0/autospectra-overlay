@@ -1,0 +1,40 @@
+{
+  "format": "autospectra-labels-v1",
+  "rtTolerance": 0.1,
+  "areaTolerancePct": 5,
+  "curves": [
+    {
+      "curve": 1,
+      "points": 15,
+      "fingerprint": "5efc9d46d14851ff21482110c514ce779ad05d36e64c8342505ad26ad0afa523",
+      "labels": [
+        {
+          "rt": 2,
+          "area": 350
+        }
+      ]
+    },
+    {
+      "curve": 2,
+      "points": 15,
+      "fingerprint": "26ed9d7c043cab05fe4f8a60f02a5f0620b1ccad60b89574b700faf7b726a239",
+      "labels": [
+        {
+          "rt": 3,
+          "area": 210
+        }
+      ]
+    },
+    {
+      "curve": 3,
+      "points": 15,
+      "fingerprint": "108355a9def91a3fc05d0fbc50481b3ad87a9a137d4f100df4286328e1f12465",
+      "labels": [
+        {
+          "rt": 6,
+          "area": 100
+        }
+      ]
+    }
+  ]
+}
