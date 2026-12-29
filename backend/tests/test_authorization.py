@@ -213,3 +213,30 @@ def test_do_not_rank_conditional_or_multiple_comparisons():
         "若有位置偏差，更重视弱峰",
     ):
         assert comparison(text) is None
+
+
+def test_declared_success_is_checked_against_the_actual_signal(tmp_path):
+    from bench.authorized import execute
+    from bench.authorized_cases import load
+
+    case = load("interaction")[12]
+    case["recovery"]["brief"] = "先找回弱峰，再补全边界"
+    before = execute(case, "selective", "rules", tmp_path, None)
+    after = execute(case, "aware", "rules", tmp_path, None)
+    assert before["status"] == "succeeded" and before["score"]["badSuccess"]
+    assert before["snapshots"][-1]["measurement"]["rows"][1]["totalArea"] == 504
+    assert after["score"]["complete"] and after["score"]["numbers"]
+    assert after["snapshots"][-1]["measurement"]["rows"][1]["totalArea"] == 396
+    assert [s["kind"] for s in after["automatic"]] == ["expand_scope", "use_correlation"]
+
+
+def test_same_preference_different_local_measurement_can_change_first_repair(tmp_path):
+    from bench.authorized import execute
+    from bench.authorized_cases import load
+
+    rows = load("interaction")
+    assert rows[0]["recovery"]["brief"] == rows[6]["recovery"]["brief"]
+    for item, first in [(rows[0], "use_correlation"), (rows[6], "expand_scope")]:
+        result = execute(item, "aware", "cloud", tmp_path, None)
+        assert result["score"]["handsFree"] and result["automatic"][0]["kind"] == first
+        assert not result["choices"] and len(result["automatic"]) == 2

@@ -38,6 +38,11 @@ def movements(state: State, ctx: Context, proposal: Proposal) -> dict[str, float
         return {key: value - rows[int(key)]["xOffset"] for key, value in proposal.candidateOffsets.items()}
     if proposal.kind != A or not proposal.plan.align:
         return {}
+    return full_movements(state, ctx)
+
+
+def full_movements(state: State, ctx: Context) -> dict[str, float]:
+    rows = state["current"]["rows"]
 
     def signal(i):
         if i not in ctx.signals:
@@ -171,6 +176,72 @@ def comparison(text: str) -> str | None:
     return None
 
 
+def shared_effect(state: State, ctx: Context, options) -> tuple[str, str] | None:
+    """Check interactions locally. Predict a dependency, never a successful measurement.
+
+    The model sees issue categories, not which traces share a cause. Keeping the
+    original viewport and cutoff takes precedence when one repair can remove
+    two symptoms. Observations after every selected action are still required.
+    """
+    if A not in options:
+        return None
+    rows = state["current"]["rows"]
+
+    def trace(i):
+        if i not in ctx.signals:
+            ctx.signals[i] = Signal.load(ctx.data.curves[i])
+        return ctx.signals[i]
+
+    def relieved(i):
+        candidate = state["suggested"].get(str(i))
+        if candidate is None:
+            return False
+        signal = trace(i)
+        lo, hi = signal.bounds(ctx.data.viewport, rows[i]["xOffset"])
+        start, end = signal.bounds(ctx.data.viewport, candidate)
+        touched = False
+        for peak in rows[i]["peaks"]:
+            if not start <= peak["apex"] < end:
+                return False
+            if peak["left"] == lo and lo > 0 and signal.y[lo - 1] < signal.y[lo]:
+                if start >= lo:
+                    return False
+                touched = True
+            if peak["right"] == hi - 1 and hi < len(signal.y) and signal.y[hi] < signal.y[hi - 1]:
+                if end <= hi:
+                    return False
+                touched = True
+        return touched
+
+    if C in options:
+        clipped = {x["index"] for x in state["findings"] if x["code"] in ("truncated", "short_viewport")}
+        if clipped and all(relieved(i) for i in clipped):
+            return C, "截断均出现在有可靠替代位移的曲线上。先在原视口重对齐，检查截断是否消失。"
+        # Full-scope movement was already checked against this grant.
+        delta = full_movements(state, ctx)
+        if state["suggested"] and all(
+            k in delta and math.isclose(rows[int(k)]["xOffset"] + delta[k], value, rel_tol=0, abs_tol=1e-9)
+            for k, value in state["suggested"].items()
+        ):
+            return A, "全程最大峰的预测位移与互相关候选一致，先扩大范围再判断是否还需切换算法。"
+
+    if B in options:
+        for f in state["findings"]:
+            if f["code"] != "weak_peaks":
+                continue
+            i = f["index"]
+            signal = trace(i)
+            piece = signal.cut(ctx.data.viewport, rows[i]["xOffset"])
+            apex = int(signal.y.argmax())
+            if (
+                0 < apex < len(signal.y) - 1
+                and signal.y[apex] > piece.y.max()
+                and signal.y[-1] < signal.y[apex]
+            ):
+                return A, "弱峰所在曲线的视口外有更强的内部峰，先用原阈值做全程测量，避免过早放宽检出条件。"
+    return None
+
+
 def select(state: State, ctx: Context, options, strategy, threshold=None) -> RouteRecord:
     def route(source, action, reason):
         return RouteRecord(
@@ -181,6 +252,9 @@ def select(state: State, ctx: Context, options, strategy, threshold=None) -> Rou
         return route(
             "guard", H, restriction(state, ctx) or "没有可在预授权数值界限和观测条件内执行的修订。"
         )
+    if ctx.revision_policy == "aware" and strategy != "fixed" and len(options) > 1:
+        if suggestion := shared_effect(state, ctx, options):
+            return route("rules", *suggestion)
     if strategy == "fixed" or not ctx.recovery.brief:
         return route("fixed", options[0], "按本机固定顺序处理预授权范围内的异常。")
     if len(options) == 1:
@@ -203,7 +277,10 @@ def select(state: State, ctx: Context, options, strategy, threshold=None) -> Rou
             choice,
             rank.reason if choice in rank.order else "优先项已处理，继续修订其余可恢复异常。",
         )
-    if ctx.revision_policy == "selective" and (preferred := comparison(ctx.recovery.compact())) in options:
+    if (
+        ctx.revision_policy in ("selective", "aware")
+        and (preferred := comparison(ctx.recovery.compact())) in options
+    ):
         return route("rules", preferred, "两个可行目标有明确比较关系，按用户强调的目标优先。")
     if ctx.revision_policy != "initial" and state.get("changed") and state.get("routing"):
         old = state["routing"][-1]

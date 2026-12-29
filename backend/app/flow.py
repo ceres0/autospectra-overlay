@@ -54,7 +54,7 @@ class Context:
     recovery: Recovery | None = None
     grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
-    revision_policy: Literal["initial", "bounded", "selective"] = "selective"
+    revision_policy: Literal["initial", "bounded", "selective", "aware"] = "aware"
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -671,7 +671,7 @@ def resume_measurement(state: State, ctx: Context, request: Proposal):
     original = Plan.model_validate(state["plan"])
     same_scope = original.scope == request.plan.scope
     healthy = all(not row.error for row in previous.rows)
-    reuse_inputs = bool(ctx.grant and ctx.revision_policy == "selective")
+    reuse_inputs = bool(ctx.grant and ctx.revision_policy in ("selective", "aware"))
     if (
         same_scope
         and healthy
