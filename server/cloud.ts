@@ -181,13 +181,18 @@ export async function requestNamedTool(
   }
 }
 
+export function cloudSpec(intent: string, constraints: Constraints) {
+  const system = /指定突出度|指定峰距/.test(intent) ? planningPrompt + boundParameters : planningPrompt;
+  return { system, tools: functionsFor(constraints) };
+}
+
 export function cloudProvider(config: CloudConfig, transport: typeof fetch = fetch) {
   const provider: ModelProvider = {
     mode: 'cloud',
     async propose(intent, constraints, cancellation) {
-      const system = /指定突出度|指定峰距/.test(intent) ? planningPrompt + boundParameters : planningPrompt;
+      const { system, tools } = cloudSpec(intent, constraints);
       const { call, ...receipt } = await requestNamedTool(
-        config, transport, system, intent, functionsFor(constraints), cancellation,
+        config, transport, system, intent, tools, cancellation,
       );
       return { plan: validateCall(call, constraints), ...receipt };
     },

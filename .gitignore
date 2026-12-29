@@ -1,5 +1,13 @@
 # Dependencies
 node_modules/
+.venv/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.autospectra/
+*.pyc
+backend/*.sqlite*
+backend/.env
 
 # Build output
 dist/

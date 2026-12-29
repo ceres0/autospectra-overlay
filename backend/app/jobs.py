@@ -1,0 +1,355 @@
+"""Durable job ownership and human decisions, shared by in-process and Celery execution."""
+
+from __future__ import annotations
+
+import hashlib
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
+from uuid import uuid4
+
+from langgraph.types import Command
+from langsmith import tracing_context
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from .checkpoints import open_saver
+from .config import Settings
+from .database import Entry, Task, Workspace, insert_once, now
+from .flow import Context, Limits, build_graph, initial, public_output, thread_config
+from .planning import Problem
+from .schemas import AnalysisInput, CreateTask, Event, Respond, TaskInfo, TaskView
+from .tracing import LocalTraces
+
+TERMINAL = {"succeeded", "review", "failed", "cancelled"}
+
+
+def info(task: Task) -> TaskInfo:
+    return TaskInfo(
+        id=task.id,
+        sessionId=task.session_id,
+        status=task.status,
+        revision=task.revision,
+        createdAt=task.created_at,
+        updatedAt=task.updated_at,
+        initialPlan=task.payload["plan"],
+        canRecover=task.status in {"running", "queued"} and task.expires <= now(),
+    )
+
+
+def get_task(db: Session, sid: str, identity: str, *, lock=False) -> Task:
+    q = select(Task).where(Task.session_id == sid, Task.id == identity)
+    task = db.scalar(q.with_for_update() if lock else q)
+    if not task:
+        raise Problem(404, "找不到此会话中的任务。")
+    return task
+
+
+def events(db: Session, identity: str, after: int = 0) -> list[Event]:
+    entries = db.scalars(
+        select(Entry).where(Entry.task_id == identity, Entry.seq > after).order_by(Entry.seq)
+    )
+    return [Event.model_validate(r.body) for r in entries]
+
+
+def append(db: Session, task: Task, key: str, body: dict):
+    if db.scalar(select(Entry.seq).where(Entry.task_id == task.id, Entry.event_key == key)) is not None:
+        return
+    task.revision += 1
+    task.updated_at = now()
+    record = Event(seq=task.revision, at=task.updated_at, **body)
+    db.add(Entry(task_id=task.id, seq=record.seq, event_key=key, body=record.model_dump(exclude_none=True)))
+
+
+def transition(db: Session, task: Task, status: str, message: str):
+    task.status = status
+    task.message = message
+    append(
+        db,
+        task,
+        "status:" + str(task.revision + 1),
+        {"kind": status, "message": message, "step": task.output.get("steps", 0)},
+    )
+
+
+class LeaseLost(Exception):
+    pass
+
+
+class TaskService:
+    def __init__(
+        self,
+        config: Settings,
+        sessions: sessionmaker[Session],
+        dispatch: Callable[[str], None] | None = None,
+    ):
+        self.config = config
+        self.sessions = sessions
+        self.stack = ExitStack()
+        self.saver = open_saver(self.stack, config.checkpoint_url, setup=config.migrate)
+        self.graph = build_graph(self.saver)
+        self.traces = LocalTraces(config.trace_path)
+        self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="agent")
+        self.dispatch = dispatch or self._enqueue
+        self._guard = threading.RLock()
+        self.lease_ms = int((config.timeout_seconds + 30) * 1000)
+
+    @contextmanager
+    def tx(self, write=False):
+        # SQLite has no row locks. Serialize writers before reading a revision,
+        # including across processes. PostgreSQL paths use SELECT FOR UPDATE.
+        with self._guard, self.sessions.begin() as db:
+            if write and db.get_bind().dialect.name == "sqlite":
+                db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            yield db
+
+    def start(self):
+        with self.tx() as db:
+            pending = list(
+                db.scalars(
+                    select(Task.id).where(Task.status.in_(["running", "queued"]), Task.expires <= now())
+                )
+            )
+        for task_id in pending:
+            self.dispatch(task_id)
+
+    def close(self):
+        self.pool.shutdown(wait=True, cancel_futures=True)
+        self.traces.close()
+        self.stack.close()
+
+    def _enqueue(self, identity: str):
+        if not self.config.broker_url:
+            self.pool.submit(self.run, identity)
+            return
+        from .worker import broker
+
+        try:
+            broker(self.config.broker_url).send_task("autospectra.run", args=[identity], retry=False)
+        except Exception:
+            # No local fallback on broker failure. The queued task is recoverable.
+            with self.tx(True) as db:
+                task = db.get(Task, identity, with_for_update=True)
+                if task and task.status == "queued":
+                    task.expires = 0
+                    transition(db, task, "queued", "队列暂不可用，请恢复队列后重试。")
+
+    def create(self, sid: str, request: CreateTask) -> tuple[TaskView, bool]:
+        data = request.analysis
+        digest = hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+        timestamp = now()
+        with self.tx(True) as db:
+            insert_once(db, Workspace, {"id": sid, "created_at": timestamp}, ["id"])
+            created = insert_once(
+                db,
+                Task,
+                dict(
+                    id=uuid4().hex,
+                    session_id=sid,
+                    request_id=request.requestId,
+                    digest=digest,
+                    status="queued",
+                    created_at=timestamp,
+                    updated_at=timestamp,
+                    revision=0,
+                    expires=0,
+                    payload=data.model_dump(),
+                    output={"steps": 0, "retries": 0, "replans": 0, "snapshots": []},
+                    decisions={},
+                    pending=None,
+                    message="已排队。",
+                ),
+                ["session_id", "request_id"],
+            )
+            task = db.scalars(select(Task).filter_by(session_id=sid, request_id=request.requestId)).one()
+            if task.digest != digest:
+                raise Problem(409, "请求编号已用于不同输入，未启动新任务。")
+            if created:
+                transition(db, task, "queued", "本机闭环任务已排队。")
+            identity = task.id
+        if created:
+            self.dispatch(identity)
+        return self.view(sid, identity), created
+
+    def view(self, sid: str, identity: str) -> TaskView:
+        with self.tx() as db:
+            task = get_task(db, sid, identity)
+            return TaskView(
+                **info(task).model_dump(), **task.output, message=task.message, events=events(db, identity)
+            )
+
+    def list(self, sid: str) -> list[TaskInfo]:
+        with self.tx() as db:
+            rows = db.scalars(
+                select(Task)
+                .filter_by(session_id=sid)
+                .order_by(Task.created_at.desc(), Task.id.desc())
+                .limit(50)
+            )
+            return [info(t) for t in rows]
+
+    def stream(self, sid: str, identity: str, after: int):
+        with self.tx() as db:
+            task = get_task(db, sid, identity)
+            return events(db, identity, after), task.status
+
+    def cancel(self, sid: str, identity: str):
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            if task.status not in TERMINAL:
+                task.payload = {"plan": task.payload["plan"]}
+                task.pending = None
+                task.output = {**task.output, "proposal": None}
+                transition(db, task, "cancelled", "已取消，不会载入后续结果。")
+        return self.view(sid, identity)
+
+    def respond(self, sid: str, identity: str, decision: Respond):
+        queue = False
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            prior = task.decisions.get(decision.decisionId)
+            if prior is not None:
+                if prior != decision.action:
+                    raise Problem(409, "此建议已经确认，不能重复更改决定。")
+            elif (
+                task.status != "waiting"
+                or not task.output.get("proposal")
+                or task.output["proposal"]["id"] != decision.decisionId
+            ):
+                raise Problem(409, "建议已过期，请刷新当前任务。")
+            else:
+                task.decisions = {**task.decisions, decision.decisionId: decision.action}
+                task.pending = decision.model_dump()
+                task.expires = 0
+                append(
+                    db,
+                    task,
+                    "decision:" + decision.decisionId,
+                    {
+                        "kind": "decision",
+                        "message": "已确认调整。" if decision.action == "approve" else "选择保留原方案。",
+                    },
+                )
+                transition(db, task, "queued", "正在从确认点继续。")
+                queue = True
+        if queue:
+            self.dispatch(identity)
+        return self.view(sid, identity)
+
+    def recover(self, sid: str, identity: str):
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            if not info(task).canRecover:
+                raise Problem(409, "任务仍在运行、等待确认或已结束。")
+            task.lease = None
+            task.expires = 0
+            transition(db, task, "queued", "请求从最近检查点恢复。")
+        self.dispatch(identity)
+        return self.view(sid, identity)
+
+    def erase(self, sid: str, identity: str):
+        with self.tx(True) as db:
+            task = get_task(db, sid, identity, lock=True)
+            if task.status not in TERMINAL or (task.lease and task.expires > now()):
+                raise Problem(409, "请先结束运行，再清除任务。")
+            self.saver.delete_thread(identity)
+            db.execute(delete(Entry).where(Entry.task_id == identity))
+            db.delete(task)
+
+    def run(self, identity: str) -> bool:
+        """Idempotent worker entry. Celery receives this opaque ID only."""
+        lease = uuid4().hex
+        with self.tx(True) as db:
+            task = db.get(Task, identity, with_for_update=True)
+            if not task or task.status not in {"queued", "running"}:
+                return False
+            if task.status == "running" and task.expires > now():
+                return False
+            data = AnalysisInput.model_validate(task.payload)
+            pending = task.pending
+            task.lease = lease
+            task.expires = now() + self.lease_ms
+            transition(db, task, "running", "执行本机工具。")
+
+        def cancelled():
+            with self.tx() as db:
+                return (
+                    db.scalar(
+                        select(Task.id).where(
+                            Task.id == identity, Task.lease == lease, Task.status == "running"
+                        )
+                    )
+                    is None
+                )
+
+        def emit(key, body):
+            with self.tx(True) as db:
+                target = db.get(Task, identity, with_for_update=True)
+                if not target or target.lease != lease or target.status != "running":
+                    raise LeaseLost()
+                append(db, target, key, body)
+            self.traces.event(body)
+
+        try:
+            with self.traces.span("running"), tracing_context(enabled=False):
+                result = self._execute(identity, data, pending, cancelled, emit)
+        except LeaseLost:
+            result = None
+        except Exception:
+            # Do not log checkpoint payloads or driver exceptions. An interrupted
+            # tool may be resumed explicitly using the same durable task.
+            with self.tx(True) as db:
+                task = db.get(Task, identity, with_for_update=True)
+                if task and task.lease == lease:
+                    task.lease = None
+                    task.expires = 0
+                    if task.status == "running":
+                        task.message = "工作进程中断，可从检查点恢复。"
+                        append(
+                            db,
+                            task,
+                            "recoverable:" + str(task.revision),
+                            {"kind": "recovery", "message": task.message},
+                        )
+            return False
+        with self.tx(True) as db:
+            task = db.get(Task, identity, with_for_update=True)
+            if not task or task.lease != lease:
+                return False
+            task.lease = None
+            task.expires = 0
+            if task.status != "running" or result is None:
+                return False
+            task.output = public_output(result)
+            task.pending = None
+            status = result["status"]
+            if status in TERMINAL:
+                # Durable results use ordinals; raw signal arrays are not kept after completion.
+                task.payload = {"plan": task.payload["plan"]}
+            transition(db, task, status, result["message"])
+        self.traces.event({"kind": status, "step": result["steps"]})
+        return True
+
+    def _execute(self, identity, data, pending, cancelled, emit):
+        config = thread_config(identity)
+        latest = self.graph.get_state(config)
+        ctx = Context(
+            data, limits=Limits(seconds=self.config.timeout_seconds), emit=emit, cancelled=cancelled
+        )
+        state = latest.values or {}
+        ctx.carried = state.get("elapsed", 0)
+        if not state:
+            start = initial(data)
+        elif latest.interrupts:
+            if not pending or (state.get("proposal") or {}).get("id") != pending["decisionId"]:
+                return state
+            start = Command(resume=pending)
+        elif latest.next:
+            start = None
+        else:
+            return state
+        out = self.graph.invoke(start, config, context=ctx, durability="sync")
+        if out.get("status") not in TERMINAL | {"waiting"}:
+            raise RuntimeError("Unexpected workflow state")
+        return out

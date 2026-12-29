@@ -89,37 +89,42 @@ export async function openLocalChat(model: string | undefined, transport: typeof
   };
 }
 
+export function localSpec(choices: Constraints, previous?: AnalysisPlan['skill']) {
+  // Tell the model about constraints the planner already enforces.
+  // Never remove the option to decline or choose a skill on its behalf.
+  const guidance = choices.selectionOnly && choices.permitted.length < Object.keys(skills).length
+    ? '\n本机已核对步骤依赖，与之兼容的技能为 ' + choices.permitted.join('、')
+      + '。请核对完整原意，若另有无法满足的限制或要求不明确，必须选 decline。'
+    : '';
+  const format = choices.selectionOnly ? {
+    type: 'object', additionalProperties: false, required: ['skill'],
+    properties: { skill: { type: 'string', enum: [...choices.permitted, 'decline'] } },
+  } : {
+    type: 'object', additionalProperties: false, required: ['supported', ...Object.keys(defaultPlan)],
+    properties: {
+      supported: { type: 'boolean' },
+      skill: { type: 'string', enum: choices.permitted },
+      align: { type: 'boolean', enum: [choices.align] },
+      scope: { type: 'string', enum: [choices.scope] },
+      minProminencePct: { type: 'number', enum: [choices.settings.minProminencePct] },
+      minDistance: { type: 'number', enum: [choices.settings.minDistance] },
+    },
+  };
+  const correction = previous
+    ? '\n上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
+    : '';
+  const prompt = choices.selectionOnly ? selectSkill + guidance + correction : system;
+  return { prompt, format, limit: choices.selectionOnly ? 32 : 256 };
+}
+
 export function localProvider(model: string | undefined, transport: typeof fetch = fetch): ModelProvider {
   return {
     mode: 'ollama',
     async propose(instruction, choices, cancellation) {
       const chat = await openLocalChat(model, transport, cancellation);
-      // Tell the model about constraints the planner already enforces.
-      // Never remove the option to decline or choose a skill on its behalf.
-      const guidance = choices.selectionOnly && choices.permitted.length < Object.keys(skills).length
-        ? '\n本机已核对步骤依赖，与之兼容的技能为 ' + choices.permitted.join('、')
-          + '。请核对完整原意，若另有无法满足的限制或要求不明确，必须选 decline。'
-        : '';
       async function ask(previous?: AnalysisPlan['skill']) {
-        const format = choices.selectionOnly ? {
-          type: 'object', additionalProperties: false, required: ['skill'],
-          properties: { skill: { type: 'string', enum: [...choices.permitted, 'decline'] } },
-        } : {
-          type: 'object', additionalProperties: false, required: ['supported', ...Object.keys(defaultPlan)],
-          properties: {
-            supported: { type: 'boolean' },
-            skill: { type: 'string', enum: choices.permitted },
-            align: { type: 'boolean', enum: [choices.align] },
-            scope: { type: 'string', enum: [choices.scope] },
-            minProminencePct: { type: 'number', enum: [choices.settings.minProminencePct] },
-            minDistance: { type: 'number', enum: [choices.settings.minDistance] },
-          },
-        };
-        const correction = previous
-          ? '\n上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
-          : '';
-        const prompt = choices.selectionOnly ? selectSkill + guidance + correction : system;
-        const response = await chat(prompt, instruction, format, choices.selectionOnly ? 32 : 256);
+        const { prompt, format, limit } = localSpec(choices, previous);
+        const response = await chat(prompt, instruction, format, limit);
         const plan = parseResponse(response, choices);
         const usage = object(response) ? tokenUsage(response.prompt_eval_count, response.eval_count) : undefined;
         return { plan, usage };

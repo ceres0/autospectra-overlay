@@ -20,19 +20,24 @@ function matchesIntent(plan: AnalysisPlan, constraints: Constraints) {
     && plan.minDistance === constraints.settings.minDistance;
 }
 
+export function compileIntent(instruction: string, auto: boolean) {
+  const text = checkInput(instruction);
+  const expected = parseRules(text);
+  const constraints = constrain(text, expected);
+  const direct = expected ?? (auto ? parseConversationalCommand(text) : undefined);
+  return { constraints, direct: direct && matchesIntent(direct, constraints) ? direct : undefined };
+}
+
 export async function planTask(
   request: PlanRequest, providers: Providers, cancellation?: AbortSignal,
 ): Promise<PlannedTask> {
   const start = performance.now();
   const { instruction } = request;
-  const text = checkInput(instruction);
-  const expected = parseRules(text);
-  const constraints = constrain(text, expected);
+  const { constraints, direct } = compileIntent(instruction, request.mode === 'auto');
   const mode = request.mode === 'auto' ? 'ollama' : request.mode;
   const duration = () => Math.round(performance.now() - start);
   if (mode === 'rules' || request.mode === 'auto') {
-    const direct = expected ?? (request.mode === 'auto' ? parseConversationalCommand(text) : undefined);
-    if (direct && matchesIntent(direct, constraints)) {
+    if (direct) {
       return { plan: direct, receipt: { mode: 'rules', durationMs: duration(), attempts: 0 } };
     }
     if (mode === 'rules') throw unsupported();
