@@ -21,6 +21,7 @@ from .decisions import Authorize, Choice, Ticket
 from .feedback_model import choose
 from .flow import Context, Limits, build_graph, initial, public_output, thread_config
 from .planning import Problem
+from .preferences import Recovery
 from .schemas import AnalysisInput, CreateTask, Event, Respond, TaskInfo, TaskView
 from .tracing import LocalTraces
 
@@ -38,6 +39,7 @@ def info(task: Task) -> TaskInfo:
         initialPlan=task.payload["plan"],
         policy=task.payload.get("policy", "deterministic"),
         cadence=task.payload.get("cadence", "branch"),
+        recovery=task.payload.get("recovery"),
         canRecover=task.status in {"running", "queued"} and task.expires <= now(),
     )
 
@@ -153,13 +155,17 @@ class TaskService:
 
     def create(self, sid: str, request: CreateTask) -> tuple[TaskView, bool]:
         data = request.analysis
-        if request.policy == "deterministic" and request.cadence != "branch":
+        if request.policy == "deterministic" and request.cadence == "step":
             raise Problem(400, "规则策略不使用逐步模型选择。")
+        if (request.recovery is not None) != (request.cadence == "hybrid"):
+            raise Problem(400, "恢复要求仅用于按偏好选择模式，请一并提交。")
         if request.policy == "cloud" and not self.config.cloud_host:
             raise Problem(503, "云端尚未启用，可改选本机确定性策略。")
         if request.policy == "ollama" and not self.config.ollama:
             raise Problem(503, "本机模型尚未配置，可改选确定性策略。")
         tag = "" if request.policy == "deterministic" else f":{request.policy}:{request.cadence}"
+        if request.recovery:
+            tag += ":recovery:" + request.recovery.model_dump_json()
         digest = hashlib.sha256((data.model_dump_json() + tag).encode()).hexdigest()
         timestamp = now()
         with self.tx(True) as db:
@@ -177,7 +183,12 @@ class TaskService:
                     updated_at=timestamp,
                     revision=0,
                     expires=timestamp + 15000,
-                    payload={**data.model_dump(), "policy": request.policy, "cadence": request.cadence},
+                    payload={
+                        **data.model_dump(),
+                        "policy": request.policy,
+                        "cadence": request.cadence,
+                        "recovery": request.recovery.model_dump() if request.recovery else None,
+                    },
                     output={"steps": 0, "retries": 0, "replans": 0, "snapshots": []},
                     decisions={},
                     pending=None,
@@ -229,7 +240,7 @@ class TaskService:
 
     @staticmethod
     def _strip_input(data):
-        return {k: data[k] for k in ("plan", "policy", "cadence") if k in data}
+        return {k: data[k] for k in ("plan", "policy", "cadence", "recovery") if k in data}
 
     def respond(self, sid: str, identity: str, decision: Respond):
         queue = False
@@ -378,6 +389,9 @@ class TaskService:
                 return False
             policy = task.payload.get("policy", "deterministic")
             cadence = task.payload.get("cadence", "branch")
+            recovery = (
+                Recovery.model_validate(task.payload["recovery"]) if task.payload.get("recovery") else None
+            )
             data = AnalysisInput.model_validate(
                 {k: task.payload[k] for k in ("plan", "curves", "viewport")}
             )
@@ -407,7 +421,7 @@ class TaskService:
 
         try:
             with self.traces.span("running"), tracing_context(enabled=False):
-                result = self._execute(identity, data, pending, cancelled, emit, policy, cadence)
+                result = self._execute(identity, data, pending, cancelled, emit, policy, cadence, recovery)
         except LeaseLost:
             result = None
         except Exception:
@@ -445,7 +459,7 @@ class TaskService:
         self.traces.event({"kind": status, "step": result["steps"]})
         return True
 
-    def _execute(self, identity, data, pending, cancelled, emit, policy, cadence):
+    def _execute(self, identity, data, pending, cancelled, emit, policy, cadence, recovery):
         config = thread_config(identity)
         latest = self.graph.get_state(config)
         ctx = Context(
@@ -457,6 +471,7 @@ class TaskService:
             ),
             policy=policy,
             cadence=cadence,
+            recovery=recovery,
             decide=self._local_choice if policy == "ollama" else None,
             emit=emit,
             cancelled=cancelled,

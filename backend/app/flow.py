@@ -15,6 +15,7 @@ from langgraph.types import interrupt
 from .decisions import LABELS, Cadence, Choice, Judgement, Policy, Ticket, project
 from .feedback_model import RESERVE
 from .numeric import Signal
+from .preferences import ORDER, PriorityFeedback, Recovery, RouteRecord, dispatch
 from .schemas import (
     AnalysisInput,
     Difference,
@@ -48,6 +49,9 @@ class Context:
     version: Version = "v3"
     policy: Policy = "deterministic"
     cadence: Cadence = "branch"
+    recovery: Recovery | None = None
+    # Private experiment switches are not accepted by CreateTask.
+    comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
     emit: Callable[[str, dict], None] = lambda key, event: None
@@ -101,6 +105,8 @@ class State(TypedDict, total=False):
     duration: float
     turn: dict | None
     choices: list[dict]
+    routing: list[dict]
+    changed: list[str]
 
 
 def signature(plan: Plan, strategy: str) -> str:
@@ -127,6 +133,8 @@ def initial(data: AnalysisInput) -> State:
         fault="",
         last=None,
         choices=[],
+        routing=[],
+        changed=[],
         turn=None,
     )
 
@@ -335,6 +343,8 @@ def prepare_turn(state: State, ctx: Context):
     if len(prior) >= ctx.limits.max_decisions or remaining < RESERVE:
         return {**update, **finish("review" if update else "failed", "模型决策预算已用完，未继续执行。")}
     feedback = project(state, ctx.data, ctx.limits.max_retries, ctx.limits.max_replans)
+    if ctx.cadence == "hybrid" and ctx.recovery:
+        feedback.preference = PriorityFeedback(settings=ctx.recovery, changed=state.get("changed", []))
     ticket = Ticket(
         id=uuid4().hex,
         feedback=feedback,
@@ -378,6 +388,8 @@ def authorize_choice(state: State, ctx: Context, pick: Choice):
             "budget": "模型预算不足。",
         }.get(pick.problem, "没有有效决定。")
         return reject(detail + "已停止，未切换提供方。")
+    if ctx.cadence == "hybrid" and action != "review" and action not in allowed_changes(state, ctx):
+        return reject("该项不符合硬锁、已批准记录或当前观测，保留结果供复核。")
     if action == "stop" and (state["fault"] or all(r.get("error") for r in state["current"]["rows"])):
         return True, finish("failed", "模型选择停止，未宣布任务成功。")
     if action == "stop":
@@ -450,8 +462,14 @@ def choose_next(state: State, runtime: Runtime[Context]):
         + entry.applied,
         durationMs=pick.durationMs,
     )
+    routing = state.get("routing", [])
+    if ctx.cadence == "hybrid" and routing and routing[-1]["source"] == "model":
+        latest = RouteRecord.model_validate(routing[-1])
+        latest.selected = pick.action if accepted else None
+        routing = [*routing[:-1], latest.model_dump()]
     return {
         "turn": None,
+        "routing": routing,
         "choices": [*state.get("choices", []), entry.model_dump()],
         "status": "running",
         "elapsed": ctx.elapsed(),
@@ -461,7 +479,7 @@ def choose_next(state: State, runtime: Runtime[Context]):
 
 def evaluate(state: State, runtime: Runtime[Context]):
     ctx = runtime.context
-    if ctx.policy != "deterministic" and needs_choice(state, ctx):
+    if ctx.cadence != "hybrid" and ctx.policy != "deterministic" and needs_choice(state, ctx):
         return prepare_turn(state, ctx)
     if state["fault"]:
         if (
@@ -473,6 +491,8 @@ def evaluate(state: State, runtime: Runtime[Context]):
         return finish("failed", "工具故障，已停止。未把不完整结果作为成功结果。")
     if next_tool(state, ctx):
         return {"route": "plan"}
+    if ctx.cadence == "hybrid" and state["findings"]:
+        return resolve_preference(state, ctx)
     snapshots = [*state["snapshots"], snapshot(state)]
     issues = state["findings"]
     rows = state["current"]["rows"]
@@ -486,6 +506,45 @@ def evaluate(state: State, runtime: Runtime[Context]):
     if failed or (issues and ctx.version == "v3"):
         return {**update, **finish("review", "保留原始测量，请人工检查异常曲线或未检出项。")}
     return {**update, **finish("succeeded", "已完成本机分析。")}
+
+
+def allowed_changes(state: State, ctx: Context):
+    p = ctx.recovery
+    if (
+        not p
+        or state["fault"]
+        or next_tool(state, ctx) is not None
+        or state["replans"] >= min(p.maxChanges, ctx.limits.max_replans)
+        or state["steps"] >= ctx.limits.max_steps
+    ):
+        return []
+    return [k for k in ORDER if not p.locked(k) and k not in state.get("changed", []) and propose(state, k)]
+
+
+def resolve_preference(state: State, ctx: Context):
+    if not ctx.recovery:
+        return finish("failed", "缺少任务恢复设置。")
+    strategy = ctx.comparison or ("rules" if ctx.policy == "deterministic" else "hybrid")
+    available = allowed_changes(state, ctx)
+    record = dispatch(
+        ctx.recovery, available, {x["code"] for x in state["findings"]}, state["replans"], strategy
+    )
+    route = [*state.get("routing", []), record.model_dump()]
+    if record.source == "model":
+        if ctx.policy == "deterministic":
+            return finish("review", "本机策略未授权模型选择。")
+        return {**prepare_turn(state, ctx), "routing": route}
+    event(ctx, state, "evaluated", record.reason)
+    update = {
+        "routing": route,
+        "snapshots": [*state["snapshots"], snapshot(state)],
+        "elapsed": ctx.elapsed(),
+    }
+    if record.selected in available:
+        return {**update, "route": "replan", "action": record.selected}
+    if all(row.get("error") for row in state["current"]["rows"]):
+        return {**update, **finish("failed", "所有曲线均无法测量。")}
+    return {**update, **finish("review", record.reason)}
 
 
 def propose(state: State, requested: str | None = None) -> Proposal | None:
@@ -545,6 +604,8 @@ def replan(state: State, runtime: Runtime[Context]):
             return finish("failed", "工具调用预算不足，已停止。")
         event(ctx, state, "retry", "临时故障，在剩余预算中只重试失败工具。", tool=state["tool"])
         return {"route": "plan", "retries": state["retries"] + 1, "fault": "", "elapsed": ctx.elapsed()}
+    if ctx.cadence == "hybrid" and state["action"] not in allowed_changes(state, ctx):
+        return finish("review", "调整已被锁定或不再可行。")
     proposal = propose(state, None if state["action"] == "assess" else state["action"])
     if not proposal or state["steps"] >= ctx.limits.max_steps:
         if all(r.get("error") for r in state["current"]["rows"]):
@@ -598,6 +659,8 @@ def confirm(state: State, runtime: Runtime[Context]):
         raise ValueError("确认已过期")
     if response.action == "keep":
         return finish("review", "已按用户选择保留原测量，未应用建议。")
+    if ctx.cadence == "hybrid" and request.kind not in allowed_changes(state, ctx):
+        return finish("review", "恢复条件已变更，未应用此项调整。")
     sig = signature(request.plan, request.strategy)
     if sig in state["visited"] or state["replans"] >= ctx.limits.max_replans:
         return finish("review", "计划重复或已达到调整上限。")
@@ -609,6 +672,7 @@ def confirm(state: State, runtime: Runtime[Context]):
         "strategy": request.strategy,
         "offsets": request.candidateOffsets or state["offsets"],
         "replans": state["replans"] + 1,
+        "changed": [*state.get("changed", []), request.kind],
         "suggested": {},
         "current": measurement.model_dump(),
         "reused": reused,
@@ -661,4 +725,5 @@ def public_output(state: State) -> dict:
     return {
         **{k: state.get(k) for k in ("steps", "retries", "replans", "snapshots", "proposal", "turn")},
         "choices": state.get("choices", []),
+        "routing": state.get("routing", []),
     }

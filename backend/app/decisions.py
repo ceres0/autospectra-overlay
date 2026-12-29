@@ -6,10 +6,11 @@ from typing import Literal, get_args
 
 from pydantic import Field
 
+from .preferences import PriorityFeedback
 from .schemas_base import Issue, Key, Scope, Skill, Strict, Tool, Usage
 
 Policy = Literal["deterministic", "ollama", "cloud"]
-Cadence = Literal["branch", "step"]
+Cadence = Literal["branch", "step", "hybrid"]
 Action = Literal[
     "align",
     "align_correlation",
@@ -76,6 +77,7 @@ class Feedback(Strict):
     fault: Fault
     mayRetry: bool
     mayRevise: bool
+    preference: PriorityFeedback | None = None
 
     def message(self) -> str:
         if self.fault != "none":
@@ -112,7 +114,8 @@ class Feedback(Strict):
             fields.append(("互相关检查", "得到可靠替代位移"))
         if self.last == "read" and self.viability != "all":
             fields.append(("读取结果", "全部读取失败" if self.viability == "none" else "仍有可分析的曲线"))
-        return "\n".join(f"{name}：{value}" for name, value in fields)
+        message = "\n".join(f"{name}：{value}" for name, value in fields)
+        return message if self.preference is None else message + "\n" + self.preference.message()
 
 
 class Ticket(Strict):

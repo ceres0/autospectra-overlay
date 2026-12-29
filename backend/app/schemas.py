@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from .decisions import Cadence, Judgement, Policy, Ticket
+from .preferences import Recovery, RouteRecord
 from .schemas_base import Decision, Issue, Mode, Pair, Reply, Status, Strategy
 from .schemas_base import Key as Key
 from .schemas_base import Plan as Plan
@@ -87,6 +88,7 @@ class CreateTask(Strict):
     confirmLocal: Literal[True]
     policy: Policy = "deterministic"
     cadence: Cadence = "branch"
+    recovery: Recovery | None = None
     analysis: AnalysisInput
 
     @model_validator(mode="before")
@@ -224,9 +226,11 @@ class TaskInfo(Strict):
     canRecover: bool
     policy: Policy = "deterministic"
     cadence: Cadence = "branch"
+    recovery: Recovery | None = None
 
 
 class TaskView(TaskInfo):
+    routing: list[RouteRecord] = Field(default_factory=list)
     snapshots: list[Snapshot]
     proposal: Proposal | None = None
     turn: Ticket | None = None

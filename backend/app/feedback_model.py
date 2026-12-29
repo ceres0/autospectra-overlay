@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from .config import Settings
 from .decisions import LABELS, Choice, Feedback, Ticket
+from .preferences import ORDER
 from .schemas_base import Usage
 
 # Identical semantics and complete menu on both providers. No per-case narrowing.
@@ -56,6 +57,15 @@ TOOL = {
         "parameters": FORMAT,
     },
 }
+PRIORITY_PROMPT = """当前测量已结束，只决定现在应该申请哪一项修订，或保留原结果供人工复核。输出且仅输出一个 action。
+锁定项绝对不允许修改。已批准的修订不可重复。申请只是建议，批准与计算由本机另行处理。
+视口截断或采样太少可以申请扩大到全程，以覆盖整个峰。弱峰低于阈值可以申请降低阈值，提高灵敏度。只有可靠替代位移才能申请切换，使曲线位置可比。
+用户偏好决定取舍。按实际质量反馈判断条件、否定和优先级。若明确有备选，跳过不可行或已完成的项。没有可行的偏好、用户想保留现状或语义不清时选人工复核。未指定偏好时依次考虑范围、位移、弱峰。只针对仍然存在的问题选一个动作。"""
+PRIORITY_FORMAT = {
+    **FORMAT,
+    "properties": {"action": {"type": "string", "enum": [LABELS[k] for k in (*ORDER, "review")]}},
+}
+PRIORITY_TOOL = {**TOOL, "function": {**TOOL["function"], "parameters": PRIORITY_FORMAT}}
 MAX_OUTPUT = 48
 MAX_RESPONSE = 65536
 
@@ -128,7 +138,10 @@ def _usage(data, cloud):
 def instructions(feedback: Feedback):
     # Re-validate at the only egress point, including models built with model_construct.
     clean = Feedback.model_validate(feedback.model_dump())
-    return [{"role": "system", "content": PROMPT}, {"role": "user", "content": clean.message()}]
+    return [
+        {"role": "system", "content": PRIORITY_PROMPT if clean.preference else PROMPT},
+        {"role": "user", "content": clean.message()},
+    ]
 
 
 def choose(
@@ -167,6 +180,7 @@ def choose(
     ):
         return result(problem="unavailable")
     messages = instructions(ticket.feedback)
+    ranking = ticket.feedback.preference is not None
     if messages[1]["content"] != ticket.preview:
         return result(problem="invalid")
     # Pessimistic reservation before a generation, followed by actual token accounting.
@@ -193,7 +207,7 @@ def choose(
                 with sdk.chat.completions.with_streaming_response.create(
                     model=model,
                     messages=messages,
-                    tools=[TOOL],
+                    tools=[PRIORITY_TOOL if ranking else TOOL],
                     tool_choice="required",
                     parallel_tool_calls=False,
                     stream=False,
@@ -231,7 +245,7 @@ def choose(
                         "model": model,
                         "stream": False,
                         "think": False,
-                        "format": FORMAT,
+                        "format": PRIORITY_FORMAT if ranking else FORMAT,
                         "options": {"temperature": 0, "num_predict": MAX_OUTPUT},
                     },
                 ) as response:
@@ -239,6 +253,8 @@ def choose(
                     data = _read(response.iter_bytes())
             tokens = _usage(data, cloud)
             action = _cloud_result(data) if cloud else _local_result(data)
+            if ranking and action not in (*ORDER, "review"):
+                raise ValueError("unexpected priority action")
             if (time.monotonic() - start) > timeout:
                 return result(action, problem="timeout")
             if tokens is None:
