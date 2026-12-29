@@ -13,6 +13,12 @@ export function configuredCloudHost() {
   return document.querySelector('meta[name="autospectra-assistant"]')?.getAttribute('data-cloud-host') || undefined;
 }
 
+export function configuredCloudModel() {
+  if (!assistantMode()) return;
+  const encoded = document.querySelector('meta[name="autospectra-assistant"]')?.getAttribute('data-cloud-model');
+  if (encoded) return decodeURIComponent(encoded);
+}
+
 interface SavedMethod {
   id: number;
   createdAt: number;

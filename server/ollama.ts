@@ -82,11 +82,17 @@ export function localProvider(model: string | undefined, transport: typeof fetch
           object(item) && Object.keys(item).some(key => /^remote/i.test(key)))) {
         throw new PlannerError(503, '未能确认模型为本机 GGUF 模型，请检查 Ollama 配置。');
       }
+      // Tell the model about constraints the planner already enforces.
+      // Never remove the option to decline or choose a skill on its behalf.
+      const guidance = choices.selectionOnly && choices.permitted.length < Object.keys(skills).length
+        ? '\n本机已核对步骤依赖，与之兼容的技能为 ' + choices.permitted.join('、')
+          + '。请核对完整原意，若另有无法满足的限制或要求不明确，必须选 decline。'
+        : '';
       async function ask(previous?: AnalysisPlan['skill']) {
         if (signal.aborted) throw new PlannerError(504, '本机规划超时或已取消。');
         const format = choices.selectionOnly ? {
           type: 'object', additionalProperties: false, required: ['skill'],
-          properties: { skill: { type: 'string', enum: [...(previous ? choices.permitted : Object.keys(skills)), 'decline'] } },
+          properties: { skill: { type: 'string', enum: [...choices.permitted, 'decline'] } },
         } : {
           type: 'object', additionalProperties: false, required: ['supported', ...Object.keys(defaultPlan)],
           properties: {
@@ -99,11 +105,11 @@ export function localProvider(model: string | undefined, transport: typeof fetch
           },
         };
         const correction = previous
-          ? '上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
+          ? '\n上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
           : '';
         const response = await ollama('chat', {
           model, stream: false, think: false, format, options: { temperature: 0, num_predict: choices.selectionOnly ? 32 : 256 },
-          messages: [{ role: 'system', content: choices.selectionOnly ? selectSkill + correction : system }, { role: 'user', content: instruction }],
+          messages: [{ role: 'system', content: choices.selectionOnly ? selectSkill + guidance + correction : system }, { role: 'user', content: instruction }],
         }, signal, transport);
         const plan = parseResponse(response, choices);
         const usage = object(response) ? tokenUsage(response.prompt_eval_count, response.eval_count) : undefined;

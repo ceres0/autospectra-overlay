@@ -68,6 +68,57 @@ describe('explicit local rules', () => {
   });
 });
 
+describe('conservative local fast path', () => {
+  const auto = (instruction: string) => planTask(
+    { mode: 'auto', instruction }, { local: localProvider('demo') },
+  );
+
+  it.each<[string, string, string, boolean]>([
+    ['麻烦帮我计算各个峰的面积', 'integrate', 'full', false],
+    ['请查看全部曲线的基本信息', 'inspect', 'full', false],
+    ['请把曲线对齐后，再在当前视口内进行找峰', 'detect', 'viewport', true],
+    ['对全程做一次积分汇总，不要对齐', 'report', 'full', false],
+  ])('normalizes only a complete command: %s', async (text, skill, scope, align) => {
+    const result = await auto(text);
+    expect(result.plan).toEqual({ ...defaultPlan, skill, scope, align });
+    expect(result.receipt).toMatchObject({ mode: 'rules', attempts: 0 });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('preserves explicit thresholds and negatives and leaves unknown clauses for the model', async () => {
+    const known = await auto('给每条曲线做一次自动积分，不对齐，最小突出度 15%，峰距 0.4');
+    expect(known.plan).toEqual({ ...defaultPlan, skill: 'integrate', minProminencePct: 15, minDistance: 0.4 });
+    expect(request).not.toHaveBeenCalled();
+    mockChat({ skill: 'decline' });
+    await expect(auto('请计算各个峰的面积，排除小于主峰一半的峰')).rejects.toMatchObject({ status: 422 });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects contradictory constraints without a provider call', async () => {
+    for (const text of ['只读取曲线，再做自动积分', '保留现有横移，先对齐再积分', '全程和当前视口都积分']) {
+      await expect(auto(text)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '只给最后一条曲线做积分', '只给最上面那条曲线找峰', '读取隐藏曲线的信息',
+    '计算各峰面积并按峰高排序', '根据最小峰对齐再找峰', '用平均值对齐曲线再求峰面积',
+    '只识别最高峰', '计算各峰面积的平均值', '汇总峰面积和相对标准偏差',
+    '不要再保留现有横移，求峰面积', '不想保持原来的横移，汇总', '不要继续保留横移，找峰',
+  ])('blocks an unrepresentable condition on all routes: %s', async instruction => {
+    const providers = { local: localProvider('demo') };
+    const modes: Array<Exclude<PlanRequest['mode'], 'cloud'>> = ['auto', 'ollama', 'rules'];
+    for (const mode of modes) {
+      await expect(planTask({ mode, instruction }, providers)).rejects.toMatchObject({ status: 422 });
+    }
+    await expect(planTask({
+      mode: 'cloud', instruction, approval: { host: 'mock.invalid', intent: '' },
+    }, providers)).rejects.toMatchObject({ status: 422 });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe('structured Ollama planner', () => {
   it.each([
     '只检测峰并同时计算面积', '对齐完不要再对齐', '只读取，另外给一份汇总',
@@ -113,13 +164,27 @@ describe('structured Ollama planner', () => {
     expect(receipt).toMatchObject({ attempts: 2, usage: { input: 200, output: 12 } });
     const [, first, second] = request.mock.calls;
     const choices = (body: unknown) => JSON.parse(String(body)).format.properties.skill.enum;
-    expect(choices(first[1]?.body)).toEqual(['inspect', 'detect', 'integrate', 'report', 'decline']);
+    expect(choices(first[1]?.body)).toEqual(['detect', 'decline']);
+    const system = JSON.parse(String(first[1]?.body)).messages[0].content;
+    expect(system).toContain('兼容的技能为 detect');
+    expect(system).toContain('必须选 decline');
+    expect(system).not.toContain(task.instruction);
     expect(choices(second[1]?.body)).toEqual(['detect', 'decline']);
     expect(first[1]?.signal).toBe(second[1]?.signal);
     request.mockReset().mockResolvedValueOnce(Response.json(metadata))
       .mockResolvedValueOnce(selection('inspect')).mockResolvedValueOnce(selection('integrate'));
     await expect(planTask(task, providers)).rejects.toMatchObject({ status: 502 });
     expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps all compatible choices and honors a refusal without retrying or guessing', async () => {
+    const providers = { local: localProvider('demo') };
+    const task: PlanRequest = { mode: 'auto', instruction: '只看屏幕里的峰，别给我算面积' };
+    mockChat({ skill: 'decline' });
+    await expect(planTask(task, providers)).rejects.toMatchObject({ status: 422 });
+    const schema = JSON.parse(String(request.mock.calls[1][1]?.body)).format;
+    expect(schema.properties.skill.enum).toEqual(['inspect', 'detect', 'decline']);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 
   it('rejects explicitly reversed tool order before contacting a provider', async () => {

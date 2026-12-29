@@ -17,9 +17,11 @@ function planRequest(body: unknown): PlanRequest {
     if ((mode === 'rules' || mode === 'ollama' || mode === 'auto') && Object.keys(body).length === 2) return { mode, instruction };
     if (mode === 'cloud') {
       if (!object(approval)) throw new PlannerError(403, '请先确认云端预览。');
-      if (Object.keys(body).length === 3 && Object.keys(approval).length === 2 &&
-        typeof approval.host === 'string' && typeof approval.intent === 'string') {
-        return { mode, instruction, approval: { host: approval.host, intent: approval.intent } };
+      const { host, model, intent } = approval;
+      if (Object.keys(body).length === 3 && Object.keys(approval).length === (model === undefined ? 2 : 3)
+        && typeof host === 'string' && typeof intent === 'string'
+        && (model === undefined || typeof model === 'string')) {
+        return { mode, instruction, approval: { host, model, intent } };
       }
     }
   }
@@ -47,9 +49,11 @@ export function createApp(db: DatabaseSync, dist: string, model?: string, cloud?
   const methods = openMethods(db);
   const providers = {
     local: singleFlight(localProvider(model)),
-    cloud: cloud && { host: cloud.host, provider: singleFlight(cloud.provider) },
+    cloud: cloud && { ...cloud, provider: singleFlight(cloud.provider) },
   };
-  const hostAttribute = cloud ? ' data-cloud-host="' + cloud.host + '"' : '';
+  const hostAttribute = cloud
+    ? ' data-cloud-host="' + cloud.host + '" data-cloud-model="' + encodeURIComponent(cloud.model) + '"'
+    : '';
   const html = readFileSync(join(dist, 'index.html'), 'utf8').replace('</head>',
     '<meta name="autospectra-assistant" content="' + (model ? 'ollama' : 'rules') + '"' + hostAttribute + '></head>');
 

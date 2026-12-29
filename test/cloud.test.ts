@@ -46,6 +46,15 @@ afterEach(() => {
 });
 
 describe('explicit external provider', () => {
+  it('prefers Qwen3.8 Flash only when cloud access is enabled and the model field is omitted', () => {
+    const preferred = { ...env, ASO_CLOUD_MODEL: undefined, ASO_CLOUD_THINKING: 'qwen-off' };
+    expect(cloudConfig(preferred)).toMatchObject({ model: 'qwen3.8-flash', thinking: 'qwen-off' });
+    expect(cloudConfig({ ...preferred, ASO_CLOUD_ENABLED: '0' })).toBeUndefined();
+    expect(cloudConfig({ ...preferred, ASO_CLOUD_API_KEY: undefined })).toBeUndefined();
+    expect(cloudConfig({ ...preferred, ASO_CLOUD_MODEL: config.key })).toBeUndefined();
+    expect(cloudConfig({ ...preferred, ASO_CLOUD_MODEL: 'other' })?.model).toBe('other');
+  });
+
   it('requires all server-side switches and a trusted HTTPS configuration', () => {
     expect(cloudConfig(env)).toMatchObject({ endpoint: config.endpoint, model: config.model });
     for (const bad of [
@@ -109,6 +118,8 @@ describe('explicit external provider', () => {
   });
 
   it('never accepts a partial approval, an unconfigured provider or a mismatched route', async () => {
+    await expect(planTask({ mode: 'cloud', instruction: text, approval: { ...approval, model: 'unexpected' } }, providers))
+      .rejects.toMatchObject({ status: 403 });
     await expect(request(text, { ...approval, host: 'other.example' })).rejects.toMatchObject({ status: 403 });
     await expect(request('读取曲线概况')).rejects.toMatchObject({ status: 403 });
     await expect(planTask({ mode: 'cloud', instruction: text, approval }, { local })).rejects.toMatchObject({ status: 503 });

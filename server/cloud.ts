@@ -11,16 +11,18 @@ export interface CloudConfig {
   price?: { input: number; output: number };
 }
 
+export const preferredCloudModel = 'qwen3.8-flash';
+
 /** Only the server environment determines the destination. A bad optional
  * configuration disables this provider without disabling local analysis. */
 export function cloudConfig(env: NodeJS.ProcessEnv): CloudConfig | undefined {
   if (env.ASO_CLOUD_ENABLED !== '1') return;
   const key = env.ASO_CLOUD_API_KEY?.trim();
-  const model = env.ASO_CLOUD_MODEL?.trim();
+  const model = env.ASO_CLOUD_MODEL?.trim() ?? preferredCloudModel;
   const raw = env.ASO_CLOUD_ENDPOINT?.trim();
   const thinking = env.ASO_CLOUD_THINKING?.trim() || 'default';
   if (thinking !== 'default' && thinking !== 'qwen-off' && thinking !== 'deepseek-off') return;
-  if (!raw || !model || !key || !/^[\x21-\x7e]+$/.test(key) || !/^[a-zA-Z0-9._:/-]{1,160}$/.test(model)) return;
+  if (!raw || !model || !key || model === key || !/^[\x21-\x7e]+$/.test(key) || !/^[a-zA-Z0-9._:/-]{1,160}$/.test(model)) return;
   let url: URL;
   try { url = new URL(raw); } catch { return; }
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
@@ -173,5 +175,5 @@ export function cloudProvider(config: CloudConfig, transport: typeof fetch = fet
       }
     },
   };
-  return { host: new URL(config.endpoint).host, provider };
+  return { host: new URL(config.endpoint).host, model: config.model, provider };
 }

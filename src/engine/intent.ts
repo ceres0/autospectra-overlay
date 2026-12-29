@@ -33,6 +33,13 @@ export function readSettings(instruction: string, base: Settings = defaultPlan):
   return { ok: true, settings, masked };
 }
 
+/** Negating "keep the existing shift" does not specify whether to reset
+ * offsets or run a new alignment. Never rewrite such a phrase to "do not align". */
+export function ambiguousShift(instruction: string) {
+  return /(?:不|不要|不做|不想|不需要|无需|不用|别|跳过|禁止)(?:再|继续|做)*(?:保持|保留|沿用)(?:现有|原来|原有)?的?横移/
+    .test(instruction.replace(/\s+/g, ''));
+}
+
 // Every token below is authored here. Do not copy free-form fragments or strip
 // unrecognized identifiers and then act on the remaining partial command.
 const vocabulary = [
@@ -45,23 +52,43 @@ const vocabulary = [
   '不需要', '不要', '不用', '无需', '不做', '跳过', '不要做', '不', '别', '仅需', '仅', '只需', '只',
   '先', '再', '然后', '接着', '最后', '并且', '并', '以及', '和', '后', '以后', '再做',
   '看看', '查看', '看', '查一下', '列出', '列一下', '给出', '给我', '帮忙', '帮我', '我想',
+  '基本信息', '这部分', '几个', '这几条', '让', '即可', '调整', '随后', '能', '保留', '现有', '针对', '之前', '找',
   '一下', '一次', '一遍', '一份', '算一算', '算出', '算', '求', '跑', '出来', '做', '进行', '给',
   '请', '你', '我', '要', '可以', '吗', '就好', '就行', '就', '了', '对', '在', '按', '将', '把',
   '的', '都', '所有', '全部', '这些', '每条', '各条', '各个', '每个', '各', '有', '哪些', '多少', '个',
-  '〈高〉', '〈距〉',
+  '〈高〉', '〈距〉', '，',
 ].sort((a, b) => b.length - a.length);
 
 export function cloudIntent(instruction: string): { ok: true; intent: string } | { ok: false; error: string } {
+  if (!instruction.trim() || instruction.length > 300) return { ok: false, error: '请输入 1 到 300 字的分析指令。' };
   const parsed = readSettings(instruction);
   if (!parsed.ok) return parsed;
-  const tokens: string[] = [];
-  let rest = parsed.masked.replace(/[,;、。.!?]/g, '，');
-  while (rest) {
-    const word = rest[0] === '，' ? '，' : vocabulary.find(w => rest.startsWith(w));
-    if (!word) return { ok: false, error: '指令含未获准外发的内容。请改用本机模式，或只保留分析动作、范围和参数。' };
-    tokens.push(word === '〈高〉' ? '指定突出度' : word === '〈距〉' ? '指定峰距' : word);
-    rest = rest.slice(word.length);
+  if (ambiguousShift(parsed.masked)) return { ok: false, error: '请明确是否需要按最大峰对齐。' };
+  const text = parsed.masked.replace(/[,;、。.!?]/g, '，');
+  // A prefix is eligible only if the entire suffix is also covered. For
+  // “算出来”, “算出” would strand “来”, whereas “算” + “出来” covers it.
+  const match = new Array<string | undefined>(text.length);
+  for (let i = text.length - 1; i >= 0; i--) {
+    match[i] = vocabulary.find(word => text.startsWith(word, i)
+      && (i + word.length === text.length || match[i + word.length] !== undefined));
   }
-  if (!tokens.length) return { ok: false, error: '请输入分析需求。' };
-  return { ok: true, intent: tokens.join(' ') };
+  const tokens: string[] = [];
+  for (let i = 0; i < text.length;) {
+    const word = match[i];
+    if (!word) return { ok: false, error: '指令含未获准外发的内容。请改用本机模式，或只保留分析动作、范围和参数。' };
+    // The local skill “生成报告” is the summary action. Show exactly the
+    // same expanded wording to the user and the model before authorization.
+    if (word === '报告' && tokens[tokens.length - 1] === '生成') tokens.push('汇总');
+    tokens.push(word === '〈高〉' ? '指定突出度' : word === '〈距〉' ? '指定峰距' : word);
+    i += word.length;
+  }
+  // Resolve only complete, already-approved sequences. The client and server
+  // both reconstruct these terms without looking at workspace data.
+  const intent = tokens.join(' ');
+  return {
+    ok: true,
+    intent: intent
+      .replace(/这几条 曲线/g, '当前 可见 曲线')
+      .replace(/(?:保持|保留) (?:现有|原来的) 横移/g, '不 再 对齐'),
+  };
 }

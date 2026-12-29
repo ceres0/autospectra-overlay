@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, Sparkles } from 'lucide-react';
-import { configuredCloudHost, loadMethods, removeMethod, saveMethod } from '@/lib/assistant';
+import { configuredCloudHost, configuredCloudModel, loadMethods, removeMethod, saveMethod } from '@/lib/assistant';
 import { isAnalysisPlan, skills, type AnalysisPlan } from '@/types/analysis';
 import { plannerLabels, type PlannerRoute, type PlanRequest } from '@/types/planning';
 import { cloudIntent } from '@/engine/intent';
@@ -21,6 +21,7 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
   const [instruction, setInstruction] = useState('');
   const [approved, setApproved] = useState(false);
   const host = configuredCloudHost();
+  const cloudModel = configuredCloudModel();
   const preview = mode === 'cloud' && instruction.trim() ? cloudIntent(instruction.trim()) : undefined;
   const examples = mode === 'edit' ? ['改为当前视口，取消对齐', '突出度 8%，峰距 0.2'] : ['先对齐再积分并汇总', '在当前视口识别峰'];
   function updateText(value: string) {
@@ -64,8 +65,8 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
     const text = instruction.trim();
     let task: PlanRequest;
     if (mode === 'cloud') {
-      if (!preview?.ok || !host || !approved) throw new Error('请先核对并确认本次发送。');
-      task = { mode, instruction: text, approval: { host, intent: preview.intent } };
+      if (!preview?.ok || !host || !cloudModel || !approved) throw new Error('请先核对并确认本次发送。');
+      task = { mode, instruction: text, approval: { host, model: cloudModel, intent: preview.intent } };
       setApproved(false);
     } else task = { mode, instruction: text };
     if (!await propose(task)) return '已取消规划，未载入新计划。';
@@ -105,6 +106,7 @@ export default function AssistantControls({ initialMode }: { initialMode: 'rules
         {mode === 'cloud' ? (
           <div className="space-y-2 rounded-md bg-surface border border-line p-2">
             <p className="break-all">发送至 {host} · 可能计费</p>
+            {cloudModel && <p className="break-all text-ink font-medium">模型 {cloudModel}</p>}
             {!preview ? <p>输入操作指令后可预览外发内容。</p> : !preview.ok
               ? <p role="alert" className="text-danger-ink">{preview.error}</p>
               : <>

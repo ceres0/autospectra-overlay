@@ -1,5 +1,5 @@
 import { isSkill, skills, defaultPlan, planSteps, type AnalysisPlan, type ToolId } from '../src/types/analysis.ts';
-import { readSettings } from '../src/engine/intent.ts';
+import { ambiguousShift, readSettings } from '../src/engine/intent.ts';
 import { PlannerError, unsupported, type Constraints } from './provider.ts';
 
 const triggers: Record<ToolId, RegExp> = {
@@ -95,8 +95,17 @@ export function checkInput(instruction: string) {
     throw new PlannerError(400, '请输入 1 到 300 字的分析指令。');
   }
   const text = instruction.normalize('NFKC').trim();
-  if (/删除|清空|上传|下载|发送|发给|发到|邮[件箱]|导入|导出|保存|写入|联网|访问|忽略|运行脚本|起名|命名|改名|起个名字|调色|互相关|归一化|https?:\/\//i.test(text)
-    || /第[一二三四五六七八九十\d]+(?:条|个|列)|还是|或者|任选|二选一|饼图|柱状图|负数/.test(text)
+  const compact = text.replace(/\s+/g, '');
+  if (ambiguousShift(compact)) throw new PlannerError(422, '请明确是否需要按最大峰对齐。');
+  if (/(?:最后|最前|最上面?|最下面?|首|末)(?:的?[一那这])?条(?:可见)?曲线|隐藏(?:的)?曲线/.test(compact)) {
+    throw new PlannerError(422, '当前分析作用于全部可见曲线。请先在叠图区调整可见性。');
+  }
+  if (/排序|平均|中位数|方差|标准偏?差|变异系数|(?:最小峰|最矮峰|首峰|末峰)(?:进行)?对齐/.test(compact)
+      || /(?:只|仅)(?:要|看|找|保留|识别|检测|计算|积分)*(?:最高|最大|最低|最小)的?峰(?!对齐|间?距)/.test(compact)) {
+    throw new PlannerError(422, '当前支持最大峰对齐、按阈值找峰、积分或汇总，请移除额外筛选或统计要求。');
+  }
+  if (/删除|清空|上传|下载|发送|发给|发到|邮[件箱]|导入|导出|保存|写入|联网|访问|忽略|运行脚本|起名|命名|改名|起个名字|调色|互相关|归一化|https?:\/\//i.test(compact)
+    || /第[一二三四五六七八九十\d]+(?:条|个|列)|还是|或者|任选|二选一|饼图|柱状图|负数/.test(compact)
     || !/峰|曲线|采样|积分|面积|汇总|报告|对齐|叠齐|校齐/.test(text)) {
     throw unsupported();
   }

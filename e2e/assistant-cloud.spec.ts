@@ -71,6 +71,7 @@ test('only the approved intent leaves the local service and a confirmed skill ru
   const mode = page.getByLabel('解析模式');
   await expect(mode).toHaveValue('rules');
   await mode.selectOption('cloud');
+  await expect(page.getByText('模型 mock', { exact: true })).toBeVisible();
   const text = page.getByLabel('分析指令');
   const confirm = page.getByLabel('确认本次云端调用');
   const send = page.getByRole('button', { name: '发送并生成计划' });
@@ -115,6 +116,7 @@ test('a local-only call cannot opt in via fallback and unauthorized attempts are
   const task = { instruction: '全程积分并汇总', mode: 'cloud' };
   expect((await post(task)).status()).toBe(403);
   expect((await post({ ...task, approval: { host: 'tools.example', intent: '伪造' } })).status()).toBe(403);
+  expect((await post({ ...task, approval: { host: 'tools.example', model: 'stale', intent: '全程 积分 并 汇总' } })).status()).toBe(403);
   expect((await post({ ...task, approval: { host: 'tools.example', intent: '伪造' }, endpoint: home })).status()).toBe(400);
   expect((await post({ ...task, approval: { host: 'tools.example', intent: '全程 积分 并 汇总' }, enable_thinking: true })).status()).toBe(400);
   expect((await post({ ...task, mode: 'ollama' })).status()).toBe(503);

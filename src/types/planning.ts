@@ -5,6 +5,8 @@ export type PlannerRoute = PlannerMode | 'auto';
 
 export interface CloudApproval {
   host: string;
+  /** New clients echo the model shown in the consent preview. */
+  model?: string;
   intent: string;
 }
 
