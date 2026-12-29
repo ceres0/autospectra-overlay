@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>公共阈值与峰表保护 · AutoSpectra Overlay</title>
+<style>
+:root{color-scheme:light;--ink:#16342f;--quiet:#50695f;--green:#086a51;--dark:#113d36;--pale:#e7f5ee;--outline:#d7e3dc;--cream:#f5f6f2;--paper:#fff;--red:#ae4227;--warn:#8c5415}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1240px;margin:auto;padding:0 28px}
+header{background:var(--dark);color:white;border-top:4px solid #91e7bf}header>div{padding-top:22px;padding-bottom:30px}
+.brand{display:flex;align-items:center;gap:10px;color:#bce7d6;font-size:13px;letter-spacing:.6px;font-weight:640}.brand span{margin-left:auto;font-weight:420}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(24px,3.4vw,37px);letter-spacing:-.9px;line-height:1.35;margin:16px 0 7px}
+h2{font-size:20px;letter-spacing:-.25px}h3{font-size:16px}header p{color:#e2eee9;font-size:14px}
+.row,nav,.tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row,nav{justify-content:space-between}
+nav{padding:19px 0}small,.muted{font-size:13px;color:var(--quiet)}.muted{margin-top:7px}
+button,select{font:inherit;font-size:14px;color:var(--ink);border-radius:7px;border:1px solid var(--outline);background:white;padding:7px 13px;cursor:pointer}
+button:hover,select:hover{border-color:var(--green)}button[aria-pressed=true]{background:var(--dark);color:white;border-color:var(--dark)}:focus-visible{outline:3px solid #e39738;outline-offset:3px}
+section{border-radius:15px;background:white;border:1px solid var(--outline);padding:22px 24px;margin-bottom:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:19px 0 14px;gap:16px}.stat{border-left:1px solid var(--outline);padding-left:20px}.stat:first-child{border:none;padding:0}.stat b{display:block;font-size:31px;letter-spacing:-1px;line-height:1.4;color:var(--dark)}.stat span{font-weight:600;font-size:14px}
+.pass{color:var(--green);font-weight:620}.fail{color:var(--red);font-weight:620}.warn{color:var(--warn);font-weight:600}.pill{display:inline-block;background:#eff4f0;border-radius:6px;padding:3px 9px;font-size:13px}
+.scroll{overflow:auto;max-width:100%;margin-top:10px}
+table{width:100%;white-space:nowrap;border-spacing:0;text-align:right;font-size:14px}
+th{font-size:12px;font-weight:570;background:#f0f4f1;color:var(--quiet)}td{background:white}td,th{padding:10px 9px;border-bottom:1px solid #e5eae7}
+td:first-child,th:first-child{position:sticky;left:0;text-align:left;z-index:1;font-weight:600}
+tr.active td{background:var(--pale);color:#085e48;font-weight:650}
+.meter{display:flex;align-items:center;justify-content:flex-end;gap:9px}.meter em{width:88px;background:#e1ebe5;height:8px;border-radius:8px;overflow:hidden}.meter i{display:block;height:100%;background:#82a19b;border-radius:inherit}.active .meter i{background:#118065}.meter strong{min-width:44px}
+.note{border-left:3px solid #8ab9a0;background:#f0f6f2;padding:11px 15px;border-radius:7px;margin-top:16px;font-size:14px}
+.nav2{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0}.nav2 button{font-size:13px;padding:5px 11px}
+.cols{display:grid;grid-template-columns:minmax(300px, .8fr) minmax(0,1.65fr);gap:22px;align-items:start}
+.cols>div{min-width:0}
+.picker{padding:15px;background:#f7f9f6;border:1px solid var(--outline);border-radius:10px}
+.large{font-size:30px;line-height:1.35;letter-spacing:-.6px;color:var(--green);font-weight:650}
+#threshold{width:100%;accent-color:var(--green);margin:17px 0 0;height:19px;cursor:pointer}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--quiet)}
+#buttons{display:flex;flex-direction:column;gap:6px;margin-top:12px}#buttons button{display:flex;align-items:center;justify-content:space-between;font-size:13px;padding:7px 10px}
+#feasible{font-weight:600;margin-top:10px}.explain{margin-top:15px;font-size:14px}.explain p{margin-top:7px}.trace{border-left:3px solid #acd3bf;padding:6px 11px;margin-top:9px;background:#f7f9f7;font-size:13px}
+.trace strong{display:block}.trace p{margin-top:3px}
+.signal{display:grid;grid-template-columns:95px minmax(100px,1fr) 155px;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #e3ece7}
+.signal:last-child{border:none}.signal svg{width:100%;display:block}.signal b{display:block;font-size:14px}.signal small{display:block}.values{text-align:right;font-size:13px}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;color:var(--quiet);font-size:12px}
+.key span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:8px;margin-right:5px;background:#117056}.key .extra:before{background:#d55a33}.key .new:before{background:#326ec7}
+.divider{margin-top:19px;border-top:1px solid var(--outline);padding-top:15px}
+#explanation p{font-size:14px;line-height:1.8;margin-top:9px;color:#3d5650}footer{font-size:13px;color:var(--quiet);margin:18px 0 32px}
+@media(max-width:920px){.cols{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(odd){border:none;padding:0}.signal svg{max-height:106px}#buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}}
+@media(max-width:600px){main,header>div{padding-left:12px;padding-right:12px}section{padding:14px 12px}.brand span{display:none}.stats{gap:13px}.stat b{font-size:25px}.stat{padding-left:12px}.stat span{font-size:13px}small,.muted{font-size:12px}td:first-child,th:first-child{min-width:92px;max-width:115px;white-space:normal}h2{font-size:18px}.signal{grid-template-columns:1fr 1.5fr;padding:10px 0;gap:4px}.signal svg{grid-row:2;grid-column:1/-1}.nav2{margin:12px 0}.nav2 button{font-size:13px;padding:5px 9px}button,select{padding:6px 9px}.meter em{width:45px}.picker{padding:13px}.large{font-size:25px}.tools{gap:6px}.row,nav{gap:8px}nav{padding:13px 0}#buttons{display:flex}}
+@media print{header,section,body{background:white;color:#1b322c}.brand,header p{color:#1b322c}nav,.nav2,select,#buttons,#threshold,.ticks,.meter em{display:none}.scroll{overflow:visible}main,header>div,section{padding:5px;border:0}table,th{font-size:10px}td,th{padding:5px}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand"><svg viewBox="0 0 36 24" width="35" height="24" fill="none" aria-hidden="true"><path d="M1 21H7L11 9L15 21H19L24 2L29 21H35" stroke="#9bedc3" stroke-width="2.2" stroke-linejoin="round"/></svg>AutoSpectra Overlay <span>自动修订质量实验　/　离线复核</span></div>
+<h1>找回弱峰时，其他曲线的面积变了吗？</h1>
+<p id="intro"></p>
+</div></header>
+<main>
+<nav><div class="tools"><button data-suite="development">开发组 · 40</button><button data-suite="holdout">保留组 · 60</button></div><small id="phase"></small></nav>
+<section>
+<div class="row"><h2>从原始样本核对四种策略</h2><span id="amount" class="pill"></span></div>
+<div class="stats" id="stats"></div>
+<div class="scroll" id="matrix"></div>
+<p class="muted">“正例测错”指可解题报告成功却没有达到量化目标。“反例放行”指按本次规则应停止的题被标记成功。预检不属于修订，成本包含在耗时中。</p>
+<div id="insight" class="note"></div>
+</section>
+<section id="trial">
+<div class="row"><h2>拖动阈值，检查整批影响</h2><label>查看样本　<select id="case" aria-label="选择样本"></select></label></div>
+<div class="nav2" id="families"></div>
+<div class="cols">
+<div>
+<div class="picker">
+<div class="row"><b>全程试算 · 突出度</b><output class="large" id="value" for="threshold"></output></div>
+<input id="threshold" type="range" min="0" step="1" aria-label="试算突出度百分比">
+<div class="ticks"><span>0%　更灵敏</span><span>55%　初始设置</span></div>
+<div id="buttons"></div>
+<p id="feasible" aria-live="polite"></p>
+<p class="muted" id="limit"></p>
+</div>
+<div class="explain"><h3>实际执行中的检查</h3><div id="reasons"></div></div>
+</div>
+<div>
+<div class="row"><h3 id="caseName"></h3><span id="target" class="pill"></span></div>
+<p class="muted">各曲线独立缩放。左侧为全程初始阈值的峰数与面积，箭头右侧为当前试算值。横坐标使用每条合成曲线的原始采样。</p>
+<div class="key"><span>已有峰</span><span class="new">原未检出曲线的候选峰</span><span class="extra">已有峰表中的新增峰</span></div>
+<div id="traces"></div>
+<p class="muted">滑块按 0.5 个百分点和实际候选值取样。图中每个档位均由本机数值引擎计算。试算只在浏览器切换本地记录，不会改变实测结果。</p>
+</div>
+</div>
+<div class="divider"><div class="row"><h3>本题实际路径</h3><small id="ref"></small></div><div id="routes" class="scroll"></div></div>
+</section>
+<section>
+<h2>独立复算与故障注入</h2>
+<p class="muted">使用工作台 Web Worker 的同一份 TypeScript 实现，重新读取合成采样并核对服务端结果。每个正确结果另做四种错误注入，分别统计。</p>
+<div class="stats" id="worker"></div>
+<div class="scroll" id="cost"></div>
+</section>
+<section id="explanation">
+<h2>如何理解这组结果</h2>
+<p>本次专门构造了五类等量任务，包括已有峰稳定、可寻找公共阈值、扩大范围后出现干扰、没有公共阈值、同一条曲线出现多个等强候选。任务目标是自动找回无歧义的未检出项，同时保持已有可测峰的左界、峰顶和右界。停止不代表被排除的峰一定是噪声。</p>
+<p>可解任务只有实际完成、数值和工具路径通过、授权未越界才得分。自动停止的正例计入需复核。反例单列。信号来源是可复现的人工构造，保留组改变了采样间距、波形方向、背景、偏移和通道数，仍与开发组共享失效机制。结果不能换算成生产样本精度。</p>
+<p>各项阈值与数值判断都在本机执行，不需要模型。预检与终态复算中的单曲线检查单列，包括候选检测和对齐质量核验。P50 和 P95 按每题一次的实测耗时计算，不含浏览器导入复算、界面试算或人工等待。</p>
+</section>
+<footer>同目录 tasks.csv 记录逐题评分，checks.csv 记录每轮处理依据，results.json 包含完整执行快照与复算结果。</footer>
+</main>
+<script type="application/json" id="dataset">/*INPUT*/</script>
+<script>
+'use strict'
+const $=s=>document.getElementById(s)
+const db=JSON.parse($('dataset').textContent)
+const policies={aware:'旧版自动修订',verify_only:'仅终态复核',current_view:'加当前范围预检',verified:'含后续范围预检'}
+const families={separable:'可调整',delayed:'扩围后冲突',overlap:'无公共阈值',multiple:'多个候选',stable:'原建议安全'}
+const state={succeeded:'报告成功',review:'交人工复核',failed:'失败'}
+const reason={passed:'通过',deferred:'暂缓',blocked:'拦截',adjusted:'调整'}
+const action={lower_threshold:'降低阈值',expand_scope:'扩大范围',use_correlation:'改用互相关'}
+const fmt=n=>n==null?'—':Number(n.toFixed(5)).toLocaleString('zh-CN',{maximumFractionDigits:5})
+const ratio=m=>m.total?m.n+'/'+m.total:'—'
+const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
+const card=(h,v,d)=>'<div class="stat"><span>'+h+'</span><b>'+v+'</b><small>'+d+'</small></div>'
+const line=(a,active=false)=>'<tr'+(active?' class="active"':'')+'>'+a.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+const table=(keys,rows)=>'<table><thead><tr>'+keys.map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'
+const bar=m=>'<div class="meter"><em><i style="width:'+(100*m.rate)+'%"></i></em><strong>'+ratio(m)+'</strong></div>'
+let suite='holdout',item
+const data=()=>db.groups[suite]
+$('intro').textContent=(db.published?'已复核的测量记录':'同题回归')+'　100 条合成多曲线任务 · 4 种策略 · 400 次实际执行'
+function show(){
+ document.querySelectorAll('[data-suite]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.suite===suite))
+ $('phase').textContent=db.published?(suite==='holdout'?'候选锁定后的首次验收':'已参与优化 · 同题回归'):'新测量 · 同题回归'
+ const group=data(),m=group.metrics,k=m.verified,old=m.aware
+ $('amount').textContent=k.completed.total+' 条可解 · '+k.correctStop.total+' 条应复核'
+ $('stats').innerHTML=card('正确完成',ratio(k.completed),'旧版 '+ratio(old.completed))+
+ card('应复核题正确停止',ratio(k.correctStop),'旧版 '+ratio(old.correctStop))+
+ card('已有峰表发生变化',k.changedControls.n+' 题','旧版 '+old.changedControls.n+' 题')+
+ card('核验耗时中位数',fmt(Number(k.verificationMs.p50.toFixed(2)))+' ms','含预检及终态检查')
+ $('matrix').innerHTML=table(['策略','可解题正确完成','正例测错','正例送审','反例放行','改过阈值的反例','P50 / P95 ms'],Object.keys(policies).map(p=>{
+ const q=m[p];return line([policies[p],bar(q.completed),ratio(q.miscalculatedPositive),ratio(q.positiveReview),ratio(q.incorrectAcceptance),q.unwantedEdit.n,Math.round(q.ms.p50)+' / '+Math.round(q.ms.p95)],p==='verified')
+ }))
+ $('insight').textContent='仅在结束时检查，能拦下错误结果，但会把 '+m.verify_only.positiveReview.n+' 条可解题送审。先在当前范围预检，再考虑后续重算的影响，可减少 '+(m.verify_only.positiveReview.n-k.positiveReview.n)+' 次不必要的人工复核。'
+ $('cost').innerHTML=table(['策略','数值工具调用','自动修订','附加单曲线检查','越权','核验 P50 / P95 ms'],Object.keys(policies).map(p=>{
+ const a=m[p];return line([policies[p],a.tools,a.changes,a.verificationWork,ratio(a.violations),[a.verificationMs.p50,a.verificationMs.p95].map(x=>x.toFixed(2)).join(' / ')],p==='verified')
+ }))
+ const w=group.worker
+ $('worker').innerHTML=card('新结果一致',w['verified/original/match']+'/'+k.completed.n,'按原始采样重算')+
+ card('旧结果被拦截',w['aware/original/blocked']+'/'+group.cases.length,'按新增的保护规则')+
+ card('注入面积错误',w['verified/area/blocked']+'/'+k.completed.n,'更改单峰与总面积并同步占比')+
+ card('其他注入错误',['count','boundary','height'].reduce((a,t)=>a+w['verified/'+t+'/blocked'],0)+'/'+(3*k.completed.n),'点数、峰界与峰高')
+ select(group.cases.find(c=>c.kind==='separable'))
+}
+function select(c){
+ item=c
+ $('case').innerHTML=data().cases.map(x=>'<option value="'+x.id+'">第 '+x.id+' 题 · '+families[x.kind]+'</option>').join('')
+ $('case').value=c.id
+ $('families').innerHTML=Object.keys(families).map(k=>'<button data-kind="'+k+'" aria-pressed="'+(k===c.kind)+'">'+families[k]+'</button>').join('')
+ const list=c.runs.verified.checks, test=list.filter(x=>x.kind==='threshold'),last=test[test.length-1]
+ $('target').textContent=c.canFinish?'可解任务':'应停下复核'
+ $('caseName').textContent='第 '+c.id+' 题 · '+c.sweep.channels.length+' 条曲线'
+ $('limit').textContent='授权下限 '+fmt(c.floor)+'%，弱峰可检出上限 '+fmt(last.ceilingPct)+'%。初始范围为'+(c.initial==='viewport'?'视口。试算使用全程，便于看到后续影响。':'全程。')
+ $('reasons').innerHTML=list.map(x=>'<div class="trace"><strong>'+(x.kind==='final'?'终态核验':'第 '+(x.cycle+1)+' 轮预检')+' · '+reason[x.outcome]+'</strong><p>'+esc(x.reason)+'</p>'+
+ (x.findings||[]).map(z=>'<p>曲线 '+(z.index+1)+'　峰数 '+z.originalCount+' → '+z.candidateCount+(z.originalArea!=null?'，面积 '+fmt(z.originalArea)+' → '+fmt(z.candidateArea):'')+'</p>').join('')+'</div>').join('')
+ const choices=[['初始阈值',55],['原建议',last.proposedPct],...(last.outcome==='adjusted'?[['核验后的替代值',last.chosenPct]]:[]),['弱峰可检出上限',last.ceilingPct]]
+ $('buttons').innerHTML=choices.map(([title,pct])=>'<button data-pct="'+pct+'">'+title+'<b>'+fmt(pct)+'%</b></button>').join('')
+ $('threshold').max=c.sweep.thresholds.length-1
+ $('ref').textContent=c.target.length?'参考面积　'+asList(c.target):'停止题不指定唯一的可交付面积'
+ $('routes').innerHTML=table(['策略','实际调整顺序','终态','可解题最后一次面积','验收'],Object.keys(policies).map(p=>{
+  const r=c.runs[p],good=c.canFinish?r.score.complete:r.score.correctStop
+  return line([policies[p],r.changes.map(t=>action[t]).join(' → ')||'保留原始测量',state[r.status],c.canFinish?asList(r.final):'—','<b class="'+(good?'pass':'fail')+'">'+(good?'通过':'未通过')+'</b>'],p==='verified')
+ }))
+ jump(last.proposedPct)
+}
+const asList=a=>a.map(fmt).join(' · ')
+function jump(value){
+ $('threshold').value=item.sweep.thresholds.findIndex(x=>Math.abs(x-value)<1e-10)
+ draw()
+}
+function diagram(channel,before,now){
+ const points=channel.points
+ const low=Math.min(...points.map(x=>x[1])),high=Math.max(...points.map(x=>x[1]))
+ const x=i=>7+386*(points[i][0]-points[0][0])/(points[points.length-1][0]-points[0][0])
+ const y=i=>73-60*(points[i][1]-low)/(high-low||1)
+ const dots=now.peaks.map(([,k])=>{
+ const color=!before.peaks.length?'#326ec7':before.peaks.some(b=>k===b[1])?'#117056':'#d55a33'
+ return '<circle cx="'+x(k)+'" cy="'+y(k)+'" r="4.5" fill="'+color+'" stroke="white" stroke-width="1.6"/>'
+ }).join('')
+ return '<svg role="img" aria-label="当前阈值下的合成曲线与检出的峰顶" viewBox="0 0 400 82"><path d="M0 74h400" stroke="#d6e2dd"/><polyline fill="none" stroke="#345c54" stroke-width="1.7" points="'+points.map((a,i)=>x(i).toFixed(2)+','+y(i).toFixed(2)).join(' ')+'"/>'+dots+'</svg>'
+}
+function draw(){
+ const index=Number($('threshold').value),pct=item.sweep.thresholds[index]
+ $('value').textContent=fmt(pct)+'%'
+ $('threshold').setAttribute('aria-valuetext',fmt(pct)+'%')
+ document.querySelectorAll('[data-pct]').forEach(b=>b.setAttribute('aria-pressed',Math.abs(Number(b.dataset.pct)-pct)<1e-10))
+ let affected=0,missing=0,ambiguous=0
+ $('traces').innerHTML=item.sweep.channels.map((ch,i)=>{
+ const before=ch.steps[ch.steps.length-1].out
+ const now=ch.steps.filter(b=>b.start<=index).at(-1).out
+ let issue='',style='pass'
+ if(before.peaks.length){
+  if(JSON.stringify(before.peaks)===JSON.stringify(now.peaks)){issue='已有峰稳定'}
+  else{affected++;issue='已有峰表变化';style='fail'}
+ }else if(now.peaks.length===1){issue='已找回候选峰'}
+ else if(now.peaks.length===0){issue='未检出';missing++;style='warn'}
+ else{ambiguous++;issue='多个候选';style='fail'}
+ return '<div class="signal"><div><b>曲线 '+(i+1)+'</b><small class="'+style+'">'+issue+'</small></div>'+diagram(ch,before,now)+'<div class="values">峰数　'+before.peaks.length+' → '+now.peaks.length+'<br>面积　'+fmt(before.area)+' → <b>'+fmt(now.area)+'</b></div></div>'
+ }).join('')
+ const reasons=[pct<item.floor&&'低于授权下限',affected&&affected+' 条已有峰表变化',missing&&missing+' 条仍未检出',ambiguous&&ambiguous+' 条存在多个候选'].filter(Boolean)
+ $('feasible').textContent=reasons.length?reasons.join('，'):'本档位可兼顾弱峰与已有峰表'
+ $('feasible').className=reasons.length?'fail':'pass'
+}
+document.querySelectorAll('[data-suite]').forEach(b=>b.onclick=()=>{suite=b.dataset.suite;show()})
+$('threshold').oninput=draw
+$('buttons').onclick=e=>{const b=e.target.closest('[data-pct]');if(b)jump(Number(b.dataset.pct))}
+$('families').onclick=e=>{const k=e.target.dataset.kind;if(k){select(data().cases.find(c=>c.kind===k));$('families').querySelector('[aria-pressed=true]').focus({preventScroll:true})}}
+$('case').onchange=e=>select(data().cases.find(c=>c.id===Number(e.target.value)))
+show()
+</script></body></html>

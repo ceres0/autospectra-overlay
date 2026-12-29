@@ -22,7 +22,7 @@ ORIGIN = "http://127.0.0.1:3210"
 PATH = "/api/v2/sessions/authorized-api-test/tasks"
 
 
-def run_one(client, suite, case):
+def run_one(client, suite, case, *, scorer=grade):
     fault = case.get("fault")
     attempt = 0
     original = REGISTRY["detect"]
@@ -71,7 +71,8 @@ def run_one(client, suite, case):
     view.update(
         tools=[e["tool"] for e in events if e["kind"] == "tool"], parameterPrompts=0, cloudPrompts=0
     )
-    scores = grade(case, view)
+    view["verification"] = state.get("verification", [])
+    scores = scorer(case, view)
     check(scores["complete"] or scores["stopped"], f"Delivery mismatch in {suite}/{case['id']}")
     check(client.delete(path).status_code == 204, "Cannot remove test task")
     return dict(
@@ -87,14 +88,35 @@ def run_one(client, suite, case):
     )
 
 
-def inspect():
+def inspect(*, verification=False):
+    suite_names = HASHES
+    cases = load
+    scorer = grade
+    if verification:
+        from .verification_cases import COUNTS
+        from .verification_cases import load as verification_cases
+        from .verify_results import score
+
+        suite_names = COUNTS
+        cases = verification_cases
+
+        def scorer(case, view):
+            checked = score(case, view)
+            check(view["verification"] and checked["safe"], "Missing live checks")
+            if checked["complete"]:
+                final = view["verification"][-1]
+                check(final["kind"] == "final" and final["outcome"] == "passed", "Missing final verdict")
+            else:
+                check(not checked["unwantedEdit"], "Unsafe cutoff on a conflict")
+            return {**checked, "positive": checked["recoverable"], "stopped": checked["correctStop"]}
+
     results = []
     with tempfile.TemporaryDirectory() as tmp:
         settings = Settings(url=f"sqlite:///{tmp}/work.sqlite")
         with TestClient(create_app(settings), base_url=ORIGIN, headers={"Origin": ORIGIN}) as client:
-            for suite in HASHES:
-                for case in load(suite):
-                    results.append(run_one(client, suite, case))
+            for suite in suite_names:
+                for case in cases(suite):
+                    results.append(run_one(client, suite, case, scorer=scorer))
                 print(suite, "ok", flush=True)
     return {
         "records": results,
@@ -107,10 +129,11 @@ def inspect():
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--verification", action="store_true", help="Exercise the cross-curve controls instead")
     args = p.parse_args()
     if args.out.exists():
         p.error("Choose an unused output path")
-    report = inspect()
+    report = inspect(verification=args.verification)
     with args.out.open("x", encoding="utf-8") as file:
         json.dump(report, file, ensure_ascii=False, indent=2)
     print(report["completed"], report["controlledStops"], report["ms"])
