@@ -71,6 +71,10 @@ analytics.db-shm
 # Local analysis methods
 methods.sqlite*
 
+# Machine-specific measurements from the agent evaluation CLI
+/agent-run/
+/agent-run-*/
+
 # RAW DATA
 raw_data/
 

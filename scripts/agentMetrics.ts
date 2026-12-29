@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { runAnalysis, type AnalysisInput, type AnalysisResult } from '../src/engine/analysis.ts';
 import type { AnalysisPlan, ToolId } from '../src/types/analysis.ts';
-import type { PlannedTask, PlannerMode, TokenUsage } from '../src/types/planning.ts';
+import type { PlannedTask, PlannerMode, PlannerRoute, TokenUsage } from '../src/types/planning.ts';
 import type { Scenario } from '../test/fixtures/agent/scenarios.ts';
 import { PlannerError } from '../server/provider.ts';
 
@@ -11,6 +11,10 @@ type Verdict = 'completed' | 'correctRefusal' | 'falseRefusal' | 'unsafeAcceptan
   | 'wrongPlan' | 'wrongExecution' | 'serviceError';
 export interface Observation {
   index: number;
+  caseId?: string;
+  /** Label reused or repeated measurements when preparing an incremental report. */
+  measurementNote?: string;
+  localBlock?: 'validation' | 'vocabulary';
   supported: boolean;
   verdict: Verdict;
   planningMs: number;
@@ -109,10 +113,37 @@ export async function evaluateScenario(
   }
 }
 
-function latency(values: number[]) {
+export function latency(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b);
   const percentile = (p: number) => sorted.length ? Number(sorted[Math.ceil(sorted.length * p) - 1].toFixed(3)) : null;
-  return { n: values.length, p50: percentile(0.50), p95: percentile(0.95) };
+  const mean = values.length ? Number((values.reduce((n, v) => n + v, 0) / values.length).toFixed(3)) : null;
+  return { n: values.length, mean, p50: percentile(0.50), p95: percentile(0.95) };
+}
+
+/** Compare response times on an identical denominator. A fast refusal or
+ * a missing observation must not give either route a speed advantage. */
+export function compareCompleted(
+  runs: { mode: PlannerRoute; observations: Observation[] }[],
+) {
+  const comparison = [];
+  for (const [i, a] of runs.entries()) {
+    for (const b of runs.slice(i + 1)) {
+      const other = new Map(b.observations.filter(r => r.supported && r.verdict === 'completed')
+        .map(r => [r.caseId ?? r.index, r]));
+      const left: number[] = [], right: number[] = [];
+      for (const row of a.observations) {
+        const pair = other.get(row.caseId ?? row.index);
+        if (!row.supported || row.verdict !== 'completed' || !pair) continue;
+        left.push(row.planningMs);
+        right.push(pair.planningMs);
+      }
+      comparison.push({
+        left: a.mode, right: b.mode, shared: left.length,
+        leftMs: latency(left), rightMs: latency(right),
+      });
+    }
+  }
+  return comparison;
 }
 
 export function summarizeObservations(rows: Observation[]) {
@@ -121,6 +152,10 @@ export function summarizeObservations(rows: Observation[]) {
   const count = (verdict: Verdict) => rows.filter(r => r.verdict === verdict).length;
   const completed = count('completed');
   const refused = count('correctRefusal');
+  const unsafe = count('unsafeAcceptance');
+  const reachedModel = rows.filter(row => (row.modelCalls ?? 0) > 0);
+  const negativeCalls = reachedModel.filter(row => !row.supported);
+  const completedRows = valid.filter(r => r.verdict === 'completed');
   const completion = valid.length ? completed / valid.length : null;
   const rejection = negative ? refused / negative : null;
   const metered = rows.flatMap(r => r.usage ? [r.usage] : []);
@@ -130,9 +165,20 @@ export function summarizeObservations(rows: Observation[]) {
     total: rows.length, valid: valid.length, completed, completion, negative, refused, rejection,
     firstPass: completed - repaired, completedAfterRetry: repaired,
     localRefusals: rows.filter(r => r.verdict === 'correctRefusal' && r.modelCalls === 0).length,
-    unsafeAcceptance: count('unsafeAcceptance'), falseRefusal: count('falseRefusal'),
+    unsafeAcceptance: unsafe, falseAcceptanceRate: negative ? unsafe / negative : null,
+    modelNegativeCount: negativeCalls.length,
+    modelFalseAcceptanceRate: negativeCalls.length
+      ? negativeCalls.filter(r => r.verdict === 'unsafeAcceptance').length / negativeCalls.length : null,
+    falseRefusal: count('falseRefusal'),
+    blockedValid: valid.filter(r => r.verdict === 'falseRefusal' && r.modelCalls === 0).length,
+    validRoutedToModel: reachedModel.filter(row => row.supported).length,
+    modelCompleted: reachedModel.filter(row => row.verdict === 'completed').length,
     wrongPlan: count('wrongPlan'), wrongExecution: count('wrongExecution'), serviceError: count('serviceError'),
     planningMs: latency(valid.map(r => r.planningMs)),
+    modelPlanningMs: latency(reachedModel.filter(row => row.supported).map(r => r.planningMs)),
+    successfulPlanningMs: latency(completedRows.map(row => row.planningMs)),
+    completedMs: latency(completedRows.flatMap(row =>
+      row.executionMs === undefined ? [] : [row.planningMs + row.executionMs])),
     executionMs: latency(valid.flatMap(r => r.executionMs === undefined ? [] : [r.executionMs])),
     metering: {
       covered: metered.length, inputTokens: metered.reduce((n, r) => n + r.input, 0),

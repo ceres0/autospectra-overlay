@@ -4,7 +4,7 @@ import { agentReport } from '../scripts/agentReport.ts';
 
 it('renders only the chosen modes, escapes all labels and separates a repaired success from a refusal', () => {
   const rows: Observation[] = [
-    { index: 1, supported: true, verdict: 'completed', planningMs: 17, attempts: 2, modelCalls: 2, routedTo: 'ollama' },
+    { index: 1, supported: true, verdict: 'completed', planningMs: 17, attempts: 2, modelCalls: 2, routedTo: 'ollama', measurementNote: '复用 <test>' },
     { index: 2, supported: false, verdict: 'correctRefusal', planningMs: 0, status: 422, modelCalls: 0 },
     { index: 3, supported: true, verdict: 'wrongPlan', planningMs: 18, attempts: 1, modelCalls: 1, mismatches: ['skill'] },
   ];
@@ -21,4 +21,8 @@ it('renders only the chosen modes, escapes all labels and separates a repaired s
   expect(html).not.toContain('<script>');
   expect(html).not.toContain('云端 API');
   expect(html).not.toContain('https://');
+  expect(html).toContain('模型误接收率');
+  expect(html).toContain('未测');
+  expect(html).toContain('仅模型请求');
+  expect(html).toContain('复用 &lt;test&gt;');
 });
