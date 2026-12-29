@@ -30,7 +30,9 @@ npm run assistant
 
 ![漂移信号经本机服务复核，确认修改后保留初始与修订面积](docs/images/agent-recovery.png)
 
-「执行决策」默认由本机确定性策略处理。可选让 Qwen3.8 Flash 或 Ollama 根据工具反馈选择下一步。建议只在异常分支询问，每次云端请求单独授权，改动阈值、范围和位移仍需人工批准。[查看实测对照与复现方法](docs/FEEDBACK_POLICY.md)。
+「执行决策」默认由本机确定性策略处理。多种异常同时出现时，可勾选「按恢复偏好选择」，填写“先找回弱峰，再补全边界”，锁定必须保留的设置并限制调整次数。规则无法判断时，默认交人工复核。也可显式选用 Qwen3.8 Flash 或 Ollama 辅助取舍。每次云端请求单独授权，改动阈值、范围和位移另需人工批准。
+
+[用双曲线示例体验两轮重规划](docs/HYBRID_DECISIONS.md) · [模型逐步与分支决策对照](docs/FEEDBACK_POLICY.md)
 
 [部署、同源 API、断点恢复与隐私边界](docs/AGENT_SERVICE.md) · [253 条规划回归和 48 条执行专项对照](docs/EXECUTION_BENCHMARK.md)
 
@@ -45,7 +47,7 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 
 如果只给出“当前视口，突出度 8%，峰距 0.2”，面板会让你补选识别峰、计算峰面积或积分并汇总。选择后只更新输入框。询问是否需要某项操作、限制只计算最大峰面积或操作顺序冲突时，先澄清需求再生成计划。
 
-**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址，将密钥临时注入 FastAPI 进程环境，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。初始规划只发送白名单重建的动作词和固定工具描述。可选的云端重规划另行预览分类状态。数字、曲线、标识与定量结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
+**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址，将密钥临时注入 FastAPI 进程环境，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。初始规划只发送白名单重建的动作词和固定工具描述。可选的云端重规划另行预览分类状态，偏好模式还包含词表重建的目标、修订限制和已批准的动作类别。曲线、标识和定量结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
 
 ## 数据与分析
 
@@ -93,6 +95,12 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite all --mode rules,aut
 ```
 
 第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条离线预检 133 条合成指令的云端准入情况，不调用模型。第四条在同一批指令上比较本机路径，核验参数、工具顺序、位移、峰数与面积，报告完成率、误接收率与规划耗时。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
+
+[88 条合成多目标恢复实验](docs/HYBRID_DECISIONS.md)区分了理解陌生偏好和随观测改变动作的能力。相对规则拿不准时回到固定顺序的对照，Flash 混合策略在 16 条末轮保留题中多通过 1 题，在 16 条观测反转题中少通过 1 题。安装后端依赖后，以下命令在本机重放 528 条执行记录，不调用模型。打开 `agent-run-priority/index.html` 即可逐题查看。
+
+```sh
+uv run --offline --locked --directory backend python -m bench.priority_report --published --out ../agent-run-priority
+```
 
 另有 [120 条新指令的盲测与迁移验收](docs/BLIND_EVALUATION.md)。在两端收到同样 68 条意图、均有全部四种技能和拒绝选项的实验里，云端选对 32/35 条有效任务，本机选对 14/35 条。分别误接收 16/33 和 33/33 条反例。实际工作流继续执行本机约束与人工确认。可用 `npm run evaluate:selection -- --suite blind --frozen --preflight` 离线核对第一批比较样本。
 
