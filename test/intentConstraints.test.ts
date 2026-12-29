@@ -19,6 +19,8 @@ describe('explicit goal and dependency checks', () => {
     '按曲线的峰面积对齐后再识别峰', '把色谱峰都移动到一起，接着计算面积',
     '只把部分曲线对齐然后积分', '先看每个峰的面积再去寻峰', '检测峰之前计算面积',
     '不想在可视范围内寻峰，却要对当前视口积分', '需要做一次全程积分吗',
+    '这些峰的面积都要统计吗？', '是不是要找峰再汇总？', '可见曲线需要对齐吗，别求面积',
+    '我想改视口内这些曲线的采样点数', '只读取曲线再检测峰', '先读取曲线，再只找峰并汇总',
     '不做峰识别再给我积分', '跳过峰识别再积分', '曲线最大峰的面积是多少',
     '请给出每条曲线的最大峰面积', '积分或汇总', '只算各个通道的最高峰',
   ])('asks for clarification before model access for %s', async instruction => {
@@ -42,6 +44,9 @@ describe('explicit goal and dependency checks', () => {
     ['识别曲线的峰，别积分和汇总', 'detect', 'full', false],
     ['对齐曲线，不需要检测峰、计算面积或汇总', 'inspect', 'full', true],
     ['全程峰识别再积分', 'integrate', 'full', false],
+    ['先读取曲线，再只检测峰', 'detect', 'full', false],
+    ['读取可见曲线信息，随后仅计算峰面积', 'integrate', 'full', false],
+    ['你能帮我读取曲线的采样点数吗？', 'inspect', 'full', false],
     ['先按最大峰对齐，然后给我逐峰面积', 'integrate', 'full', true],
   ])('keeps committed goals including polite questions in %s', (text, skill, scope, align) => {
     if (typeof text !== 'string') throw new Error('missing text');

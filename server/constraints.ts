@@ -79,12 +79,18 @@ function verifyOrder(text: string) {
   }
 }
 
+function asksForDecision(clause: string) {
+  if (/要不要|需不需要|该不该|应不应该|是不是|是否|有必要|可以做哪些|要做哪些|哪些分析可以|该做什么|怎么办/.test(clause)) {
+    return true;
+  }
+  // A polite request ("能帮我…吗", "…可以吗") has a specific action.
+  // A question about necessity is still undecided even before a later clause.
+  return /(?:需要|应该|必须|(?<![只不])要)[^吗]{1,40}吗$/.test(clause)
+    && !/可以吗$|(?:可以|能)(?:请你|帮我|帮忙)/.test(clause);
+}
+
 function checkGoal(text: string) {
-  // Do not turn questions asking for a decision into a positive command.
-  // A polite "可以帮我…吗" still has a specific action.
-  if (/要不要|需不需要|该不该|应不应该|是否|有必要|可以做哪些|要做哪些|哪些分析可以|该做什么|怎么办/.test(text)
-    || /(?:^|[,;。])(?:我|我们)?(?:需要|应该)[^,;。?]{0,40}(?<!可以)吗[?。!]*$/.test(text)
-    || /(?:要|需要|应该)(?:给[^,。;]{0,10})?(?:做|生成)?(?:对齐|寻峰|找峰|计算面积|积分|汇总|报告)(?:(?:这些|所有|当前)?(?:曲线|峰|结果|数据))?吗[?。!]*$/.test(text)
+  if (text.split(/[,;。?!]/).some(asksForDecision)
     || /(?:上次|上一次|上回|之前的|原来的)[^,;。]{0,10}(?:任务|步骤|分析|方法|结果)/.test(text)) {
     throw new PlannerError(422, '请确认要执行的操作，例如“只识别峰”或“计算峰面积并汇总”。');
   }
@@ -153,7 +159,7 @@ export function checkInput(instruction: string) {
     throw new PlannerError(422, '当前分析作用于全部可见曲线。请先在叠图区调整可见性。');
   }
   if (/按(?:照)?(?:曲线的?)?(?:峰?面积|采样点数|峰宽|峰高)(?:进行)?(?:对齐|叠齐|校齐)/.test(compact)
-    || /(?:修改|调整|改变|重设)[^,。;]{0,12}采样点|采样点数(?:改为|设为|改成)/.test(compact)
+    || /(?:修改|调整|改变|重设|改(?!为|成))[^,。;]{0,18}采样点|采样点数(?:改为|设为|改成)/.test(compact)
     || /(?:把|将)[^,。;]{0,10}峰(?:值)?(?:都)?(?:移动|横移)|(?:移动|横移)(?:单个|各个|每个)峰/.test(compact)) {
     throw new PlannerError(422, '支持整条曲线按最大峰对齐，不能编辑采样数据、移动单个峰或选择其他对齐依据。');
   }

@@ -49,7 +49,10 @@ export function parseRules(text: string): AnalysisPlan | undefined {
       forbidden.add(step);
       continue;
     }
-    if (index <= last || exclusive || (modifier?.[2] && last >= 0)) throw unsupported();
+    // Reading is mandatory for every task. "先读取，再只检测" restricts the
+    // final operation; "只读取，再检测" still contradicts an earlier limit.
+    const afterRead = last >= 0 && actions[last].step === 'read';
+    if (index <= last || exclusive || (modifier?.[2] && last >= 0 && !afterRead)) throw unsupported();
     last = index;
     exclusive = Boolean(modifier?.[2]);
     if (skill) plan.skill = skill;
