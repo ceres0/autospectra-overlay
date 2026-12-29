@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AutoSpectra · 工具反馈与下一步决策</title>
+<style>
+:root{--ink:#102f47;--copy:#4a6477;--line:#d6e0e6;--teal:#067967;--blue:#285d9b}
+*{box-sizing:border-box}body{background:#f5f7fa;color:var(--ink);margin:0;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1200px;padding:32px 34px 56px;margin:auto}
+header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+header{border-bottom:1px solid #ccdbe5;justify-content:space-between;padding-bottom:14px;color:var(--copy)}
+header b{display:flex;align-items:center;gap:9px;font-size:16px;color:var(--ink)}
+h1,h2,h3,h4,p{margin:0}h1{font-size:clamp(26px,4.4vw,37px);letter-spacing:-.025em;line-height:1.3;margin:22px 0 9px;text-wrap:balance}h2{font-size:21px;margin:18px 0 9px}h3{font-size:17px;margin:21px 0 4px}h4{font-size:15px}
+p,small{color:var(--copy)}small{font-size:13px}nav{margin:13px 0 21px;gap:10px 22px}a{color:var(--blue);text-underline-offset:4px}
+input{margin:5px 7px 5px 0;accent-color:var(--teal)}label,summary{cursor:pointer}input+label{font-size:14px;margin-right:18px;white-space:nowrap}input:checked+label{color:var(--teal);font-weight:650}
+.page,.by-step{display:none}
+#show-feedback:checked~#feedback,#show-holdout:checked~#holdout,#show-development:checked~#development,.switch:checked~.by-step{display:block}
+.switch:checked~.by-branch{display:none}details,.scroll{margin:9px 0;background:white;border:1px solid var(--line);border-radius:12px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;text-align:right;width:100%;font-size:14px;white-space:nowrap}
+td,th{padding:12px 14px;border-bottom:1px solid #e5edf3}th{font-size:13px;background:#eaf0f5;color:#40576c;font-weight:570}td:first-child,th:first-child{text-align:left;padding-left:18px;font-weight:580}tbody tr:last-child td{border:0}tr.primary{background:#ebf7f2}tr:hover{background:#f2f7fb}
+summary{padding:11px 16px;font-size:14px;font-weight:550}details>.scroll{border:0;border-radius:0}details>p{padding:1px 16px 12px}section>p,details>p{font-size:14px}
+.switch{margin-top:12px}.scenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;padding:1px 14px 14px}.sequence{background:#f7f9fb;padding:14px;border-radius:9px;overflow-wrap:anywhere}.sequence h4 span{float:right;font-size:13px}.sequence p{font-size:13px;margin:7px 0}
+.decision{border-radius:6px}.decision summary{padding:8px 10px;font-size:13px}.decision>div{padding:0 12px 6px}pre{font-family:inherit;font-size:13px;line-height:1.6;white-space:pre-wrap;color:var(--copy)}.ok{color:var(--teal)}.bad{color:#a64022}
+.note{background:#e7effa;border-left:3px solid var(--blue);font-size:14px;padding:14px 17px;margin:13px 0 20px;border-radius:4px;color:#26476c}
+footer{border-top:1px solid var(--line);padding:15px 0 0;margin-top:28px;font-size:13px;color:var(--copy)}
+a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #5892d6;outline-offset:2px}
+@media(max-width:700px){main{padding:15px 14px 36px}body,header{font-size:14px}header{gap:4px}header b{font-size:15px}h2{font-size:18px}h1{margin-top:15px}.note{padding:11px}th,td{padding:10px 12px}input+label{margin-right:8px;font-size:13px}.scenes{grid-template-columns:1fr}nav{gap:8px 16px}summary{padding:10px 14px}}
+</style>
+</head>
+<body>
+<main>
+<header><b><svg width="32" height="24" viewBox="0 0 36 24" fill="none" aria-hidden="true"><path stroke="#2165a7" stroke-width="2.3" stroke-linecap="round" d="M2 21H8L13 3L18 21H34"/><path stroke="#0c856e" stroke-width="2.3" stroke-linecap="round" d="M2 15H20L24 5L28 15H34"/></svg>AutoSpectra Overlay</b><span>执行反馈 · 决策实验</span></header>
+<h1>下一步交给规则，还是模型？</h1>
+<p>从同一份已确认计划起步，使用相同信号、数值工具和审批脚本。模型只能选择一个动作。参数和权限留在本机。</p>
+<nav><a href="tasks.csv" download>按任务下载 CSV</a><a href="actions.csv" download>按决策下载 CSV</a><a href="results.json" download>完整测量 JSON</a></nav>
+<p class="note">“分支”仅在异常或诊断时询问。“逐步”从读取完成后开始反复询问。P50 / P95 包括检查点与模型耗时，不包含人工等待。提前停止也会缩短耗时，速度要和完成率一起看。</p>
+{{TABS}}
+{{GROUPS}}
+<footer>新增配对组是首次验收，开发组与原保留组是已有回归。每题测量一次，模型输出用相同数值执行器离线复核。审批由脚本模拟。真实仪器数据与用户工作区均未参与本实验。</footer>
+</main>
+</body></html>

@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import get_args
 
 from app.config import Settings
-from app.decisions import Action, Ticket
-from app.feedback_model import choose
+from app.decisions import LABELS, Action, Ticket
+from app.feedback_model import PROMPT, choose
 
 from .loops import execute, load, metric, quantiles, score, summarize
 
@@ -23,6 +23,10 @@ PROFILES = {
     "cloud-step": ("cloud", "step"),
 }
 TARGETS_DIGEST = "ae79dc0d4097b6ef7338ce9b833d628ba5aabfcc2091b8ba905f186d147f4a57"
+
+
+def policy_fingerprint():
+    return hashlib.sha256(json.dumps([PROMPT, LABELS], ensure_ascii=False).encode()).hexdigest()
 
 
 def branches(suite, items):
@@ -70,6 +74,9 @@ def steps(item, control):
 
 def assess(item, outcome, expected):
     result = score(item, outcome)
+    # Preserve the original V3 rubric before applying the extra model-specific
+    # decision check. A blocked action may coincidentally give the right status.
+    result["workflowPassed"] = result["passed"]
     choices = outcome["choices"]
     observed = [c["action"] for c in choices]
     good = sum(
@@ -102,6 +109,20 @@ def summary(rows):
     correct = sum(r["correctSlots"] for r in rows)
     data.update(
         {
+            "workflow": metric(rows, lambda r: r["workflowPassed"]),
+            "matchedCalls": metric(
+                [(i, r, c) for r in rows for i, c in enumerate(r["choices"]) if c["requested"]],
+                lambda x: (
+                    x[0] < len(x[1]["target"])
+                    and not x[2]["problem"]
+                    and x[2]["action"] == x[1]["target"][x[0]]
+                ),
+            ),
+            "budgetStops": sum(
+                "模型决策预算" in r.get("message", "")
+                or any(c["problem"] == "budget" for c in r["choices"])
+                for r in rows
+            ),
             "onTargetCases": metric(involved, lambda r: r["passed"]),
             "decisionsExpected": total,
             "decisionsCorrect": correct,
@@ -140,6 +161,8 @@ def benchmark(suite, profile, *, cfg, cap, out, allow_cloud=False, transport=Non
     if suite not in ("development", "holdout", "feedback") or profile not in PROFILES:
         raise ValueError("Only frozen cohorts and named policies are available.")
     policy, cadence = PROFILES[profile]
+    if dry and allow_cloud:
+        raise ValueError("Do not authorize a dry run.")
     if not dry and (allow_cloud != (policy == "cloud") or (allow_cloud and not cfg.cloud_host)):
         raise ValueError("Real cloud requires valid configuration and --allow-cloud")
     if not dry and policy == "ollama" and not cfg.ollama:
@@ -164,7 +187,12 @@ def benchmark(suite, profile, *, cfg, cap, out, allow_cloud=False, transport=Non
                 with (out / "attempts.ndjson").open("a") as journal:
                     print(
                         json.dumps(
-                            {"ordinal": calls, "case": item["id"], "category": ticket.feedback.model_dump()}
+                            {
+                                "ordinal": calls,
+                                "case": item["id"],
+                                "category": ticket.feedback.model_dump(),
+                                "messageDigest": hashlib.sha256(ticket.preview.encode()).hexdigest(),
+                            }
                         ),
                         file=journal,
                     )
@@ -182,7 +210,15 @@ def benchmark(suite, profile, *, cfg, cap, out, allow_cloud=False, transport=Non
             if profile == "v3":
                 outcome = control
             else:
-                outcome = execute(item, "v3", Path(tmp), policy=policy, cadence=cadence, advisor=advisor)
+                outcome = execute(
+                    item,
+                    "v3",
+                    Path(tmp),
+                    policy=policy,
+                    cadence=cadence,
+                    advisor=advisor,
+                    decision_limits=(cfg.decision_calls, cfg.decision_tokens),
+                )
             row = assess(item, outcome, expected)
             results.append(row)
             print(json.dumps(row, ensure_ascii=False, allow_nan=False), file=log, flush=True)
@@ -194,6 +230,7 @@ def benchmark(suite, profile, *, cfg, cap, out, allow_cloud=False, transport=Non
             "cases": len(items),
             "profile": profile,
             "suite": suite,
+            "decisionLimits": [cfg.decision_calls, cfg.decision_tokens],
             "expectedDecisions": sum(r["slots"] for r in results),
             "maximumRequests": cap,
             "actualRequests": calls,
@@ -201,9 +238,16 @@ def benchmark(suite, profile, *, cfg, cap, out, allow_cloud=False, transport=Non
     else:
         result = {
             "dry": False,
+            "protocol": policy_fingerprint(),
+            "source": "simulation"
+            if transport is not None
+            else "deterministic"
+            if profile == "v3"
+            else "live",
             "profile": profile,
             "suite": suite,
             "name": cfg.cloud_model if policy == "cloud" else cfg.ollama if policy == "ollama" else "V3",
+            "decisionLimits": [cfg.decision_calls, cfg.decision_tokens],
             "summary": summary(results),
         }
         if suite == "feedback":

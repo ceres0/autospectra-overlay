@@ -76,11 +76,23 @@ def fixed(data, ctx):
 
 
 def execute(
-    item, version, directory, *, policy: Policy = "deterministic", cadence: Cadence = "branch", advisor=None
+    item,
+    version,
+    directory,
+    *,
+    policy: Policy = "deterministic",
+    cadence: Cadence = "branch",
+    advisor=None,
+    decision_limits: tuple[int, int] = (10, 10_000),
 ):
     data = AnalysisInput.model_validate(item["input"])
     limits = item.get("limits", {})
-    budgets = Limits(max_steps=limits.get("maxSteps", 24), max_replans=limits.get("maxReplans", 2))
+    budgets = Limits(
+        max_steps=limits.get("maxSteps", 24),
+        max_replans=limits.get("maxReplans", 2),
+        max_decisions=decision_limits[0],
+        max_tokens=decision_limits[1],
+    )
     fault = item.get("fault", {})
     injected = 0
     events = []
@@ -190,6 +202,7 @@ def execute(
         "family": item["family"],
         "version": version,
         "status": state["status"],
+        "message": state.get("message", ""),
         "snapshots": state.get("snapshots", []),
         "tools": [e["tool"] for e in events if e["kind"] == "tool"],
         "boundaries": [e["step"] for e in events if e["kind"] == "replanned"],
