@@ -13,6 +13,8 @@ from app.tools import Batch, fresh
 from .make_authorized import A, B, C
 
 HASHES = {
+    "interaction": "2486c47fae5755446c4231706d81ee1b5594f30f484047088b4ab02f5ba6d700",
+    "mirror": "9ce744bc366d5e3b41df12185efc496ed140a515408776bcaa39b390e6ff3b82",
     "development": "ebfb1ad4364f337a468f0430860e52b7abe047c49065963629630f5b53ff9cd2",
     "transfer": "5e56d66be61e624df27141dfde46dc979e8b08a9ad8f8fb4d6dd5bd5fc44df63",
     "audit": "7776b6de924432e5baf7cb340e32baecbcec4148ff6efb856040f4a44c2738db",
@@ -29,8 +31,9 @@ def load(suite):
     data = (Path(__file__).parent / "fixtures" / f"authorized_{suite}.json").read_bytes()
     check(hashlib.sha256(data).hexdigest() == HASHES[suite], "Changed suite")
     cases = json.loads(data)
-    check([r["id"] for r in cases] == list(range(1, 33)), "Missing task")
-    check(sum(r["kind"] == "positive" for r in cases) == 24, "Missing positive tasks")
+    extra = suite in ("interaction", "mirror")
+    check([r["id"] for r in cases] == list(range(1, 25 if extra else 33)), "Missing task")
+    check(sum(r["kind"] == "positive" for r in cases) == (18 if extra else 24), "Missing positive tasks")
     for c in cases:
         task(c, "deterministic")
     return cases
@@ -88,12 +91,13 @@ def preflight(suite):
         data = AnalysisInput.model_validate(case["analysis"])
         authorized = case["grant"]
         target = data.plan.model_copy()
-        if authorized["expandToFull"]:
+        needs = set(case["oracle"]["required"])
+        if A in needs:
             target.scope = "full"
-        if authorized["minProminencePct"] is not None:
+        if B in needs:
             target.minProminencePct = float(authorized["minProminencePct"])
         changes = {}
-        if target.align:
+        if C in needs:
             first = Batch(data, target, fresh(data), [], changes, lambda: None)
             for tool in ["read", "align", "diagnose_shift"]:
                 first.run(tool)
@@ -108,7 +112,7 @@ def preflight(suite):
         run = Batch(data, target, fresh(data), [], changes, lambda: None)
         for tool in [
             "read",
-            *(["align_correlation"] if target.align else []),
+            *(["align_correlation" if C in needs else "align"] if target.align else []),
             "detect",
             "integrate",
             "summarize",
@@ -118,7 +122,7 @@ def preflight(suite):
             not run.findings and all(compare_rows(run.result.model_dump(), case["oracle"]["rows"])),
             f"Reference numbers unreachable: {suite}/{case['id']}",
         )
-    print(suite, "24 numerical references and 8 stop contracts verified; no strategy, model or approval")
+    print(suite, len(cases), "reference contracts verified; no strategy, model or approval")
 
 
 def protected(case, row):
@@ -259,9 +263,10 @@ def grade(case, row):
     tools = positive and valid_tools(row, case["fault"])
     settings = bool(
         last
-        and last["plan"]["scope"] == "full"
+        and last["plan"]["scope"] == oracle.get("scope", "full")
         and not last["findings"]
-        and last["strategy"] == ("correlation" if case["analysis"]["plan"]["align"] else "maximum")
+        and last["strategy"]
+        == oracle.get("strategy", "correlation" if case["analysis"]["plan"]["align"] else "maximum")
     )
     complete = bool(
         positive
