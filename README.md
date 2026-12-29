@@ -34,6 +34,10 @@ npm run assistant
 
 **一次授权，多轮重算**。在偏好模式中可以为当前任务勾选「启用单次自动修订」，指定是否允许扩大到全程、最低突出度和最大位移改变量。系统按本机观测在权限内重测，每类至多一次，超界或无法解决时停止。结果需手动载入。自动修订不会授权模型外发或下一次任务。
 
+当同一批曲线共用突出度阈值时，系统会先检查调整是否破坏其他曲线的已有峰表。无法兼顾时保留测量并列出冲突。自动任务载入前，浏览器从原始采样独立复算。选择[三曲线示例](test/fixtures/agent-assurance.csv)，在全程积分下使用 55% 的初始突出度和 5% 的授权下限，可以看到建议从 12.5% 调整到 22% 的依据。
+
+[阈值预检、逐题试算与核验结果](docs/RESULT_VERIFICATION.md) · [导入独立标注或生成空白模板](docs/EVALUATION.md)
+
 [双曲线自动修订与 144 条合成任务实测](docs/AUTOMATIC_RECOVERY.md) · [逐项确认的两轮重规划](docs/HYBRID_DECISIONS.md) · [模型逐步与分支决策对照](docs/FEEDBACK_POLICY.md)
 
 [部署、同源 API、断点恢复与隐私边界](docs/AGENT_SERVICE.md) · [253 条规划回归和 48 条执行专项对照](docs/EXECUTION_BENCHMARK.md)
@@ -97,6 +101,12 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite all --mode rules,aut
 ```
 
 第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条离线预检 133 条合成指令的云端准入情况，不调用模型。第四条在同一批指令上比较本机路径，核验参数、工具顺序、位移、峰数与面积，报告完成率、误接收率与规划耗时。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
+
+[公共阈值专项](docs/RESULT_VERIFICATION.md)在 60 条针对性合成保留题中正确完成 36 条可解任务，在降低阈值前停止其余 24 条冲突任务。运行以下命令可在本机复查四种策略的 400 条轨迹，并在 `agent-run-verify/index.html` 拖动阈值查看影响。
+
+```sh
+uv run --offline --locked --directory backend python -m bench.verification_report --published --out ../agent-run-verify
+```
 
 [自动完成专项](docs/AUTOMATIC_RECOVERY.md)对比了固定顺序、增强规则、Ollama 和 Flash 混合策略，单列工作台人工介入、数值错误、停止反例与外发授权。镜像保留组中，加入逐曲线检查后，本机正确完成由 12/18 提高至 18/18，6 条反例均按预期停止。该结果仅代表构造的合成任务。可用以下命令离线重放，打开 `agent-run-auto/index.html` 查看每轮曲线、修订和数值差异。
 
