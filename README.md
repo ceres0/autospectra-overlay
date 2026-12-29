@@ -1,6 +1,6 @@
 # AutoSpectra Overlay · 色谱叠图与自动积分
 
-从仪器导出文件到逐峰面积表。可以手动设定分析参数，也可以把“按最大峰对齐，再对当前视口积分并汇总”交给本机助手。助手负责生成可编辑的计划，浏览器中的 Web Worker 负责测量。
+从仪器导出文件到逐峰面积表。可以手动设定分析参数，也可以把“按最大峰对齐，再对当前视口积分并汇总”交给本机助手。助手生成可编辑的计划。普通测量在浏览器 Web Worker 中完成，也可单独提交给本机 FastAPI 和 LangGraph，由执行结果决定下一步。
 
 这是 [ceres0 的个人维护版](https://github.com/ceres0/autospectra-overlay)，延续[原项目](https://github.com/henlius-asd/autospectra-overlay)的文件解析、叠图、标注和导出功能。个人版增加峰分析、人工标注评估和可选的分析助手。静态版与 Tauri 版仍可独立离线运行。
 
@@ -8,20 +8,29 @@
 
 ## 用两条合成曲线试一次
 
-使用 Node.js 22.18+ 或 24+，在仓库根目录运行以下命令。
+纯前端使用 Node.js 22.18+ 或 24+，运行 `npm ci` 和 `npm run dev` 即可。下方完整助手另需 uv 和 Python 3.12，在仓库根目录运行以下命令。
 
 ```bash
 npm ci
+uv sync --directory backend --locked
 npm run assistant
 ```
 
-打开[本机工作台](http://127.0.0.1:3210/autospectra-overlay/)。默认使用规则模式，无需下载模型。
+打开[本机工作台](http://127.0.0.1:3210/autospectra-overlay/)。默认使用智能推荐，规则能完整解析时无需模型。
 
 1. 导入 [demo.csv](test/fixtures/demo.csv)。在左侧将两条曲线依次加入叠图区，保留第二条在底部作为基准线。
 2. 打开右侧「峰分析」，输入“先对齐再积分并汇总”，点击「生成计划」。核对步骤、范围与阈值，再点击「运行分析」。
 3. 两条曲线各检出 3 个峰。`demo_Shifted` 横移约 −0.45，原始主峰位置 6.45 与 `demo_Reference` 的基准峰 6.00 重合。点选 6.45 可以在主图查看高亮峰、峰顶与直线基线。
 4. 展开「执行记录」，查看读取、对齐、识别、积分和汇总各步骤的耗时与完成情况。基准线不参与移动。点击「保存报告」下载含测量值和复核状态的 Markdown 文件。
 5. 选择「修订当前计划」，输入“改为当前视口，峰距 0.3”，其余参数保持不变。修订只在当前浏览器生效。「保存当前方法」可将参数存到本机 SQLite 方法库。
+
+## 观察一次重规划
+
+在空工作区导入[漂移示例](test/fixtures/agent-drift.csv)。全程积分并汇总，突出度设为 55%。打开「本机闭环分析」，核对输入并提交。等待确认时可以检查首轮未检出的原因，选择保留原方案或批准建议。批准后能看到两次测量、参数与面积差异，点击载入后才会改动工作区。
+
+![漂移信号经本机服务复核，确认修改后保留初始与修订面积](docs/images/agent-recovery.png)
+
+[部署、同源 API、断点恢复与隐私边界](docs/AGENT_SERVICE.md) · [253 条规划回归和 48 条执行专项对照](docs/EXECUTION_BENCHMARK.md)
 
 **启用本机模型**时，先启动 Ollama 并准备可信的本地 GGUF 模型。以下命令适用于 macOS 和 Linux，获取模型需要联网。启动带模型的服务前先停止同端口的规则服务。
 
@@ -34,7 +43,7 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 
 如果只给出“当前视口，突出度 8%，峰距 0.2”，面板会让你补选识别峰、计算峰面积或积分并汇总。选择后只更新输入框。询问是否需要某项操作、限制只计算最大峰面积或操作顺序冲突时，先澄清需求再生成计划。
 
-**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址和密钥，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
+**云端首选 Qwen3.8 Flash**，默认关闭。将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，在服务端配置可信的完整 HTTPS Chat Completions 地址，将密钥临时注入 FastAPI 进程环境，设 `ASO_CLOUD_ENABLED=1` 后重启助手。示例为 `qwen3.8-flash` 配置 `qwen-off`，可按网关能力调整。仅支持带命名函数调用的服务。每次使用云端前都需核对目标主机、模型及外发意图。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
 
 ## 数据与分析
 
@@ -54,9 +63,10 @@ CSV 和 TXT 支持以 `Time`、`RT`、`Retention Time`、`时间` 或 `保留时
 
 ## 架构
 
-- **前端**使用 React 18、TypeScript、ECharts 6、Zustand、zundo、Tailwind 和 Radix。静态文件由 Vite 8 打包。
+- **前端**使用 React 18、TypeScript、ECharts 6、Zustand、zundo、TanStack Query、Tailwind 和 Radix。静态文件由 Vite 8 打包。
 - **离线计算**由 [解析器](src/parser)、[峰识别与积分](src/engine/peaks.ts)、[对齐](src/engine/alignment.ts)和[批处理](src/engine/analysis.ts)组成，计算模块独立于 React 和 DOM。
-- **本机服务**由 [Express API](server/app.ts)、[SQLite 方法库](server/methods.ts)和[规划器](server/planner.ts)组成，仅监听 IPv4 回环地址。规划器按选择调用[规则](server/rules.ts)、[本机模型](server/ollama.ts)或[云端函数调用接口](server/cloud.ts)。请勿在指令中填写文件名、批次号或样本信息。
+- **本机服务**使用 [FastAPI](backend/app/api.py)、Pydantic v2、SQLAlchemy 2、Alembic 和 SQLite。通过[共用语义校验](server/intentBridge.ts)和[模型适配器](backend/app/planning.py)处理指令，保留 Express 兼容入口。
+- **执行闭环**由 [LangGraph](backend/app/flow.py) 根据[数值工具](backend/app/tools.py)的真实观测进行检查、切换工具、有限重试或暂停确认。SSE 推送事件，检查点支持重启恢复。可选 [Compose](compose.agent.yaml) 部署包含 PostgreSQL、Redis 和 Celery，OpenTelemetry 仅做本地脱敏追踪。
 - **部署**支持 GitHub Pages 的 `/autospectra-overlay/` 和 Tauri 的 `./`。本机服务单独启动，不随静态页面或桌面版自动运行。
 
 ## 验证
@@ -66,10 +76,12 @@ npx tsc --noEmit
 npx vitest run
 npx playwright install chromium --only-shell
 npx playwright test
+npm run test:service
 npm run build
+uv run --locked --directory backend python -m pytest -q
 ```
 
-Playwright 在本机启动开发版和使用独立内存库的助手服务，分别占用 5180 和 5181 端口。仪器原始样本不随库分发，缺少对应文件时相关测试会显式跳过。合成 NetCDF、文本格式和已提交的 CSV 样例始终参与回归。
+Playwright 在本机启动开发版和使用独立内存库的助手服务，分别占用 5180 和 5181 端口。服务版浏览器测试另用 5182 端口及临时数据库。仪器原始样本不随库分发，缺少对应文件时相关测试会显式跳过。合成 NetCDF、文本格式和已提交的 CSV 样例始终参与回归。
 
 ```bash
 npm run evaluate -- test/fixtures/peaks-example.json
@@ -88,7 +100,9 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite all --mode rules,aut
 | --- | --- |
 | `npm run dev` | 启动纯前端开发版，手动分析可用 |
 | `npm run build` / `npm run preview` | 构建和预览静态版 |
-| `npm run assistant` / `npm run assistant:start` | 构建后启动本机助手 / 复用已有 Web 构建 |
+| `npm run assistant` / `npm run assistant:start` | 构建后启动 FastAPI / 复用已有 Web 构建 |
+| `npm run assistant:legacy` | 启动原 Express 兼容服务，不提供闭环任务 |
+| `npm run api:types` | 从 Python 的 OpenAPI 定义重新生成 TypeScript 类型 |
 | `npx tauri dev` / `npx tauri build` | 桌面端开发与[构建](docs/TAURI_BUILD.md) |
 | `npm run deploy` | 原项目可选的静态托管与统计看板，独立于助手，详见[托管规格](openspec/specs/one-click-deploy/spec.md) |
 
