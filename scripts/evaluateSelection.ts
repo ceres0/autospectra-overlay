@@ -1,17 +1,19 @@
 import { parseArgs } from 'node:util';
 import { cloudConfig } from '../server/cloud.ts';
 import { groupMetrics, loadSuite, preflight } from './agentSuites.ts';
-import { observeChoice, summarizeChoices, type ChoiceRow, type ChoiceMode } from './selection.ts';
+import { frozenSelection, observeChoice, summarizeChoices, type ChoiceRow, type ChoiceMode } from './selection.ts';
 
 async function main() {
   const { values } = parseArgs({ options: {
     suite: { type: 'string', default: 'blind' }, mode: { type: 'string', default: 'ollama' },
     preflight: { type: 'boolean' }, json: { type: 'boolean' }, 'allow-cloud': { type: 'boolean' },
+    frozen: { type: 'boolean' },
   } });
   const suite = values.suite;
   if (suite !== 'blind' && suite !== 'transfer') throw new Error('仅支持冻结的 blind 或 transfer 合成题。');
   const { cases, fingerprint } = await loadSuite(suite);
-  const admission = preflight(cases);
+  const frozen = values.frozen ? await frozenSelection(suite) : undefined;
+  const admission = frozen?.admission ?? preflight(cases);
   if (values.preflight) {
     if (values['allow-cloud']) throw new Error('预检不能授权模型调用。');
     console.log(JSON.stringify({ dryRun: true, suite, fingerprint, admission }, null, 2));
@@ -30,7 +32,10 @@ async function main() {
   for (const [index, item] of cases.entries()) {
     for (let n = 0; n < modes.length; n++) {
       const k = (index + n) % modes.length;
-      const row = await observeChoice(item, index + 1, modes[k], { localModel, cloud });
+      const options = { localModel, cloud };
+      const row = frozen
+        ? await frozen.observe(index + 1, modes[k], options)
+        : await observeChoice(item, index + 1, modes[k], options);
       rows[k].push({ ...row, caseId: item.caseId });
     }
   }
@@ -47,6 +52,7 @@ async function main() {
     console.log(JSON.stringify({ version: 1, task: 'selection-only', suite, fingerprint, admission, results }, null, 2));
     return;
   }
+  console.log(frozen ? '按 46196a0 的固定合成意图测量。' : '按当前准入条件测量。');
   console.log('同一外发意图与完整技能菜单。只评选择，不执行工具。未准入的指令不计入成绩。');
   for (const { mode, summary: s, groups } of results) {
     console.table([{

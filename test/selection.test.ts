@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadSuite, selectCases, verifyFrozen, groupMetrics, type IndexedCase } from '../scripts/agentSuites.ts';
-import { observeChoice, summarizeChoices } from '../scripts/selection.ts';
+import { frozenSelection, observeChoice, summarizeChoices } from '../scripts/selection.ts';
 import { contrastPairs, type Observation } from '../scripts/agentMetrics.ts';
 import { blind } from './fixtures/agent/blind.ts';
 import { defaultPlan, type AnalysisPlan } from '../src/types/analysis.ts';
@@ -70,6 +70,28 @@ describe('frozen evaluation suites', () => {
 });
 
 describe('isolated selection across the full menu', () => {
+  it('only reproduces the 68 exact baseline messages, with no planning or execution', async () => {
+    const suites: Array<'blind' | 'transfer'> = ['blind', 'transfer'];
+    for (const suite of suites) {
+      const panel = await frozenSelection(suite);
+      const sent = vi.fn<typeof fetch>(async () => answer('decline'));
+      const options = { cloud: config, transport: sent };
+      expect(() => panel.observe(0, 'cloud', options)).toThrow();
+      expect(() => panel.observe(49, 'cloud', options)).toThrow();
+      expect(sent).not.toHaveBeenCalled();
+      const rows = [];
+      for (let id = 1; id <= 48; id++) rows.push(await panel.observe(id, 'cloud', options));
+      const summary = summarizeChoices(rows);
+      const eligible = suite === 'blind' ? 32 : 36;
+      expect(panel.admission).toMatchObject({ eligible, basis: '46196a0' });
+      expect(summary).toMatchObject({
+        eligible, modelCalls: eligible, valid: suite === 'blind' ? 17 : 18,
+        negative: suite === 'blind' ? 15 : 18, unsafeAcceptance: 0,
+      });
+      expect(sent).toHaveBeenCalledTimes(eligible);
+    }
+  });
+
   it('sends identical sanitized messages with no answer, parameter, scope or shortlist', async () => {
     const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(meta())
       .mockResolvedValueOnce(Response.json({ done: true, message: { content: '{"skill":"detect"}' } }))

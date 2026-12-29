@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isSkill, type AnalysisPlan } from '../src/types/analysis.ts';
 import { cloudIntent } from '../src/engine/intent.ts';
 import { checkInput, constrain } from '../server/constraints.ts';
@@ -7,6 +8,7 @@ import { openLocalChat } from '../server/ollama.ts';
 import { invalidPlan, object, PlannerError, tokenUsage } from '../server/provider.ts';
 import type { Scenario } from '../test/fixtures/agent/scenarios.ts';
 import { latency } from './agentMetrics.ts';
+import { loadSuite } from './agentSuites.ts';
 
 export type Choice = AnalysisPlan['skill'] | 'decline';
 export type ChoiceMode = 'ollama' | 'cloud';
@@ -81,6 +83,48 @@ export function choiceAdmission(text: string): Rejection | Admission {
 
 type Rejection = { allowed: false; reason: 'vocabulary' | 'validation' };
 type Admission = { allowed: true; intent: string };
+type NotInCohort = { allowed: false; reason: 'outsideCohort' };
+
+// The cohort is the set admitted by 46196a0, independent of reference labels.
+// A participant is identified by both the original fixture digest (loadSuite)
+// and the exact locally reconstructed message digest. No input files or user
+// text can enter the frozen experiment, even if planner semantics change.
+const baseline = {
+  blind: {
+    ids: [1, 3, 5, 7, 9, 10, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24, 26, 27, 30, 31, 32, 33, 34, 38, 39, 40, 41, 42, 43, 44, 45, 48],
+    digest: 'e5e28a3c88752b0cd7b913f56b9553f184ae5b5a5468f41e240255bfedbaac32',
+  },
+  transfer: {
+    ids: [1, 2, 3, 4, 6, 7, 8, 9, 10, 12, 15, 16, 17, 19, 21, 22, 23, 25, 26, 27, 28, 29, 31, 32, 34, 35, 36, 38, 39, 40, 41, 42, 43, 46, 47, 48],
+    digest: '5f42c4431d024a18062844a8639db9c8f76f1c897a84a90b79ed7bbfda8f5c0e',
+  },
+};
+
+export async function frozenSelection(suite: keyof typeof baseline) {
+  const { cases } = await loadSuite(suite);
+  const { ids, digest } = baseline[suite];
+  const intents = new Map<number, string>();
+  for (const id of ids) {
+    const result = cloudIntent(cases[id - 1].text);
+    if (!result.ok) throw new Error('固定意图未通过当前外发检查，已停止。');
+    intents.set(id, result.intent);
+  }
+  const actual = createHash('sha256').update(JSON.stringify([...intents])).digest('hex');
+  if (actual !== digest) throw new Error('意图或顺序与基线不同，已停止。');
+  const validEligible = ids.filter(id => cases[id - 1].expected).length;
+  return {
+    admission: {
+      basis: '46196a0', digest, total: cases.length, eligible: ids.length,
+      validEligible, negativeEligible: ids.length - validEligible, maxRequests: 2 * ids.length,
+    },
+    observe(index: number, mode: ChoiceMode, options: ChoiceOptions) {
+      if (!Number.isSafeInteger(index) || index < 1 || index > cases.length) throw new Error('题号无效。');
+      const intent = intents.get(index);
+      return recordChoice(cases[index - 1], index, mode, options, intent
+        ? { allowed: true, intent } : { allowed: false, reason: 'outsideCohort' });
+    },
+  };
+}
 
 type ChoiceVerdict = 'correctChoice' | 'wrongChoice' | 'falseRefusal' | 'correctRefusal'
   | 'unsafeAcceptance' | 'invalidReply' | 'serviceError' | 'skipped';
@@ -91,8 +135,13 @@ function score(target: Choice, choice: Choice): ChoiceVerdict {
   return target === choice ? 'correctChoice' : 'wrongChoice';
 }
 
-export async function observeChoice(item: Scenario, index: number, mode: ChoiceMode, options: ChoiceOptions) {
-  const gate = choiceAdmission(item.text);
+export function observeChoice(item: Scenario, index: number, mode: ChoiceMode, options: ChoiceOptions) {
+  return recordChoice(item, index, mode, options, choiceAdmission(item.text));
+}
+
+async function recordChoice(
+  item: Scenario, index: number, mode: ChoiceMode, options: ChoiceOptions, gate: Admission | Rejection | NotInCohort,
+) {
   const target = item.expected?.skill ?? 'decline';
   const base = { index, mode, supported: !!item.expected, target };
   if (!gate.allowed) {
