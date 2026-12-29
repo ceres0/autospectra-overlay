@@ -65,23 +65,35 @@ function parseResponse(response: unknown, choices: Constraints): AnalysisPlan {
   return plan;
 }
 
+/** Verify the local GGUF before any text is submitted. This helper is shared
+ * with the read-only selection benchmark, never exposed as an HTTP route. */
+export async function openLocalChat(model: string | undefined, transport: typeof fetch, cancellation?: AbortSignal) {
+  if (!model || !/^[a-z0-9][a-z0-9._-]{0,127}(?::[a-z0-9][a-z0-9._-]{0,127})?$/i.test(model)
+      || /cloud/i.test(model)) {
+    throw new PlannerError(503, '未配置可用的本机模型，请检查服务配置或手动选择规则模式。');
+  }
+  requireDirectConnection();
+  const signal = requestSignal(90_000, cancellation);
+  const info = await ollama('show', { model }, signal, transport);
+  if (!object(info) || !object(info.details) || info.details.format !== 'gguf'
+    || [info, info.details, info.model_info].some(item =>
+      object(item) && Object.keys(item).some(key => /^remote/i.test(key)))) {
+    throw new PlannerError(503, '未能确认模型为本机 GGUF 模型，请检查 Ollama 配置。');
+  }
+  return async (system: string, instruction: string, format: object, limit: number) => {
+    if (signal.aborted) throw new PlannerError(504, '本机规划超时或已取消。');
+    return ollama('chat', {
+      model, stream: false, think: false, format, options: { temperature: 0, num_predict: limit },
+      messages: [{ role: 'system', content: system }, { role: 'user', content: instruction }],
+    }, signal, transport);
+  };
+}
 
 export function localProvider(model: string | undefined, transport: typeof fetch = fetch): ModelProvider {
   return {
     mode: 'ollama',
     async propose(instruction, choices, cancellation) {
-      if (!model || !/^[a-z0-9][a-z0-9._-]{0,127}(?::[a-z0-9][a-z0-9._-]{0,127})?$/i.test(model)
-          || /cloud/i.test(model)) {
-        throw new PlannerError(503, '未配置可用的本机模型，请检查服务配置或手动选择规则模式。');
-      }
-      requireDirectConnection();
-      const signal = requestSignal(90_000, cancellation);
-      const info = await ollama('show', { model }, signal, transport);
-      if (!object(info) || !object(info.details) || info.details.format !== 'gguf'
-        || [info, info.details, info.model_info].some(item =>
-          object(item) && Object.keys(item).some(key => /^remote/i.test(key)))) {
-        throw new PlannerError(503, '未能确认模型为本机 GGUF 模型，请检查 Ollama 配置。');
-      }
+      const chat = await openLocalChat(model, transport, cancellation);
       // Tell the model about constraints the planner already enforces.
       // Never remove the option to decline or choose a skill on its behalf.
       const guidance = choices.selectionOnly && choices.permitted.length < Object.keys(skills).length
@@ -89,7 +101,6 @@ export function localProvider(model: string | undefined, transport: typeof fetch
           + '。请核对完整原意，若另有无法满足的限制或要求不明确，必须选 decline。'
         : '';
       async function ask(previous?: AnalysisPlan['skill']) {
-        if (signal.aborted) throw new PlannerError(504, '本机规划超时或已取消。');
         const format = choices.selectionOnly ? {
           type: 'object', additionalProperties: false, required: ['skill'],
           properties: { skill: { type: 'string', enum: [...choices.permitted, 'decline'] } },
@@ -107,10 +118,8 @@ export function localProvider(model: string | undefined, transport: typeof fetch
         const correction = previous
           ? '\n上次选择的 ' + previous + ' 与用户明确要求冲突。请核对原意，只在满足全部要求时重新选择，否则 decline。'
           : '';
-        const response = await ollama('chat', {
-          model, stream: false, think: false, format, options: { temperature: 0, num_predict: choices.selectionOnly ? 32 : 256 },
-          messages: [{ role: 'system', content: choices.selectionOnly ? selectSkill + guidance + correction : system }, { role: 'user', content: instruction }],
-        }, signal, transport);
+        const prompt = choices.selectionOnly ? selectSkill + guidance + correction : system;
+        const response = await chat(prompt, instruction, format, choices.selectionOnly ? 32 : 256);
         const plan = parseResponse(response, choices);
         const usage = object(response) ? tokenUsage(response.prompt_eval_count, response.eval_count) : undefined;
         return { plan, usage };

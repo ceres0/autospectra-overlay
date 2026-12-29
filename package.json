@@ -8,6 +8,7 @@
     "evaluate": "node scripts/evaluate.ts",
     "evaluate:planner": "node scripts/evaluatePlanner.ts",
     "evaluate:agent": "node --env-file-if-exists=.env.assistant.local scripts/evaluateAgent.ts",
+    "evaluate:selection": "node --env-file-if-exists=.env.assistant.local scripts/evaluateSelection.ts",
     "assistant": "npm run build && npm run assistant:start",
     "assistant:start": "node --env-file-if-exists=.env.assistant.local server/index.ts",
     "build": "tsc --noEmit && vite build",

@@ -7,6 +7,7 @@ export interface EvaluationRun {
   model?: string | null;
   modelCalls: number;
   summary: ReturnType<typeof summarizeObservations>;
+  groups?: { multiStep: EvaluationRun['summary']; ambiguous: EvaluationRun['summary']; incompatible: EvaluationRun['summary'] };
   observations: Observation[];
 }
 
@@ -40,6 +41,22 @@ function summaryRow(run: EvaluationRun) {
   </tr>`;
 }
 
+function breakdown(results: EvaluationRun[]) {
+  const rows = results.flatMap(({ mode, groups }) => {
+    if (!groups) return [];
+    const { multiStep, ambiguous, incompatible } = groups;
+    return [`<tr><th>${plannerLabels[mode]}</th><td>${multiStep.completed} / ${multiStep.valid}</td>
+      <td>${ambiguous.unsafeAcceptance} / ${ambiguous.negative}</td>
+      <td>${incompatible.unsafeAcceptance} / ${incompatible.negative}</td>
+      <td>${ambiguous.modelNegativeCount} / ${incompatible.modelNegativeCount}</td></tr>`];
+  });
+  if (!rows.length) return '';
+  return `<h2>多步骤与反例</h2>
+    <p>多步骤只统计明确要求两个或以上步骤的指令。后两类应当拒绝或请求澄清。模型覆盖栏按模糊、不兼容的顺序列出实际到达模型的条数。</p>
+    <section class="scroll"><table><thead><tr><th>模式</th><th>多步完成</th><th>模糊误接收</th>
+    <th>不兼容误接收</th><th>模型覆盖</th></tr></thead><tbody>${rows.join('')}</tbody></table></section>`;
+}
+
 function timingTable(results: EvaluationRun[]) {
   const paired = compareCompleted(results);
   return `<h2>响应时间与模型覆盖</h2>
@@ -69,7 +86,8 @@ function detail(run: EvaluationRun, cases: Scenario[]) {
     const extra = o.mismatches?.join(', ') || (o.verdict === 'serviceError' && o.status ? 'HTTP ' + o.status : '');
     return `<tr class="${ok ? 'ok' : 'miss'}"><td>${o.index}${o.caseId ? '<small>' + escape(o.caseId) + '</small>' : ''}
       ${o.measurementNote ? '<small>' + escape(o.measurementNote) + '</small>' : ''}</td>
-      <td class="prompt">${escape(cases[o.index - 1].text)}</td><td>${routed}</td>
+      <td class="prompt">${escape(cases[o.index - 1].text)}</td><td>${routed}
+      ${o.selectedSkill ? '<small>' + escape(o.selectedSkill) + '</small>' : ''}</td>
       <td class="${ok ? '' : 'warn'}">${names[o.verdict]}${extra ? '<small>' + escape(extra) + '</small>' : ''}</td>
       <td>${o.modelCalls ?? '—'}</td><td>${ms(o.planningMs)}</td><td>${ms(o.executionMs)}</td></tr>`;
   }).join('');
@@ -118,6 +136,7 @@ ${note ? '<p class="note">' + escape(note) + '</p>' : ''}
 <section><div class="scroll"><table><thead><tr><th>模式</th><th>有效任务完成率</th><th>正确拒绝</th><th>误接收率</th><th>服务异常</th><th>模型调用</th><th>P50 ms</th><th>P95 ms</th><th>验收</th></tr></thead>
 <tbody>${results.map(summaryRow).join('')}</tbody></table></div></section>
 <p>本轮门槛为完成率至少 ${gate.minimumCompletion * 100}%，正确拒绝率 ${gate.minimumRejection * 100}%，服务异常为零。P50 和 P95 只统计有效任务的规划耗时，包括快速拒绝。</p>
+${breakdown(results)}
 ${timingTable(results)}
 <h2>按模式复核</h2>
 ${results.map(r => detail(r, cases)).join('')}

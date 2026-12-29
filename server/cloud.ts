@@ -75,7 +75,7 @@ function functionsFor({ align, scope, permitted }: Constraints) {
   }];
 }
 
-function parseCall(payload: unknown, constraints: Constraints): AnalysisPlan {
+function parseCall(payload: unknown) {
   if (!object(payload) || !Array.isArray(payload.choices) || payload.choices.length !== 1) throw invalidPlan();
   const choice: unknown = payload.choices[0];
   if (!object(choice) || choice.finish_reason !== 'tool_calls' || !object(choice.message)) throw invalidPlan();
@@ -87,7 +87,11 @@ function parseCall(payload: unknown, constraints: Constraints): AnalysisPlan {
   if (typeof raw !== 'string' || raw.length > 512) throw invalidPlan();
   let args: unknown;
   try { args = JSON.parse(raw); } catch { throw invalidPlan(); }
-  if (!object(args)) throw invalidPlan();
+  if (!object(args) || (!isSkill(name) && name !== 'decline')) throw invalidPlan();
+  return { name, args };
+}
+
+function validateCall({ name, args }: ReturnType<typeof parseCall>, constraints: Constraints): AnalysisPlan {
   if (name === 'decline' && Object.keys(args).length === 0) throw unsupported();
   if (!isSkill(name) || !constraints.permitted.includes(name) || Object.keys(args).length !== 2
     || args.scope !== constraints.scope || args.align !== constraints.align) throw invalidPlan();
@@ -119,60 +123,73 @@ async function readReply(response: Response): Promise<unknown> {
   }
 }
 
+/** Common strict tool transport. Callers supply only code-defined tools and
+ * a locally approved intent. Neither the endpoint nor the tools come from the UI. */
+export async function requestNamedTool(
+  config: CloudConfig, transport: typeof fetch, system: string, intent: string,
+  tools: { type: string; function: { name: string; description: string; strict: boolean; parameters: object } }[],
+  cancellation?: AbortSignal,
+) {
+  requireDirectConnection();
+  const signal = requestSignal(30_000, cancellation);
+  const body = JSON.stringify({
+    model: config.model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: intent },
+    ],
+    tools,
+    tool_choice: 'required', parallel_tool_calls: false, stream: false, max_tokens: 256,
+    ...thinkingOptions(config.thinking),
+  });
+  try {
+    let attempts = 0;
+    for (;;) {
+      signal.throwIfAborted();
+      attempts++;
+      const response = await transport(config.endpoint, {
+        method: 'POST', redirect: 'error', signal,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.key },
+        body,
+      });
+      if (response.redirected) throw invalidPlan();
+      if (!response.ok) {
+        await response.body?.cancel();
+        const wait = response.headers.get('Retry-After');
+        // Only repeat a request that was explicitly rate-limited, never an
+        // ambiguous timeout or a completed but invalid billable generation.
+        if (response.status === 429 && attempts === 1 && wait !== null && /^[0-2]$/.test(wait)) {
+          await delay(Number(wait) * 1000, undefined, { signal });
+          continue;
+        }
+        if (response.status === 429) throw new PlannerError(429, '云端请求受限，请稍后重试。');
+        if (response.status === 401 || response.status === 403) throw new PlannerError(503, '云端授权失败，请检查服务端配置。');
+        throw new PlannerError(502, '云端暂不可用，请检查服务端配置或改用本机模式。');
+      }
+      const payload = await readReply(response);
+      const call = parseCall(payload);
+      const usage = object(payload) && object(payload.usage)
+        ? tokenUsage(payload.usage.prompt_tokens, payload.usage.completion_tokens) : undefined;
+      const costUsd = usage && config.price
+        ? (config.price.input * usage.input + config.price.output * usage.output) / 1_000_000 : undefined;
+      return { call, usage, attempts, costUsd: Number.isFinite(costUsd) ? costUsd : undefined };
+    }
+  } catch (error) {
+    if (error instanceof PlannerError) throw error;
+    if (signal.aborted) throw new PlannerError(504, '云端规划超时或已取消。');
+    throw new PlannerError(502, '云端调用失败，未载入新计划。');
+  }
+}
+
 export function cloudProvider(config: CloudConfig, transport: typeof fetch = fetch) {
   const provider: ModelProvider = {
     mode: 'cloud',
     async propose(intent, constraints, cancellation) {
-      requireDirectConnection();
-      const signal = requestSignal(30_000, cancellation);
       const system = /指定突出度|指定峰距/.test(intent) ? planningPrompt + boundParameters : planningPrompt;
-      const body = JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: intent },
-        ],
-        tools: functionsFor(constraints),
-        tool_choice: 'required', parallel_tool_calls: false, stream: false, max_tokens: 256,
-        ...thinkingOptions(config.thinking),
-      });
-      try {
-        let attempts = 0;
-        for (;;) {
-          signal.throwIfAborted();
-          attempts++;
-          const response = await transport(config.endpoint, {
-            method: 'POST', redirect: 'error', signal,
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + config.key },
-            body,
-          });
-          if (response.redirected) throw invalidPlan();
-          if (!response.ok) {
-            await response.body?.cancel();
-            const wait = response.headers.get('Retry-After');
-            // Only repeat a request that was explicitly rate-limited, never an
-            // ambiguous timeout or a completed but invalid billable generation.
-            if (response.status === 429 && attempts === 1 && wait !== null && /^[0-2]$/.test(wait)) {
-              await delay(Number(wait) * 1000, undefined, { signal });
-              continue;
-            }
-            if (response.status === 429) throw new PlannerError(429, '云端请求受限，请稍后重试。');
-            if (response.status === 401 || response.status === 403) throw new PlannerError(503, '云端授权失败，请检查服务端配置。');
-            throw new PlannerError(502, '云端暂不可用，请检查服务端配置或改用本机模式。');
-          }
-          const payload = await readReply(response);
-          const plan = parseCall(payload, constraints);
-          const usage = object(payload) && object(payload.usage)
-            ? tokenUsage(payload.usage.prompt_tokens, payload.usage.completion_tokens) : undefined;
-          const costUsd = usage && config.price
-            ? (config.price.input * usage.input + config.price.output * usage.output) / 1_000_000 : undefined;
-          return { plan, usage, attempts, costUsd: Number.isFinite(costUsd) ? costUsd : undefined };
-        }
-      } catch (error) {
-        if (error instanceof PlannerError) throw error;
-        if (signal.aborted) throw new PlannerError(504, '云端规划超时或已取消。');
-        throw new PlannerError(502, '云端调用失败，未载入新计划。');
-      }
+      const { call, ...receipt } = await requestNamedTool(
+        config, transport, system, intent, functionsFor(constraints), cancellation,
+      );
+      return { plan: validateCall(call, constraints), ...receipt };
     },
   };
   return { host: new URL(config.endpoint).host, model: config.model, provider };

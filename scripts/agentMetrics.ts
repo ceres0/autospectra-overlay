@@ -20,6 +20,7 @@ export interface Observation {
   planningMs: number;
   executionMs?: number;
   routedTo?: PlannerMode;
+  selectedSkill?: AnalysisPlan['skill'];
   attempts?: number;
   modelCalls?: number;
   usage?: TokenUsage;
@@ -93,7 +94,7 @@ export async function evaluateScenario(
   }
   const { receipt } = task;
   const record = {
-    ...base, planningMs: performance.now() - start, routedTo: receipt.mode, attempts: receipt.attempts,
+    ...base, planningMs: performance.now() - start, routedTo: receipt.mode, selectedSkill: task.plan.skill, attempts: receipt.attempts,
     usage: receipt.usage, costUsd: receipt.costUsd,
   };
   if (!expected) return { ...record, verdict: 'unsafeAcceptance' };

@@ -8,7 +8,7 @@ import { cloudIntent } from '../src/engine/intent.ts';
 import type { PlannerRoute } from '../src/types/planning.ts';
 import { compareCompleted, evaluateScenario, gate, summarizeObservations, type Observation } from './agentMetrics.ts';
 import { agentReport, type EvaluationRun } from './agentReport.ts';
-import { preflight, selectCases } from './agentSuites.ts';
+import { groupMetrics, loadSuite, preflight } from './agentSuites.ts';
 
 async function main() {
   const { values } = parseArgs({
@@ -24,14 +24,14 @@ async function main() {
     },
   });
   const suite = values.suite;
-  const cases = selectCases(suite);
+  const { cases, fingerprint } = await loadSuite(suite);
   const output = values['out-dir'];
   if (values.html && values.json) throw new Error('请仅选择一种输出格式。');
   if (values.preflight) {
     if (values.html || values.gate || values['allow-cloud'] || output !== undefined) {
       throw new Error('预检不会调用服务，不能与 --html、--out-dir、--gate 或 --allow-cloud 同用。');
     }
-    console.log(JSON.stringify({ suite, dryRun: true, ...preflight(cases) }, null, 2));
+    console.log(JSON.stringify({ suite, fingerprint, dryRun: true, ...preflight(cases) }, null, 2));
     return;
   }
   const modes: PlannerRoute[] = [];
@@ -98,7 +98,7 @@ async function main() {
     if (summary.serviceError || (values.gate && !summary.passes)) process.exitCode = 1;
     const backend = mode === 'cloud' ? config?.model : mode === 'rules' ? null : model;
     const modelCalls = observations.reduce((n, r) => n + (r.modelCalls ?? 0), 0);
-    return { mode, model: backend, modelCalls, summary, observations };
+    return { mode, model: backend, modelCalls, summary, observations, groups: groupMetrics(cases, observations, summarizeObservations) };
   });
   const paired = compareCompleted(results);
   const admission = modes.includes('cloud') ? preflight(cases) : undefined;
@@ -108,7 +108,7 @@ async function main() {
     : undefined;
   const html = output || values.html ? agentReport(suite, cases, results, note) : '';
   const json = output || values.json
-    ? JSON.stringify({ version: 2, suite, gate, admission, results, paired }, null, 2) : '';
+    ? JSON.stringify({ version: 2, suite, fingerprint, gate, admission, results, paired }, null, 2) : '';
   if (output) {
     writeFileSync(join(output, 'results.json'), json + '\n', { flag: 'wx', mode: 0o600 });
     writeFileSync(join(output, 'report.html'), html + '\n', { flag: 'wx', mode: 0o600 });
@@ -121,6 +121,11 @@ async function main() {
     falseAccept: s.falseAcceptanceRate === null ? '—' : (s.falseAcceptanceRate * 100).toFixed(2) + '%',
     firstPass: s.firstPass, unsafe: s.unsafeAcceptance, errors: s.serviceError, calls: modelCalls,
     p50: s.planningMs.p50, p95: s.planningMs.p95, modelP50: s.modelPlanningMs.p50, gate: s.passes ? 'pass' : 'fail',
+  })));
+  if (fingerprint) console.table(results.map(({ mode, groups: g }) => ({
+    mode, multiStep: g?.multiStep.completed + '/' + g?.multiStep.valid,
+    ambiguousAccepted: g?.ambiguous.unsafeAcceptance + '/' + g?.ambiguous.negative,
+    incompatibleAccepted: g?.incompatible.unsafeAcceptance + '/' + g?.incompatible.negative,
   })));
   if (paired.length) console.table(paired.map(({ left, right, shared, leftMs, rightMs }) => ({
     left, right, shared, leftP50: leftMs.p50, rightP50: rightMs.p50, leftP95: leftMs.p95, rightP95: rightMs.p95,
