@@ -222,7 +222,7 @@ export interface components {
              * @default branch
              * @enum {string}
              */
-            cadence: "branch" | "step";
+            cadence: "branch" | "step" | "hybrid";
             /**
              * Confirmlocal
              * @constant
@@ -234,6 +234,7 @@ export interface components {
              * @enum {string}
              */
             policy: "deterministic" | "ollama" | "cloud";
+            recovery?: components["schemas"]["Recovery"] | null;
             /** Requestid */
             requestId: string;
         };
@@ -318,6 +319,7 @@ export interface components {
              * @enum {string}
              */
             peaks: "unknown" | "present" | "empty";
+            preference?: components["schemas"]["PriorityFeedback"] | null;
             /**
              * Scope
              * @enum {string}
@@ -467,6 +469,12 @@ export interface components {
             mode: "smart" | "rules" | "ollama" | "auto" | "cloud";
             plan: components["schemas"]["Plan"];
         };
+        /** PriorityFeedback */
+        PriorityFeedback: {
+            /** Changed */
+            changed: ("lower_threshold" | "expand_scope" | "use_correlation")[];
+            settings: components["schemas"]["Recovery"];
+        };
         /** Proposal */
         Proposal: {
             /** Affected */
@@ -491,6 +499,34 @@ export interface components {
              */
             strategy: "maximum" | "correlation";
         };
+        /** Recovery */
+        Recovery: {
+            /**
+             * Brief
+             * @default
+             */
+            brief: string;
+            /**
+             * Lockalignment
+             * @default false
+             */
+            lockAlignment: boolean;
+            /**
+             * Lockscope
+             * @default false
+             */
+            lockScope: boolean;
+            /**
+             * Lockthreshold
+             * @default false
+             */
+            lockThreshold: boolean;
+            /**
+             * Maxchanges
+             * @default 2
+             */
+            maxChanges: number;
+        };
         /** Respond */
         Respond: {
             /**
@@ -500,6 +536,22 @@ export interface components {
             action: "approve" | "keep";
             /** Decisionid */
             decisionId: string;
+        };
+        /** RouteRecord */
+        RouteRecord: {
+            /** Available */
+            available: ("lower_threshold" | "expand_scope" | "use_correlation")[];
+            /** Cycle */
+            cycle: number;
+            /** Reason */
+            reason: string;
+            /** Selected */
+            selected?: ("expand_scope" | "lower_threshold" | "use_correlation" | "review") | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "fixed" | "rules" | "model" | "unresolved" | "guard";
         };
         /** Row */
         Row: {
@@ -547,7 +599,7 @@ export interface components {
              * @default branch
              * @enum {string}
              */
-            cadence: "branch" | "step";
+            cadence: "branch" | "step" | "hybrid";
             /** Canrecover */
             canRecover: boolean;
             /** Createdat */
@@ -561,6 +613,7 @@ export interface components {
              * @enum {string}
              */
             policy: "deterministic" | "ollama" | "cloud";
+            recovery?: components["schemas"]["Recovery"] | null;
             /** Revision */
             revision: number;
             /** Sessionid */
@@ -585,7 +638,7 @@ export interface components {
              * @default branch
              * @enum {string}
              */
-            cadence: "branch" | "step";
+            cadence: "branch" | "step" | "hybrid";
             /** Canrecover */
             canRecover: boolean;
             /** Choices */
@@ -611,12 +664,15 @@ export interface components {
              */
             policy: "deterministic" | "ollama" | "cloud";
             proposal?: components["schemas"]["Proposal"] | null;
+            recovery?: components["schemas"]["Recovery"] | null;
             /** Replans */
             replans: number;
             /** Retries */
             retries: number;
             /** Revision */
             revision: number;
+            /** Routing */
+            routing?: components["schemas"]["RouteRecord"][];
             /** Sessionid */
             sessionId: string;
             /** Snapshots */

@@ -15,6 +15,7 @@ export type Snapshot = Api['Snapshot'];
 export type TaskPolicy = Api['CreateTask']['policy'];
 export type TaskCadence = Api['CreateTask']['cadence'];
 export type TaskChoice = Api['Judgement'];
+export type RecoveryOptions = Api['Recovery'];
 const id = z.string().regex(/^[a-zA-Z0-9_-]{12,64}$/);
 const count = z.number().int().nonnegative();
 const plan = z.custom<Api['Plan']>(isAnalysisPlan);
@@ -26,13 +27,24 @@ const finding = z.object({
   index: count, value: z.number().nullish(),
 });
 const policy = z.enum(['deterministic', 'ollama', 'cloud']);
-const cadence = z.enum(['branch', 'step']);
+const cadence = z.enum(['branch', 'step', 'hybrid']);
+const revision = z.enum(['expand_scope', 'lower_threshold', 'use_correlation']);
+const recovery = z.object({
+  brief: z.string().max(192), maxChanges: count.max(2), lockScope: z.boolean(),
+  lockThreshold: z.boolean(), lockAlignment: z.boolean(),
+}).strict() satisfies z.ZodType<RecoveryOptions>;
+const routeRecord = z.object({
+  available: z.array(revision).max(3), cycle: count.max(2),
+  reason: z.string().max(120), source: z.enum(['fixed','rules','model','unresolved','guard']),
+  selected: z.union([revision, z.literal('review')]).nullish(),
+}).strict() satisfies z.ZodType<Api['RouteRecord']>;
 const feedback = z.object({
   goal: z.enum(['inspect','detect','integrate','report']), scope: z.enum(['full','viewport']),
   alignment: z.enum(['maximum','correlation','unavailable','off']), last: tool, completed: z.array(tool).max(7),
   viability: z.enum(['all','partial','none']), peaks: z.enum(['unknown','empty','present']),
   findings: z.array(finding.shape.code).max(10), alternative: z.boolean(),
   fault: z.enum(['none','transient','permanent']), mayRetry: z.boolean(), mayRevise: z.boolean(),
+  preference: z.object({ settings: recovery, changed: z.array(revision).max(2) }).strict().nullish(),
 }).strict() satisfies z.ZodType<Api['Feedback']>;
 const choice = z.object({
   decisionId: id, action: z.enum(['align','align_correlation','detect','integrate','summarize','diagnose_shift',
@@ -76,10 +88,12 @@ const proposal = z.object({
 });
 const info = z.object({
   policy: policy.default('deterministic'), cadence: cadence.default('branch'),
+  recovery: recovery.nullish(),
   id, sessionId: id, createdAt: count, updatedAt: count, revision: count, initialPlan: plan, canRecover: z.boolean(),
   status: z.enum(['queued','running','waiting','succeeded','review','failed','cancelled']),
 }) satisfies z.ZodType<TaskInfo>;
 export const view = info.extend({
+  routing: z.array(routeRecord).max(3).default([]),
   choices: z.array(choice).max(16).default([]), turn: turn.nullish(), consulting: z.boolean().default(false),
   steps: count, retries: count, replans: count, snapshots: z.array(snapshot), message: z.string().max(512),
   events: z.array(taskEvent), proposal: proposal.nullish(),
@@ -123,8 +137,10 @@ export async function readTask(session: string, taskId: string) {
 }
 
 export async function submitTask(session: string, requestId: string, input: AnalysisInput,
-  strategy: TaskPolicy = 'deterministic', frequency: TaskCadence = 'branch') {
+  strategy: TaskPolicy = 'deterministic', frequency: TaskCadence = 'branch', prefs?: RecoveryOptions) {
+  if ((frequency === 'hybrid') !== !!prefs) throw new Error('请检查恢复设置。');
   const body: Api['CreateTask'] = {
+    ...(prefs ? { recovery: recovery.parse(prefs) } : {}),
     requestId, confirmLocal: true, policy: strategy, cadence: frequency, analysis: {
       plan: input.plan, viewport: input.viewport,
       // Explicit projection. Never serialize the local IDs, metadata or names.

@@ -151,6 +151,8 @@ def create_app(config: Settings | None = None, *, transport=None, enable_tasks: 
 
     @app.exception_handler(RequestValidationError)
     async def validation(_request: Request, _exc: RequestValidationError):
+        if any(tuple(e["loc"][-2:]) == ("recovery", "brief") for e in _exc.errors()):
+            return problem(400, "恢复偏好含未支持的词语。请用下方预设，不要填写编号、参数值或样本名称。")
         return problem(400, "请检查请求字段、步骤、数值或输入规模。")
 
     @app.exception_handler(Problem)

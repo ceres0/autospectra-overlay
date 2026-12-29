@@ -5,7 +5,8 @@ import { useCurveStore, useUiStore } from '@/store';
 import { useAgentSession } from '@/store/agentStore';
 import { analysisInput, stillCurrent, useAnalysisStore } from '@/store/analysisStore';
 import { binding, convertMeasurement, listTasks, readTask, submitTask, taskEvent, tasksPath, updateTask,
-  type Proposal, type Snapshot, type TaskAction, type TaskPolicy, type TaskCadence, type TaskChoice, type TaskInfo, type TaskTool, type TaskView } from '@/lib/agentTasks';
+  type Proposal, type Snapshot, type TaskAction, type TaskPolicy, type TaskCadence, type TaskChoice, type TaskInfo, type TaskTool, type TaskView,
+  type RecoveryOptions } from '@/lib/agentTasks';
 import { assistantMode, configuredCloudHost, configuredCloudModel } from '@/lib/assistant';
 import { skills, toolLabels, isAnalysisPlan, type AnalysisPlan } from '@/types/analysis';
 
@@ -83,6 +84,15 @@ function Timeline({ task }: { task: TaskView }) {
 }
 
 const policyNames = { deterministic: '本机确定性策略', ollama: '本机模型', cloud: '云端模型' };
+const routeNames = { fixed: '固定顺序', rules: '偏好规则', model: '模型判断', unresolved: '人工判断', guard: '本机限制' };
+const defaultRecovery: RecoveryOptions = {
+  brief: '', maxChanges: 2, lockScope: false, lockThreshold: false, lockAlignment: false,
+};
+const locks: { name: 'lockScope' | 'lockThreshold' | 'lockAlignment'; label: string }[] = [
+  { name: 'lockScope', label: '范围' }, { name: 'lockThreshold', label: '阈值' }, { name: 'lockAlignment', label: '对齐算法' },
+];
+const examples = ['优先补全边界', '优先找回弱峰', '优先改善对齐', '先人工复核'];
+const adjustmentNames = { lower_threshold: '降低阈值', expand_scope: '扩大范围', use_correlation: '切换位移' };
 const actionNames: Record<NonNullable<TaskChoice['action']>, string> = {
   ...titles, retry_tool: '重试失败工具', lower_threshold: '申请降低阈值', expand_scope: '申请扩大范围',
   use_correlation: '申请切换位移', review: '保留结果复核', finish: '结束测量', stop: '停止执行',
@@ -95,7 +105,18 @@ function ModelTrace({ task }: { task: TaskView }) {
   const metered = actual.filter(c => c.usage).length;
   return <div className="rounded-md border border-line px-2 py-1.5 space-y-1">
     <p className="text-ink font-medium">执行策略 · {policyNames[task.policy]}
-      {task.policy !== 'deterministic' && (task.cadence === 'branch' ? ' · 分支' : ' · 逐步')}</p>
+      {task.cadence === 'hybrid' ? ' · 按偏好' :
+        task.policy !== 'deterministic' && (task.cadence === 'branch' ? ' · 分支' : ' · 逐步')}</p>
+    {task.recovery && <div aria-label="本任务恢复要求" className="break-words">
+      <p>偏好 · {task.recovery.brief.replace(/ /g, '') || '沿用默认顺序'}</p>
+      <p>最多修订 {task.recovery.maxChanges} 次 · 锁定
+        {locks.filter(l => task.recovery?.[l.name]).map(l => l.label).join('、') || '无'}</p>
+    </div>}
+    {task.routing?.map(r => <div key={r.cycle} className="pt-1 border-t border-line">
+      <p className="font-medium text-ink">{routeNames[r.source]}{r.selected && ' · ' + actionNames[r.selected]}</p>
+      <p>{r.reason}</p>
+      {r.available.length > 0 && <p>本轮可申请 · {r.available.map(k => adjustmentNames[k]).join('、')}</p>}
+    </div>)}
     {task.policy !== 'deterministic' && <p aria-label="执行阶段模型用量" className="tabular-nums">
       {actual.length} 次请求{metered > 0 && ' · ' + total.toLocaleString() + ' tokens'}
       {metered < actual.length && ' · 部分用量未知'}
@@ -128,7 +149,9 @@ function CloudTurn({ task, busy, act }: { task: TaskView; busy: boolean; act: (a
     <p className="flex items-center gap-1 font-medium text-ink"><Sparkles size={13} /> 请模型选择下一步</p>
     <p className="break-all">{host && model ? host + ' · ' + model + ' · 可能计费' : '云端不可用，可停止并保留已完成的测量。'}</p>
     <p aria-label="本次反馈预览" className="whitespace-pre-wrap break-words rounded border border-line bg-surface p-2 text-ink">{ticket.preview}</p>
-    <p>只发送上面的分类状态和固定动作说明。若涉及调整测量参数，将另行请你确认。</p>
+    <p>{ticket.feedback.preference
+      ? '将发送预览中的分类状态、分词后的偏好、锁定项、修订记录和固定动作说明。'
+      : '只发送上面的分类状态和固定动作说明。'}若涉及调整测量参数，将另行请你确认。</p>
     {task.consulting ? <p role="status">本轮已获授权，不能重复发送。若请求中断，可停止后重新提交任务。</p> :
       host && model && <label className="flex items-start gap-1.5 text-ink">
         <input type="checkbox" checked={checked} onChange={e => setChecked(e.target.checked)} disabled={busy}/>
@@ -155,6 +178,7 @@ function TaskWorkspace() {
   const count = stagingOrder.filter(id => visibleCurves[id] && curves[id]).length;
   const [policy, setPolicy] = useState<TaskPolicy>('deterministic');
   const [cadence, setCadence] = useState<TaskCadence>('branch');
+  const [prefs, setPrefs] = useState<RecoveryOptions>(defaultRecovery);
   const cloudAvailable = !!configuredCloudHost() && !!configuredCloudModel();
   const [approved, consent] = useState(false);
   const [notice, setNotice] = useState('');
@@ -166,7 +190,8 @@ function TaskWorkspace() {
   useEffect(() => {
     consent(false);
     setNotice('');
-  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence]);
+  }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence, prefs]);
+  useEffect(() => { setPrefs(defaultRecovery); setCadence('branch'); }, [workspaceRevision]);
   const history = useQuery({ queryKey: historyKey, queryFn: () => listTasks(sessionId) });
   const query = useQuery({
     queryKey: current, enabled: !!activeId,
@@ -212,9 +237,10 @@ function TaskWorkspace() {
       const input = analysisInput(plan);
       const digest = await binding(input);
       if (!stillCurrent(input) || plan !== useAnalysisStore.getState().plan) throw new Error('输入已变化，请重新核对。');
-      const fingerprint = digest + JSON.stringify([plan, policy, cadence]);
+      const recovery = cadence === 'hybrid' ? prefs : undefined;
+      const fingerprint = digest + JSON.stringify([plan, policy, cadence, recovery]);
       if (lastRequest.current?.fingerprint !== fingerprint) lastRequest.current = { fingerprint, id: crypto.randomUUID() };
-      const result = await submitTask(sessionId, lastRequest.current.id, input, policy, cadence);
+      const result = await submitTask(sessionId, lastRequest.current.id, input, policy, cadence, recovery);
       remember(result.id, digest);
       lastRequest.current = undefined;
       return result;
@@ -274,13 +300,13 @@ function TaskWorkspace() {
     update.mutate({ id: task.id, action });
   }
   return <div className="space-y-2 pb-2 text-xs leading-relaxed">
-    <p>采样点、横移和锁定只交给本机服务。等待确认时保留输入，结束后保留结果和记录。</p>
+    <p>采样点、横移和各曲线的锁定状态只交给本机服务。等待确认时保留输入，结束后保留结果和记录。</p>
     <label className="flex flex-col gap-1 text-ink">执行决策
       <select className="w-full border border-line-strong rounded-md bg-surface p-1.5" value={policy}
         disabled={busy} onChange={e => {
           const next = e.target.value;
           if (next === 'cloud' || next === 'ollama' || next === 'deterministic') {
-            consent(false); setPolicy(next); setCadence('branch');
+            consent(false); setPolicy(next); setCadence(old => old === 'hybrid' ? 'hybrid' : 'branch');
           }
         }}>
         <option value="deterministic">本机确定性策略（推荐）</option>
@@ -288,7 +314,41 @@ function TaskWorkspace() {
         <option value="ollama" disabled={assistantMode() !== 'ollama'}>本机模型 · 实验{assistantMode() !== 'ollama' && '（未配置）'}</option>
       </select>
     </label>
-    {policy === 'deterministic' ? <p>本机根据工具反馈选择下一步，执行期间不调用模型。</p>
+    <label className="flex gap-1.5 items-center text-ink">
+      <input type="checkbox" checked={cadence === 'hybrid'} disabled={busy}
+        onChange={e => { consent(false); setCadence(e.target.checked ? 'hybrid' : 'branch'); }}/>
+      按恢复偏好选择
+    </label>
+    {cadence === 'hybrid' ? <fieldset disabled={busy} className="space-y-2 rounded-md bg-surface border border-line p-2">
+      <p>{policy === 'deterministic' ? '规则先判断。无法确定时交人工复核，不请求模型。'
+        : policy === 'cloud' ? '规则先判断。只有未解决的取舍才请你授权云端，逐轮核对。'
+          : '规则先判断。只有未解决的取舍才询问本机模型。'}</p>
+      <label className="flex flex-col gap-1 text-ink">优先目标（选填）
+        <textarea className="rounded border border-line-strong bg-surface-raised p-1.5 resize-y"
+          value={prefs.brief} rows={2} maxLength={96} placeholder="先找回弱峰，再补全边界"
+          onChange={e => { consent(false); setPrefs({ ...prefs, brief: e.target.value }); }}/>
+      </label>
+      <div className="flex flex-wrap gap-1">
+        {examples.map(text => <button key={text} type="button" className="rounded border border-line px-1.5 py-1 text-accent-ink hover:bg-accent-subtle"
+          onClick={() => { consent(false); setPrefs({ ...prefs, brief: text }); }}>{text}</button>)}
+      </div>
+      <label className="flex justify-between items-center text-ink">最多修订
+        <select className="rounded border border-line-strong bg-surface-raised p-1" value={prefs.maxChanges}
+          onChange={e => { consent(false); setPrefs({ ...prefs, maxChanges: Number(e.target.value) }); }}>
+          <option value="0">不修订</option><option value="1">1 次</option><option value="2">2 次</option>
+        </select>
+      </label>
+      <div className="space-y-1">
+        <p className="text-ink">禁止修订时更改</p>
+        <div className="flex flex-wrap gap-2">
+          {locks.map(l => <label key={l.name} className="flex items-center gap-1">
+            <input type="checkbox" aria-label={'锁定' + l.label} checked={prefs[l.name]}
+              onChange={e => { consent(false); setPrefs({ ...prefs, [l.name]: e.target.checked }); }}/>{l.label}
+          </label>)}
+        </div>
+      </div>
+      <p>偏好只决定建议顺序。必须保留的设置请勾选锁定。仅支持分析用语，请勿输入样本名、编号或数值。</p>
+    </fieldset> : policy === 'deterministic' ? <p>本机根据工具反馈选择下一步，执行期间不调用模型。</p>
       : <div className="space-y-1.5">
         <p>{policy === 'cloud' ? '每次发送分类反馈前单独确认，不含原始数值。'
           : '提交后将自动询问本机 Ollama，仅提供分类反馈。'}</p>
@@ -333,7 +393,10 @@ function TaskWorkspace() {
       {task.turn && <CloudTurn key={task.turn.id} task={task} busy={busy} act={act}/>}
       {task.snapshots.map((item, i) => <Measurements item={item} key={task.id + i} index={i} />)}
       {ask && last && <div aria-label="调整确认" className="rounded-md bg-accent-subtle p-2 space-y-2 text-ink">
+        {task.recovery?.brief && <p>请核对这项调整是否符合你的偏好 · {task.recovery.brief.replace(/ /g, '')}</p>}
+        {task.routing?.[task.routing.length - 1]?.source === 'model' && <p>模型可能误读条件或优先级。请对照本轮观测，若不符合目标可保留原结果。</p>}
         <p className="font-medium">{changeText(last, ask)}</p>
+        {task.recovery && <p>本机判断依据 · {ask.reason}</p>}
         <p>涉及曲线 {ask.affected.map(i => i + 1).join('、')}。调整可能改变量化结果。</p>
         <div className="flex flex-wrap gap-2">
           <button className={primary} disabled={busy} onClick={() => act({ decisionId: ask.id, action: 'approve' })}>确认调整并继续</button>
