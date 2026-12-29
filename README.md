@@ -2,7 +2,7 @@
 
 从仪器导出文件到逐峰面积表。可以手动设定分析参数，也可以把“按最大峰对齐，再对当前视口积分并汇总”交给本机助手。助手负责生成可编辑的计划，浏览器中的 Web Worker 负责测量。
 
-这是 [ceres0 的个人维护版](https://github.com/ceres0/autospectra-overlay)，延续[原项目](https://github.com/henlius-asd/autospectra-overlay)的文件解析、叠图、标注和导出功能。个人版增加峰分析、人工标注评估和可选的本机服务。静态版与 Tauri 版仍可独立离线运行。
+这是 [ceres0 的个人维护版](https://github.com/ceres0/autospectra-overlay)，延续[原项目](https://github.com/henlius-asd/autospectra-overlay)的文件解析、叠图、标注和导出功能。个人版增加峰分析、人工标注评估和可选的分析助手。静态版与 Tauri 版仍可独立离线运行。
 
 ![两条合成曲线经本机助手规划并确认执行，在主图高亮第二个峰的积分区域，右侧列出峰面积与占比](docs/images/peak-review.png)
 
@@ -20,8 +20,8 @@ npm run assistant
 1. 导入 [demo.csv](test/fixtures/demo.csv)。在左侧将两条曲线依次加入叠图区，保留第二条在底部作为基准线。
 2. 打开右侧「峰分析」，输入“先对齐再积分并汇总”，点击「生成计划」。核对步骤、范围与阈值，再点击「运行分析」。
 3. 两条曲线各检出 3 个峰。`demo_Shifted` 横移约 −0.45，原始主峰位置 6.45 与 `demo_Reference` 的基准峰 6.00 重合。点选 6.45 可以在主图查看高亮峰、峰顶与直线基线。
-4. 展开「执行记录」，查看读取、对齐、识别、积分和汇总各步骤完成、跳过或失败的曲线数。基准线不参与移动。
-5. 「保存当前方法」只保存分析参数。下次载入后，针对当前工作区的可见曲线重新执行。
+4. 展开「执行记录」，查看读取、对齐、识别、积分和汇总各步骤的耗时与完成情况。基准线不参与移动。点击「保存报告」下载含测量值和复核状态的 Markdown 文件。
+5. 选择「修订当前计划」，输入“改为当前视口，峰距 0.3”，其余参数保持不变。修订只在当前浏览器生效。「保存当前方法」可将参数存到本机 SQLite 方法库。
 
 **启用本机模型**时，先启动 Ollama 并准备可信的本地 GGUF 模型。以下命令适用于 macOS 和 Linux，获取模型需要联网。启动带模型的服务前先停止同端口的规则服务。
 
@@ -30,7 +30,9 @@ ollama pull qwen2.5:1.5b
 OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 ```
 
-首次加载模型可能较慢。规划失败后可以手动切换回规则模式，或直接修改分析表单。详见[本机助手与 API](docs/ASSISTANT.md)。
+首次加载模型可能较慢。配置 Ollama 后，「本机自动」优先使用完整匹配的规则，其余合规指令交由本地模型。界面标明实际来源。遇到失败可手动切换模式，支持取消规划和执行。
+
+**云端 API 是可选备份**。在本机根目录将 [配置示例](.env.assistant.example) 复制为 `.env.assistant.local`，填入可信服务的完整 HTTPS Chat Completions 地址、模型名和密钥，设 `ASO_CLOUD_ENABLED=1` 后重启助手。仅支持带命名函数调用的服务。选择云端后，每次都需核对外发意图和目标主机。系统不会自动从本机转到云端。只发送白名单重建的动作词和固定工具描述，数字、曲线、标识与结果留在本机。详见[本机助手与 API](docs/ASSISTANT.md)。
 
 ## 数据与分析
 
@@ -40,7 +42,7 @@ OLLAMA_MODEL=qwen2.5:1.5b npm run assistant
 | 叠图 | 瀑布图、ROI 最大峰与互相关对齐、曲线锁定、平移与缩放、归一化、撤销与重做 |
 | 分析 | 正峰突出度筛选、最小峰距、平顶峰、相邻峰谷分段、直线基线扣除、非等距梯形积分 |
 | 复核 | 峰表与主图联动，可手动修改与恢复积分边界、重算面积及占比，分开报告无峰和异常曲线 |
-| 导出 | 逐峰 CSV、PNG、可编辑 PPTX、工作区 JSON。浏览器使用 IndexedDB 保存工作区，分析结果按需重新生成 |
+| 导出 | 逐峰 CSV、Markdown 分析报告、PNG、可编辑 PPTX、工作区 JSON。浏览器使用 IndexedDB 保存工作区，分析结果按需重新生成 |
 
 分析只读取勾选的可见曲线。视口范围按每条曲线的横移反算，积分始终使用原始时间和响应值。面积单位为响应单位乘以原始横轴单位。不同单位或检测通道的面积不直接相加。百分比仅表示同曲线本次检出的面积构成。重叠峰、漂移基线和视口截断可能造成偏差，结果需要人工复核。
 
@@ -52,7 +54,7 @@ CSV 和 TXT 支持以 `Time`、`RT`、`Retention Time`、`时间` 或 `保留时
 
 - **前端**使用 React 18、TypeScript、ECharts 6、Zustand、zundo、Tailwind 和 Radix。静态文件由 Vite 8 打包。
 - **离线计算**由 [解析器](src/parser)、[峰识别与积分](src/engine/peaks.ts)、[对齐](src/engine/alignment.ts)和[批处理](src/engine/analysis.ts)组成，计算模块独立于 React 和 DOM。
-- **本机服务**由 [Express API](server/app.ts)、[SQLite 方法库](server/methods.ts)和[结构化规划器](server/planner.ts)组成，仅监听 IPv4 回环地址。规划请求只包含手动输入的指令和模式。请勿在指令中填写文件名、批次号或样本信息。
+- **本机服务**由 [Express API](server/app.ts)、[SQLite 方法库](server/methods.ts)和[规划器](server/planner.ts)组成，仅监听 IPv4 回环地址。规划器按选择调用[规则](server/rules.ts)、[本机模型](server/ollama.ts)或[云端函数调用接口](server/cloud.ts)。请勿在指令中填写文件名、批次号或样本信息。
 - **部署**支持 GitHub Pages 的 `/autospectra-overlay/` 和 Tauri 的 `./`。本机服务单独启动，不随静态页面或桌面版自动运行。
 
 ## 验证
@@ -70,9 +72,10 @@ Playwright 在本机启动开发版和使用独立内存库的助手服务，分
 ```bash
 npm run evaluate -- test/fixtures/peaks-example.json
 OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:planner
+OLLAMA_MODEL=qwen2.5:1.5b npm run evaluate:agent -- --suite challenge --mode rules,auto,ollama
 ```
 
-第一条命令用合成数据演示一对一峰匹配和面积一致率计算。第二条命令使用本机模型验证规划结果。两者回答的问题不同，真实样本上的识别和积分表现需使用独立[人工标注集](docs/EVALUATION.md)测量。
+第一条命令演示一对一峰匹配和面积一致率计算，第二条跑最初的 17 条规划回归。第三条在固定指令和合成信号上核验参数、工具顺序、位移、峰数与面积，并报告延迟和模型调用次数。详见[助手任务评测](docs/AGENT_EVALUATION.md)。真实样本上的识别和积分表现需用独立[人工标注集](docs/EVALUATION.md)测量。
 
 ## 运行与维护
 

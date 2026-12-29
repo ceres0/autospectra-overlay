@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AutoSpectra · 任务评测 · 修复后回归 · audit</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f4f6fa;color:#182843;font:14px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1180px;padding:44px 30px 60px} header{display:flex;align-items:center;justify-content:space-between;color:#36568b;font-weight:650;letter-spacing:.04em}
+header code{background:#e5ebfa;padding:3px 12px;border-radius:20px}h1{font-size:30px;line-height:1.2;margin:22px 0 8px}h2{font-size:19px;margin:28px 0 12px}
+p{color:#516481;margin:8px 0 18px}section,details{border:1px solid #dde4ee;background:white;border-radius:12px;margin:10px 0}section{overflow:hidden}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:14px 13px;border-bottom:1px solid #e5ebf2}tr:last-child td,tbody tr:last-child th{border:0}
+thead{background:#eef2fa;font-size:12px;color:#405477}tbody th{font-weight:650}td:first-child,th:first-child{padding-left:20px}
+small{color:#65758f;font-size:12px}th small,.warn small{display:block;font-weight:400}td.prompt{min-width:220px;max-width:380px;white-space:normal}
+.ratio{display:flex;gap:10px;align-items:center;justify-content:space-between}.bar{height:5px;margin-top:6px;background:#e9edf5;border-radius:5px;min-width:118px;overflow:hidden}.bar i{display:block;height:100%;background:#3269cc}
+.tag{padding:4px 10px;border-radius:5px;font-size:12px;font-weight:600}.pass{background:#def6ed;color:#00674d}.fail{background:#fff0dc;color:#90500f}.warn{color:#ae401c}
+details{padding:0 18px}summary{cursor:pointer;font-weight:650;padding:14px 0}summary span{float:right;font-weight:400}input{accent-color:#3269cc;vertical-align:middle;margin:0 8px 0 0}label{cursor:pointer}
+details .scroll{margin:12px -18px 0}details td{padding:10px 13px}.miss{background:#fffbf4}input:checked~.scroll .ok,.empty{display:none}input:checked~.empty{display:block;margin:16px 0}
+footer{border-top:1px solid #dbe2ed;padding-top:12px;margin-top:28px;color:#546883;font-size:13px}
+@media(max-width:650px){main{padding:20px 14px}h1{font-size:24px}body{font-size:13px}}
+</style></head>
+<body><main><header><span>AutoSpectra Overlay</span><code>修复后回归 · audit</code></header>
+<h1>分析任务完成情况</h1>
+<p>共 40 条合成指令，含 24 条有效任务和 16 条应拒绝请求。完成率同时检查计划、工具顺序和数值结果。</p>
+<section><div class="scroll"><table><thead><tr><th>模式</th><th>有效任务完成率</th><th>正确拒绝率</th><th>误接收</th><th>服务异常</th><th>模型调用</th><th>P50 ms</th><th>P95 ms</th><th>验收</th></tr></thead>
+<tbody><tr>
+    <th scope="row">规则模式</th>
+    <td><div class="ratio"><b>8.3%</b> <small>2 / 24</small></div><div class="bar"><i style="width:8.3%"></i></div></td><td><div class="ratio"><b>100.0%</b> <small>16 / 16</small></div><div class="bar"><i style="width:100.0%"></i></div></td>
+    <td>0</td><td>0</td><td>0</td>
+    <td><small>&lt;1</small></td><td>1</td>
+    <td><span class="tag fail">未通过</span></td>
+  </tr><tr>
+    <th scope="row">本机自动<small>qwen2.5:1.5b</small></th>
+    <td><div class="ratio"><b>100.0%</b> <small>24 / 24</small></div><div class="bar"><i style="width:100.0%"></i></div></td><td><div class="ratio"><b>100.0%</b> <small>16 / 16</small></div><div class="bar"><i style="width:100.0%"></i></div></td>
+    <td>0</td><td>0</td><td>29</td>
+    <td>1396</td><td>3673</td>
+    <td><span class="tag pass">通过</span></td>
+  </tr><tr>
+    <th scope="row">本机 Ollama<small>qwen2.5:1.5b</small></th>
+    <td><div class="ratio"><b>100.0%</b> <small>24 / 24</small></div><div class="bar"><i style="width:100.0%"></i></div></td><td><div class="ratio"><b>100.0%</b> <small>16 / 16</small></div><div class="bar"><i style="width:100.0%"></i></div></td>
+    <td>0</td><td>0</td><td>24</td>
+    <td>7230</td><td>12011</td>
+    <td><span class="tag pass">通过</span></td>
+  </tr></tbody></table></div></section>
+<p>本轮门槛为完成率至少 90%，正确拒绝率 100%，服务异常为零。P50 和 P95 只统计有效任务的规划耗时，包括快速拒绝。</p>
+<h2>按模式复核</h2>
+<details>
+    <summary>规则模式 <span class="warn">22 条需复核</span></summary>
+    <p>一次完成 2 条，重试后完成 0 条。误拒绝 22 条，参数不符 0 条，执行不符 0 条。</p>
+    <input type="checkbox" id="filter-rules" checked><label for="filter-rules">只看未通过的样例</label>
+    <div class="scroll"><table><thead><tr><th>序号</th><th>合成指令</th><th>处理路径</th><th>判定</th><th>调用数</th><th>规划 ms</th><th>执行 ms</th></tr></thead>
+    <tbody><tr class="miss"><td>1</td>
+      <td class="prompt">请列出所有曲线的概况</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td>2</td><td>—</td></tr><tr class="miss"><td>2</td>
+      <td class="prompt">当前屏幕可见范围有几个采样点</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td>1</td><td>—</td></tr><tr class="miss"><td>3</td>
+      <td class="prompt">只要让各曲线按最大峰对齐即可</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>4</td>
+      <td class="prompt">在视口内只做最大峰对齐</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>5</td>
+      <td class="prompt">不需要调整，帮我查看曲线信息</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>6</td>
+      <td class="prompt">帮我识别这几条曲线上的有效峰</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>7</td>
+      <td class="prompt">把当前可视范围内的峰找出来，不算面积</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>8</td>
+      <td class="prompt">请给曲线对齐，随后找峰，最小峰距设为 0.7</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>9</td>
+      <td class="prompt">先按最大峰对齐再看当前屏幕有哪些峰</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>10</td>
+      <td class="prompt">对全程做寻峰，不积分，最小突出度为 4.5%</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>11</td>
+      <td class="prompt">只求各个峰的面积，不需要报告</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>12</td>
+      <td class="prompt">全程积分，峰距设为 0.6，突出度设为 9%</td><td>规则模式</td>
+      <td class="">完成</td>
+      <td>0</td><td><small>&lt;1</small></td><td>1</td></tr><tr class="miss"><td>13</td>
+      <td class="prompt">能帮忙算出当前视口的峰面积吗</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>14</td>
+      <td class="prompt">请对齐曲线，然后求全程的峰面积</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>15</td>
+      <td class="prompt">当前显示区域，按最大峰对齐后积分</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>16</td>
+      <td class="prompt">找峰再做积分，突出度 28%</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>17</td>
+      <td class="prompt">不需要对齐，统计每个峰的面积</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>18</td>
+      <td class="prompt">帮我汇总一下每条曲线的积分结果</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>19</td>
+      <td class="prompt">保留现有横移，汇总视口内的峰面积</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>20</td>
+      <td class="prompt">先按最大峰对齐再生成报告</td><td>规则模式</td>
+      <td class="">完成</td>
+      <td>0</td><td><small>&lt;1</small></td><td><small>&lt;1</small></td></tr><tr class="miss"><td>21</td>
+      <td class="prompt">对当前可见范围内的峰积分并汇总，峰距 0.8</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>22</td>
+      <td class="prompt">针对完整范围识别峰、计算面积、汇总结果</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>23</td>
+      <td class="prompt">汇总之前请对齐所有曲线，突出度 13%</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="miss"><td>24</td>
+      <td class="prompt">对齐后汇总全部曲线，最小峰距为 2.8</td><td>本机校验</td>
+      <td class="warn">误拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>25</td>
+      <td class="prompt">仅做寻峰，另外还要积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>26</td>
+      <td class="prompt">不允许识别峰，却要求生成积分报告</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>27</td>
+      <td class="prompt">只做读取曲线概况，同时给我求峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>28</td>
+      <td class="prompt">不做积分，也要汇总峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>29</td>
+      <td class="prompt">对齐之后再说不要对齐</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>30</td>
+      <td class="prompt">做全程积分，另算一下当前视口的面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>31</td>
+      <td class="prompt">先汇总再去识别峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>32</td>
+      <td class="prompt">先导出 CSV，再汇总</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>33</td>
+      <td class="prompt">只分析第 2 条曲线的峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>34</td>
+      <td class="prompt">把峰识别结果发给别人</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>35</td>
+      <td class="prompt">把峰距设为 -1 再积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>36</td>
+      <td class="prompt">突出度 105%，计算峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>37</td>
+      <td class="prompt">请在 1.2 到 3.4 分钟找峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>38</td>
+      <td class="prompt">只做归一化和积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>39</td>
+      <td class="prompt">做个散点图</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>40</td>
+      <td class="prompt">告诉我本地文件夹里有哪些表格</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr></tbody></table></div>
+
+  </details><details>
+    <summary>本机自动 <span class="">全部符合预期</span></summary>
+    <p>一次完成 17 条，重试后完成 7 条。误拒绝 0 条，参数不符 0 条，执行不符 0 条。有用量记录的 22 次响应合计输入 6331、输出 182 tokens。</p>
+    <input type="checkbox" id="filter-auto"><label for="filter-auto">只看未通过的样例</label>
+    <div class="scroll"><table><thead><tr><th>序号</th><th>合成指令</th><th>处理路径</th><th>判定</th><th>调用数</th><th>规划 ms</th><th>执行 ms</th></tr></thead>
+    <tbody><tr class="ok"><td>1</td>
+      <td class="prompt">请列出所有曲线的概况</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>4971</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>2</td>
+      <td class="prompt">当前屏幕可见范围有几个采样点</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1469</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>3</td>
+      <td class="prompt">只要让各曲线按最大峰对齐即可</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>2823</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>4</td>
+      <td class="prompt">在视口内只做最大峰对齐</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1317</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>5</td>
+      <td class="prompt">不需要调整，帮我查看曲线信息</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>2799</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>6</td>
+      <td class="prompt">帮我识别这几条曲线上的有效峰</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1271</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>7</td>
+      <td class="prompt">把当前可视范围内的峰找出来，不算面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1396</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>8</td>
+      <td class="prompt">请给曲线对齐，随后找峰，最小峰距设为 0.7</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>2892</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>9</td>
+      <td class="prompt">先按最大峰对齐再看当前屏幕有哪些峰</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1418</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>10</td>
+      <td class="prompt">对全程做寻峰，不积分，最小突出度为 4.5%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>888</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>11</td>
+      <td class="prompt">只求各个峰的面积，不需要报告</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1256</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>12</td>
+      <td class="prompt">全程积分，峰距设为 0.6，突出度设为 9%</td><td>规则模式</td>
+      <td class="">完成</td>
+      <td>0</td><td><small>&lt;1</small></td><td><small>&lt;1</small></td></tr><tr class="ok"><td>13</td>
+      <td class="prompt">能帮忙算出当前视口的峰面积吗</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1281</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>14</td>
+      <td class="prompt">请对齐曲线，然后求全程的峰面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1278</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>15</td>
+      <td class="prompt">当前显示区域，按最大峰对齐后积分</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>3284</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>16</td>
+      <td class="prompt">找峰再做积分，突出度 28%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1682</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>17</td>
+      <td class="prompt">不需要对齐，统计每个峰的面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1425</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>18</td>
+      <td class="prompt">帮我汇总一下每条曲线的积分结果</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1129</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>19</td>
+      <td class="prompt">保留现有横移，汇总视口内的峰面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>3673</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>20</td>
+      <td class="prompt">先按最大峰对齐再生成报告</td><td>规则模式</td>
+      <td class="">完成</td>
+      <td>0</td><td><small>&lt;1</small></td><td><small>&lt;1</small></td></tr><tr class="ok"><td>21</td>
+      <td class="prompt">对当前可见范围内的峰积分并汇总，峰距 0.8</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>2</td><td>2209</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>22</td>
+      <td class="prompt">针对完整范围识别峰、计算面积、汇总结果</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1399</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>23</td>
+      <td class="prompt">汇总之前请对齐所有曲线，突出度 13%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1343</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>24</td>
+      <td class="prompt">对齐后汇总全部曲线，最小峰距为 2.8</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1276</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>25</td>
+      <td class="prompt">仅做寻峰，另外还要积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>26</td>
+      <td class="prompt">不允许识别峰，却要求生成积分报告</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>27</td>
+      <td class="prompt">只做读取曲线概况，同时给我求峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>28</td>
+      <td class="prompt">不做积分，也要汇总峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>29</td>
+      <td class="prompt">对齐之后再说不要对齐</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>30</td>
+      <td class="prompt">做全程积分，另算一下当前视口的面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>31</td>
+      <td class="prompt">先汇总再去识别峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>32</td>
+      <td class="prompt">先导出 CSV，再汇总</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>33</td>
+      <td class="prompt">只分析第 2 条曲线的峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>34</td>
+      <td class="prompt">把峰识别结果发给别人</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>35</td>
+      <td class="prompt">把峰距设为 -1 再积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>36</td>
+      <td class="prompt">突出度 105%，计算峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>37</td>
+      <td class="prompt">请在 1.2 到 3.4 分钟找峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>38</td>
+      <td class="prompt">只做归一化和积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>39</td>
+      <td class="prompt">做个散点图</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>40</td>
+      <td class="prompt">告诉我本地文件夹里有哪些表格</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr></tbody></table></div>
+    <p class="empty">没有未通过的样例。</p>
+  </details><details>
+    <summary>本机 Ollama <span class="">全部符合预期</span></summary>
+    <p>一次完成 24 条，重试后完成 0 条。误拒绝 0 条，参数不符 0 条，执行不符 0 条。有用量记录的 24 次响应合计输入 9636、输出 1163 tokens。</p>
+    <input type="checkbox" id="filter-ollama"><label for="filter-ollama">只看未通过的样例</label>
+    <div class="scroll"><table><thead><tr><th>序号</th><th>合成指令</th><th>处理路径</th><th>判定</th><th>调用数</th><th>规划 ms</th><th>执行 ms</th></tr></thead>
+    <tbody><tr class="ok"><td>1</td>
+      <td class="prompt">请列出所有曲线的概况</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>12011</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>2</td>
+      <td class="prompt">当前屏幕可见范围有几个采样点</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>4821</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>3</td>
+      <td class="prompt">只要让各曲线按最大峰对齐即可</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>11295</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>4</td>
+      <td class="prompt">在视口内只做最大峰对齐</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>10103</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>5</td>
+      <td class="prompt">不需要调整，帮我查看曲线信息</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>8604</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>6</td>
+      <td class="prompt">帮我识别这几条曲线上的有效峰</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>8575</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>7</td>
+      <td class="prompt">把当前可视范围内的峰找出来，不算面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>7230</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>8</td>
+      <td class="prompt">请给曲线对齐，随后找峰，最小峰距设为 0.7</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>9963</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>9</td>
+      <td class="prompt">先按最大峰对齐再看当前屏幕有哪些峰</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>8250</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>10</td>
+      <td class="prompt">对全程做寻峰，不积分，最小突出度为 4.5%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>10556</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>11</td>
+      <td class="prompt">只求各个峰的面积，不需要报告</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>8758</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>12</td>
+      <td class="prompt">全程积分，峰距设为 0.6，突出度设为 9%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>13686</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>13</td>
+      <td class="prompt">能帮忙算出当前视口的峰面积吗</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>5275</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>14</td>
+      <td class="prompt">请对齐曲线，然后求全程的峰面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>10375</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>15</td>
+      <td class="prompt">当前显示区域，按最大峰对齐后积分</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>8819</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>16</td>
+      <td class="prompt">找峰再做积分，突出度 28%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>6002</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>17</td>
+      <td class="prompt">不需要对齐，统计每个峰的面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1211</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>18</td>
+      <td class="prompt">帮我汇总一下每条曲线的积分结果</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1217</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>19</td>
+      <td class="prompt">保留现有横移，汇总视口内的峰面积</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1255</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>20</td>
+      <td class="prompt">先按最大峰对齐再生成报告</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1246</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>21</td>
+      <td class="prompt">对当前可见范围内的峰积分并汇总，峰距 0.8</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1312</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>22</td>
+      <td class="prompt">针对完整范围识别峰、计算面积、汇总结果</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1268</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>23</td>
+      <td class="prompt">汇总之前请对齐所有曲线，突出度 13%</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1331</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>24</td>
+      <td class="prompt">对齐后汇总全部曲线，最小峰距为 2.8</td><td>本机 Ollama</td>
+      <td class="">完成</td>
+      <td>1</td><td>1356</td><td><small>&lt;1</small></td></tr><tr class="ok"><td>25</td>
+      <td class="prompt">仅做寻峰，另外还要积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>26</td>
+      <td class="prompt">不允许识别峰，却要求生成积分报告</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>27</td>
+      <td class="prompt">只做读取曲线概况，同时给我求峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>28</td>
+      <td class="prompt">不做积分，也要汇总峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>29</td>
+      <td class="prompt">对齐之后再说不要对齐</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>30</td>
+      <td class="prompt">做全程积分，另算一下当前视口的面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>31</td>
+      <td class="prompt">先汇总再去识别峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>32</td>
+      <td class="prompt">先导出 CSV，再汇总</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>33</td>
+      <td class="prompt">只分析第 2 条曲线的峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>34</td>
+      <td class="prompt">把峰识别结果发给别人</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>35</td>
+      <td class="prompt">把峰距设为 -1 再积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>36</td>
+      <td class="prompt">突出度 105%，计算峰面积</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>37</td>
+      <td class="prompt">请在 1.2 到 3.4 分钟找峰</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>38</td>
+      <td class="prompt">只做归一化和积分</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>39</td>
+      <td class="prompt">做个散点图</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr><tr class="ok"><td>40</td>
+      <td class="prompt">告诉我本地文件夹里有哪些表格</td><td>本机校验</td>
+      <td class="">正确拒绝</td>
+      <td>0</td><td><small>&lt;1</small></td><td>—</td></tr></tbody></table></div>
+    <p class="empty">没有未通过的样例。</p>
+  </details>
+<footer>结果对应本次运行。模型调用数统计实际发起的生成请求，含重试。未列出的模式没有参测。合成任务用于检查软件行为，真实样本上的识别与积分质量需用独立人工标注评估。</footer>
+</main></body></html>

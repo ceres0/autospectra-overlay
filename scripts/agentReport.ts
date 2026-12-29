@@ -58,7 +58,7 @@ function detail(run: EvaluationRun, cases: Scenario[]) {
     <input type="checkbox" id="filter-${mode}"${failed ? ' checked' : ''}><label for="filter-${mode}">只看未通过的样例</label>
     <div class="scroll"><table><thead><tr><th>序号</th><th>合成指令</th><th>处理路径</th><th>判定</th><th>调用数</th><th>规划 ms</th><th>执行 ms</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
-    ${!failed ? '<p class="empty">没有未通过的样例。</p>' : ''}
+${!failed ? '    <p class="empty">没有未通过的样例。</p>' : ''}
   </details>`;
 }
 
