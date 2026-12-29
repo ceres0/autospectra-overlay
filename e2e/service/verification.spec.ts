@@ -52,6 +52,7 @@ test('adjusted cutoff is explained, export is minimal and worker checks before i
   await worker;
   await expect(page.getByLabel('最小突出度')).toHaveValue('22');
   await expect(page.getByLabel('分析结果')).toContainText('共 2 个峰');
+  await expect(page.getByText('浏览器已独立复算并载入测量结果。')).toBeVisible();
   expect(posts).toHaveLength(1);
 });
 

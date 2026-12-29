@@ -68,6 +68,8 @@ export function taskCheckReport(task: TaskView) {
     } : null,
     verification: task.verification?.map(c => ({
       cycle: c.cycle, kind: c.kind, outcome: c.outcome, proposedPct: c.proposedPct, chosenPct: c.chosenPct,
+      appliedThreshold: c.kind === 'threshold' && task.automatic?.some(x =>
+        x.cycle === c.cycle + 1 && x.kind === 'lower_threshold') === true,
       ceilingPct: c.ceilingPct, protectedRows: c.protectedRows, checks: c.checks,
       findings: c.findings?.map(f => ({ curve: f.index + 1, code: f.code, originalCount: f.originalCount,
         candidateCount: f.candidateCount, originalArea: f.originalArea, candidateArea: f.candidateArea,

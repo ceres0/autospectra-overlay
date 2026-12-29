@@ -13,15 +13,17 @@ const cause = {
 };
 const fmt = (n: number) => Number(n.toPrecision(7)).toString();
 
-function Check({ item }: { item: MeasurementCheck }) {
-  const [open, setOpen] = useState(item.outcome !== 'passed');
+function Check({ item, applied, superseded }: { item: MeasurementCheck; applied: boolean; superseded: boolean }) {
+  const [open, setOpen] = useState(item.outcome !== 'passed' && !superseded);
   const color = item.outcome === 'blocked' ? 'text-danger-ink' : 'text-accent-ink';
   return <details className="border-t border-line py-1" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className={'cursor-pointer font-medium ' + color}>
-      {item.kind === 'threshold' ? '第 ' + (item.cycle + 1) + ' 轮阈值预检' : '最终测量核验'} · {verdict[item.outcome]}
+      {item.kind === 'threshold' ? '第 ' + (item.cycle + 1) + ' 轮阈值预检' : '最终测量核验'} · {superseded ? '本轮未采用' : verdict[item.outcome]}
     </summary>
     <div className="pt-1 space-y-1">
       <p>{item.reason}</p>
+      {applied && <p>本轮已按核验值重测。</p>}
+      {superseded && <p>本轮先执行其他操作，后续使用新的观测重新检查。</p>}
       {item.proposedPct != null && <p className="font-medium text-ink tabular-nums">
         原建议 {fmt(item.proposedPct)}%{item.chosenPct != null && ' → 核验值 ' + fmt(item.chosenPct) + '%'}
       </p>}
@@ -53,7 +55,12 @@ export default function MeasurementChecks({ task }: { task: TaskView }) {
   };
   return <div aria-label="测量核验记录" className="rounded-md border border-line px-2 py-1.5 space-y-1">
     <p className="flex items-center gap-1 font-medium text-ink"><Icon size={13} /> 测量核验</p>
-    {task.verification.map(c => <Check key={c.cycle + c.kind} item={c} />)}
+    {task.verification.map(c => {
+      const applied = task.automatic?.find(entry => entry.cycle === c.cycle + 1);
+      return <Check key={c.cycle + c.kind} item={c}
+        applied={c.kind === 'threshold' && applied?.kind === 'lower_threshold'}
+        superseded={c.kind === 'threshold' && c.outcome === 'adjusted' && !!applied && applied.kind !== 'lower_threshold'}/>;
+    })}
     {blocked && <p className="text-ink">请检查受影响曲线，必要时分批测量。预检的试算值不计入结果。</p>}
     <button type="button" className="flex items-center gap-1 text-accent-ink hover:underline" onClick={save}>
       <Download size={12} /> 下载核验记录

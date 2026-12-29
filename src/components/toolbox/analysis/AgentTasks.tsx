@@ -192,7 +192,7 @@ function CloudTurn({ task, busy, act }: { task: TaskView; busy: boolean; act: (a
 
 function TaskWorkspace() {
   const { sessionId, activeId, select, remember, forget, matches } = useAgentSession();
-  const { plan, pending, planning, applyTask, workspaceRevision } = useAnalysisStore();
+  const { plan, pending, planning, applyTask, workspaceRevision, result: workspaceResult } = useAnalysisStore();
   const { curves, stagingOrder, visibleCurves, offsets, locked } = useCurveStore();
   const range = useUiStore(s => s.xRange);
   const count = stagingOrder.filter(id => visibleCurves[id] && curves[id]).length;
@@ -210,7 +210,6 @@ function TaskWorkspace() {
   }
   const cloudAvailable = !!configuredCloudHost() && !!configuredCloudModel();
   const [approved, consent] = useState(false);
-  const [notice, setNotice] = useState('');
   const [live, setLive] = useState(false);
   const client = useQueryClient();
   const current = ['agent', sessionId, activeId];
@@ -218,7 +217,6 @@ function TaskWorkspace() {
   const lastRequest = useRef<{ fingerprint: string; id: string }>();
   useEffect(() => {
     consent(false);
-    setNotice('');
     acceptGrant(false);
   }, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, policy, cadence, prefs, draft]);
   useEffect(resetGrant, [plan, curves, stagingOrder, visibleCurves, offsets, locked, range, workspaceRevision, cadence]);
@@ -317,34 +315,34 @@ function TaskWorkspace() {
     mutationFn: async (value: TaskView) => {
       const snapshot = value.snapshots[value.snapshots.length - 1];
       if (!snapshot || !['review','succeeded'].includes(value.status)) throw new Error('任务没有可载入的测量。');
-      const input = analysisInput(value.initialPlan);
-      if (!matches(value.id, await binding(input)) || value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
-        throw new Error('工作区、采样或范围已变化。仅可查看此记录，请重新提交。');
-      }
-      checkRevisionHistory(value);
-      if (value.status === 'review' && !window.confirm('存在质量提示。仍将有效曲线的测量载入当前工作区吗？')) return;
-      const result = convertMeasurement(input, snapshot);
-      if (value.grant) {
-        const controller = new AbortController();
-        verification.current?.abort();
-        verification.current = controller;
-        try {
-          await verifyTask({ input, plan: snapshot.plan, measured: result }, controller.signal);
-          const live = useAnalysisStore.getState();
-          if (controller.signal.aborted || live.workspaceRevision !== workspaceRevision || live.plan !== plan ||
-            value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
-            throw new Error('复算期间输入或任务已变化，未载入。');
-          }
-        } finally {
-          if (verification.current === controller) verification.current = undefined;
+      const controller = new AbortController();
+      verification.current?.abort();
+      verification.current = controller;
+      try {
+        const input = analysisInput(value.initialPlan);
+        const digest = await binding(input);
+        if (controller.signal.aborted) throw new Error('已取消复算，未载入。');
+        if (!matches(value.id, digest) || value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
+          throw new Error('工作区、采样或范围已变化。仅可查看此记录，请重新提交。');
         }
+        checkRevisionHistory(value);
+        if (value.status === 'review' && !window.confirm('存在质量提示。仍将有效曲线的测量载入当前工作区吗？')) return;
+        const result = convertMeasurement(input, snapshot);
+        if (value.grant) await verifyTask({ input, plan: snapshot.plan, measured: result }, controller.signal);
+        const live = useAnalysisStore.getState();
+        if (controller.signal.aborted || live.workspaceRevision !== workspaceRevision || live.plan !== plan ||
+          live.result !== workspaceResult || value.id !== useAgentSession.getState().activeId || !stillCurrent(input)) {
+          throw new Error('复算期间输入、测量或任务已变化，未载入。');
+        }
+        if (!applyTask(input, snapshot.plan, result)) throw new Error('当前输入已变化或仍有分析正在运行。');
+        return { id: value.id, result, verified: !!value.grant };
+      } finally {
+        if (verification.current === controller) verification.current = undefined;
       }
-      if (!applyTask(input, snapshot.plan, result)) throw new Error('当前输入已变化或仍有分析正在运行。');
-      setNotice(value.grant ? '浏览器已独立复算并载入测量结果。' : '已载入当前工作区，可继续复核或导出。');
     },
   });
   const fault = create.error || (task?.status === 'cancelled' ? null : update.error) || stop.error || load.error;
-  const reset = () => { create.reset(); update.reset(); stop.reset(); load.reset(); setNotice(''); };
+  const reset = () => { create.reset(); update.reset(); stop.reset(); load.reset(); };
   const busy = create.isPending || update.isPending || load.isPending || stop.isPending;
   const last = task?.snapshots[task.snapshots.length - 1];
   const ask = task?.status === 'waiting' ? task.proposal : null;
@@ -541,7 +539,8 @@ function TaskWorkspace() {
       </div>
     </div>}
     {fault && <p className="text-danger-ink" role="alert">{fault.message}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {load.data && load.data.id === activeId && load.data.result === workspaceResult &&
+      <p role="status">{load.data.verified ? '浏览器已独立复算并载入测量结果。' : '已载入当前工作区，可继续复核或导出。'}</p>}
   </div>;
 }
 
