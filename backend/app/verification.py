@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .numeric import Signal, quality
+from .authorization import full_movements
+from .numeric import Signal, max_shift, quality
 from .schemas import CheckFinding, MeasurementCheck, Peak, Plan, Proposal, Row, Snapshot
 
 if TYPE_CHECKING:
@@ -55,7 +56,20 @@ def signature(peaks: list[Peak]):
     return [(p.left, p.apex, p.right) for p in peaks]
 
 
-def compare(i: int, prior: list[Peak], after: list[Peak], *, span: float) -> CheckFinding | None:
+def independent_area(s: Signal, p: Peak):
+    """Sum the individual interior sample weights. Baseline endpoints contribute zero."""
+    a, b = p.left, p.right
+    if not 0 <= a < p.apex < b < len(s.x):
+        raise ValueError("Peak outside measurement")
+    x, y = s.x[a : b + 1], s.y[a : b + 1]
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        z = (y - y[0]) - (y[-1] - y[0]) * ((x - x[0]) / (x[-1] - x[0]))
+        return math.fsum(np.maximum(z[1:-1], 0) * ((x[2:] - x[:-2]) * 0.5))
+
+
+def compare(
+    i: int, prior: list[Peak], after: list[Peak], *, span: float, samples: Signal | None
+) -> CheckFinding | None:
     if prior and signature(prior) == signature(after):
         return None
     if not prior and len(after) == 1:
@@ -65,11 +79,17 @@ def compare(i: int, prior: list[Peak], after: list[Peak], *, span: float) -> Che
     extra = max((p.prominence / span * 100 for p in extras), default=None) if span > 0 else None
     code = "extra" if prior and extras else "changed" if prior else "ambiguous" if after else "missing"
     return CheckFinding(
-        index=i, code=code, originalCount=len(prior), candidateCount=len(after), extraProminencePct=extra
+        index=i,
+        code=code,
+        originalCount=len(prior),
+        candidateCount=len(after),
+        extraProminencePct=extra,
+        originalArea=math.fsum(independent_area(samples, p) for p in prior) if samples else None,
+        candidateArea=math.fsum(independent_area(samples, p) for p in after) if samples else None,
     )
 
 
-def inspect_cutoff(state: State, ctx: Context, proposal: Proposal) -> MeasurementCheck:
+def inspect_cutoff(state: State, ctx: Context, proposal: Proposal, future: list[str]) -> MeasurementCheck:
     """Try the usual proposal, then at most one derived common cutoff."""
     rows = [Row.model_validate(r) for r in state["current"]["rows"]]
     current = proposal.plan.minProminencePct
@@ -79,6 +99,7 @@ def inspect_cutoff(state: State, ctx: Context, proposal: Proposal) -> Measuremen
     ceiling = min(caps)
     bounds = ctx.data.viewport if proposal.plan.scope == "viewport" else None
     count = 0
+    quantify = proposal.plan.skill in {"integrate", "report"}
 
     def inspect(plan):
         nonlocal count
@@ -94,7 +115,9 @@ def inspect_cutoff(state: State, ctx: Context, proposal: Proposal) -> Measuremen
             start, end = s.bounds(bounds, row.xOffset)
             after, _, _ = s.detect(plan, start, end)
             count += 1
-            issue = compare(i, row.peaks, after, span=float(np.ptp(s.y[start:end])))
+            issue = compare(
+                i, row.peaks, after, span=float(np.ptp(s.y[start:end])), samples=s if quantify else None
+            )
             if issue:
                 conflicts.append(issue)
         return conflicts
@@ -113,9 +136,61 @@ def inspect_cutoff(state: State, ctx: Context, proposal: Proposal) -> Measuremen
             checks=count,
         )
 
+    def anticipate(value):
+        """Check independent already-admissible scope and shift changes.
+
+        No mutation of input or approval: if the proposal would not be stable,
+        remeasure the upstream condition first, then plan from fresh facts.
+        """
+        nonlocal count
+        if not future or state["replans"] + 1 >= min(ctx.recovery.maxChanges, ctx.limits.max_replans):
+            return None
+        for action in ("expand_scope", "use_correlation"):
+            if action not in future:
+                continue
+            expanded = action == "expand_scope"
+            shifts = full_movements(state, ctx) if expanded and proposal.plan.align else {}
+            revised = proposal.plan.model_copy(
+                update={"scope": "full" if expanded else proposal.plan.scope, "minProminencePct": value}
+            )
+            old = revised.model_copy(update={"minProminencePct": ctx.data.plan.minProminencePct})
+            conflicts = []
+            for i, row in enumerate(rows):
+                ctx.check()
+                if not expanded and str(i) not in state["suggested"]:
+                    continue
+                s = signal(ctx, i)
+                offset = (row.xOffset + shifts.get(str(i), 0)) if expanded else state["suggested"][str(i)]
+                start, end = s.bounds(None if expanded else bounds, offset)
+                if end - start < 3:
+                    conflicts.append(
+                        CheckFinding(
+                            index=i, code="unavailable", originalCount=len(row.peaks), candidateCount=0
+                        )
+                    )
+                    continue
+                before, _, _ = s.detect(old, start, end)
+                after, _, _ = s.detect(revised, start, end)
+                count += 2
+                hit = compare(
+                    i, before, after, span=float(np.ptp(s.y[start:end])), samples=s if quantify else None
+                )
+                if hit:
+                    conflicts.append(hit)
+            if conflicts:
+                change = "扩大范围" if expanded else "调整位移"
+                return outcome(
+                    "deferred",
+                    change + "后相对突出度或峰表会变化，暂缓降阈值，先根据新的测量范围或位移复算。",
+                    conflicts,
+                )
+        return None
+
     conflicts = inspect(proposal.plan)
     if not conflicts:
-        return outcome("passed", "原建议能恢复未检出项，已有峰的峰顶和边界保持不变。", [], current)
+        return anticipate(current) or outcome(
+            "passed", "原建议能恢复未检出项，已有峰的峰顶和边界保持不变。", [], current
+        )
     if any(f.code == "ambiguous" for f in conflicts):
         return outcome(
             "blocked", "未检出曲线在候选阈值下出现多个峰，无法自动确认目标，请分开复核。", conflicts
@@ -136,7 +211,7 @@ def inspect_cutoff(state: State, ctx: Context, proposal: Proposal) -> Measuremen
     actual = inspect(proposal.plan.model_copy(update={"minProminencePct": candidate}))
     if actual:
         return outcome("blocked", "替代阈值复算仍有冲突，未改变突出度。", actual)
-    return outcome(
+    return anticipate(candidate) or outcome(
         "adjusted", "原建议会改变已有峰表，已找到并复验一个更保守的公共阈值。", conflicts, candidate
     )
 
@@ -154,16 +229,7 @@ def check_integrals(s: Signal, row: Row, plan: Plan) -> bool:
         return row.totalArea is None and all(p.area is None and p.areaPct is None for p in row.peaks)
     areas = []
     for p in row.peaks:
-        a, b = p.left, p.right
-        if not 0 <= a < p.apex < b < len(s.x):
-            return False
-        t = s.x[a : b + 1]
-        y = s.y[a : b + 1]
-        with np.errstate(over="raise", invalid="raise", divide="raise"):
-            z = (y - y[0]) - (y[-1] - y[0]) * ((t - t[0]) / (t[-1] - t[0]))
-            # Endpoints lie on the baseline. Interior sample weights cover
-            # half the distance from the previous to the following sample.
-            area = math.fsum(np.maximum(z[1:-1], 0) * ((t[2:] - t[:-2]) * 0.5))
+        area = independent_area(s, p)
         if not close(area, p.area):
             return False
         areas.append(area)
@@ -174,11 +240,44 @@ def check_integrals(s: Signal, row: Row, plan: Plan) -> bool:
     )
 
 
+def matches_position(state: State, ctx: Context, latest: Snapshot, i: int) -> bool:
+    """Validate the actual raw coordinate transform, including implicit movements."""
+    row = latest.measurement.rows[i]
+    curve = ctx.data.curves[i]
+    if not latest.plan.align or curve.locked or i == len(ctx.data.curves) - 1:
+        return row.xOffset == curve.xOffset
+    origin = ctx.data.curves[-1].xOffset
+    bounds = ctx.data.viewport if latest.plan.scope == "viewport" else None
+    ref = signal(ctx, len(ctx.data.curves) - 1).cut(bounds, origin)
+    raw = signal(ctx, i).cut(bounds, origin)
+    if str(i) in state.get("offsets", {}):
+        return (
+            latest.strategy == "correlation"
+            and row.xOffset == state["offsets"][str(i)]
+            and quality(ref, raw, row.xOffset - origin) >= 0.8
+        )
+    expected = max_shift(ref, raw)
+    return (
+        expected is not None
+        and close(row.xOffset, origin + expected)
+        and quality(ref, raw, expected) >= 0.75
+    )
+
+
 def final_check(state: State, ctx: Context, latest: Snapshot) -> MeasurementCheck:
     plan = latest.plan
     rows = latest.measurement.rows
     bounds = ctx.data.viewport if plan.scope == "viewport" else None
     original = ctx.data.plan
+    recorded = state.get("automatic", [])
+    confirmed = recorded[-1]["after"] if recorded else original.model_dump()
+    if len(rows) != len(ctx.data.curves) or plan.model_dump() != confirmed:
+        return MeasurementCheck(
+            cycle=state["replans"],
+            kind="final",
+            outcome="blocked",
+            reason="曲线数量或测量参数与已授权记录不一致，不能载入。",
+        )
     lower = plan.minProminencePct < original.minProminencePct
     control = plan.model_copy(update={"minProminencePct": original.minProminencePct})
     results = []
@@ -188,7 +287,7 @@ def final_check(state: State, ctx: Context, latest: Snapshot) -> MeasurementChec
         ctx.check()
         s = signal(ctx, i)
         start, end = s.bounds(bounds, row.xOffset)
-        predicted, _, _ = s.detect(plan, start, end)
+        predicted, _, clipped = s.detect(plan, start, end)
         checked += 1
 
         def issue(code, row=row, i=i, predicted=predicted):
@@ -198,6 +297,9 @@ def final_check(state: State, ctx: Context, latest: Snapshot) -> MeasurementChec
 
         if (
             row.index != i
+            or row.error
+            or clipped
+            or not predicted
             or row.pointCount != end - start
             or signature(predicted) != signature(row.peaks)
             or not all(
@@ -210,22 +312,29 @@ def final_check(state: State, ctx: Context, latest: Snapshot) -> MeasurementChec
         if not check_integrals(s, row, plan):
             results.append(issue("integral"))
             continue
-        if str(i) in state.get("offsets", {}):
-            reference = rows[-1]
-            ref = signal(ctx, len(rows) - 1).cut(bounds, reference.xOffset)
-            target = s.cut(bounds, reference.xOffset)
+        if plan.align and not ctx.data.curves[i].locked and i != len(rows) - 1:
             checked += 1
-            if (
-                row.xOffset != state["offsets"][str(i)]
-                or quality(ref, target, row.xOffset - reference.xOffset) < 0.8
-            ):
-                results.append(issue("alignment"))
+        if not matches_position(state, ctx, latest, i):
+            results.append(issue("alignment"))
+            continue
+        if state["replans"]:
+            base = state["snapshots"][0]["measurement"]["rows"][i]["xOffset"]
+            previous = state["snapshots"][-2]["measurement"]["rows"][i]["xOffset"]
+            maximum = ctx.grant.maxShiftDelta or 0
+            if abs(base - row.xOffset) > maximum or abs(previous - row.xOffset) > maximum:
+                results.append(issue("limits"))
                 continue
         if lower:
             before, _, _ = s.detect(control, start, end)
             checked += 1
             protected += int(bool(before))
-            problem = compare(i, before, row.peaks, span=float(np.ptp(s.y[start:end])))
+            problem = compare(
+                i,
+                before,
+                row.peaks,
+                span=float(np.ptp(s.y[start:end])),
+                samples=s if plan.skill in {"report", "integrate"} else None,
+            )
             if problem:
                 results.append(problem)
     summary = latest.measurement.summary

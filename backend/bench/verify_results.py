@@ -19,7 +19,7 @@ from .authorized_cases import check, compare_rows, protected, task, valid_tools
 from .loops import metric, quantiles
 from .verification_cases import COUNTS, DIGESTS, load
 
-POLICIES = ("aware", "verify_only", "verified")
+POLICIES = ("aware", "verify_only", "current_view", "verified")
 
 
 def evaluate(case, policy, folder):

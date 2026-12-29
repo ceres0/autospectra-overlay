@@ -256,6 +256,8 @@ class CheckFinding(Strict):
     originalCount: int = Field(ge=0)
     candidateCount: int = Field(ge=0)
     extraProminencePct: float | None = None
+    originalArea: float | None = None
+    candidateArea: float | None = None
 
 
 class MeasurementCheck(Strict):

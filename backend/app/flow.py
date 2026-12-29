@@ -55,9 +55,9 @@ class Context:
     recovery: Recovery | None = None
     grant: RevisionGrant | None = None
     # Private experiment switches are not accepted by CreateTask.
-    revision_policy: Literal["initial", "bounded", "selective", "aware", "verify_only", "verified"] = (
-        "verified"
-    )
+    revision_policy: Literal[
+        "initial", "bounded", "selective", "aware", "verify_only", "current_view", "verified"
+    ] = "verified"
     comparison: Literal["fixed", "rules", "model", "hybrid"] | None = None
     decide: Callable[[Ticket], Choice] | None = None
     limits: Limits = field(default_factory=Limits)
@@ -513,7 +513,7 @@ def evaluate(state: State, runtime: Runtime[Context]):
     if ctx.cadence == "hybrid" and state["findings"]:
         if (
             ctx.grant
-            and ctx.revision_policy == "verified"
+            and ctx.revision_policy in {"current_view", "verified"}
             and not verification.active_check(state)
             and "lower_threshold" in allowed_changes(state, ctx)
         ):
@@ -531,7 +531,7 @@ def evaluate(state: State, runtime: Runtime[Context]):
         return {**update, **finish("failed", "没有可用曲线，请检查采样点与范围。")}
     if failed or (issues and ctx.version == "v3"):
         return {**update, **finish("review", "保留原始测量，请人工检查异常曲线或未检出项。")}
-    if ctx.grant and ctx.revision_policy in {"verify_only", "verified"}:
+    if ctx.grant and ctx.revision_policy in {"verify_only", "current_view", "verified"}:
         return {**update, "route": "check_final"}
     return {**update, **finish("succeeded", "已完成本机分析。")}
 
@@ -549,7 +549,8 @@ def check_node(state: State, runtime: Runtime[Context]):
             request = proposal_for(state, ctx, "lower_threshold")
             if not request or not ctx.grant or not authorization.permitted(state, ctx, request):
                 return finish("review", "阈值修订条件已变化，未应用。")
-            check = verification.inspect_cutoff(state, ctx, request)
+            future = allowed_changes(state, ctx) if ctx.revision_policy == "verified" else []
+            check = verification.inspect_cutoff(state, ctx, request, future)
         ctx.check(True)
     except RunStopped as stop:
         return stopped(stop.reason)
@@ -574,7 +575,7 @@ def proposal_for(state: State, ctx: Context, action: str | None) -> Proposal | N
     request = authorization.bounded_proposal(state, ctx, propose(state, action))
     return (
         verification.checked_proposal(state, request)
-        if ctx.grant and ctx.revision_policy == "verified"
+        if ctx.grant and ctx.revision_policy in {"current_view", "verified"}
         else request
     )
 
@@ -619,8 +620,8 @@ def resolve_preference(state: State, ctx: Context):
         )
     )
     check = verification.active_check(state)
-    if not available and check and check.outcome == "blocked":
-        record.reason = check.reason
+    if check and check.outcome in {"blocked", "deferred"}:
+        record.reason = check.reason if not available else check.reason + " " + record.reason
     route = [*state.get("routing", []), record.model_dump()]
     if record.source == "model":
         if ctx.policy == "deterministic":
@@ -706,7 +707,7 @@ def replan(state: State, runtime: Runtime[Context]):
     event(ctx, state, "proposed", proposal.reason)
     if ctx.grant:
         if (
-            ctx.revision_policy == "verified"
+            ctx.revision_policy in {"current_view", "verified"}
             and proposal.kind == "lower_threshold"
             and not verification.active_check(state)
         ):
@@ -734,7 +735,8 @@ def resume_measurement(state: State, ctx: Context, request: Proposal):
     same_scope = original.scope == request.plan.scope
     healthy = all(not row.error for row in previous.rows)
     reuse_inputs = bool(
-        ctx.grant and ctx.revision_policy in ("selective", "aware", "verify_only", "verified")
+        ctx.grant
+        and ctx.revision_policy in ("selective", "aware", "verify_only", "current_view", "verified")
     )
     if (
         same_scope
