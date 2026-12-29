@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>AutoSpectra · 服务与执行闭环验收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#143149;font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}main{margin:auto;max-width:1110px;padding:30px 34px 60px}header,nav,.cards,.signal{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #cddce5;padding-bottom:14px;font-size:13px}header b{font-size:16px;display:flex;align-items:center;gap:10px}h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,4vw,37px);line-height:1.3;text-wrap:balance;letter-spacing:-.03em;margin:26px 0 8px}h2{font-size:22px;margin:29px 0 8px}h3{font-size:16px;margin:16px 0 10px}p,small{color:#48647a}small{font-size:13px}nav{font-size:14px;font-weight:550;gap:12px 24px;margin:17px 0 24px}a{color:#145d9f;text-underline-offset:4px}.note{background:#e6eef9;border-left:3px solid #3061a5;border-radius:4px;padding:12px 16px;margin:12px 0 20px;color:#26486a;font-size:14px}
+article,.scroll,details{background:#fff;border:1px solid #cedce6;border-radius:12px}article{flex:1 1 250px;padding:19px 21px;--tone:#536c84}article.v2{--tone:#3468aa}article.v3{--tone:#007864}article h3{color:var(--tone);font-size:15px;margin:0}article strong{font-size:30px;font-weight:650;line-height:1.45}.track{height:7px;background:#e6eef5;border-radius:5px;margin:7px 0 11px;overflow:hidden}.track i{display:block;height:100%;background:var(--tone);border-radius:5px}.scroll{overflow:auto;margin:14px 0}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}th,td{padding:9px 18px;text-align:right;border-bottom:1px solid #e6edf1}th{background:#e7eef5;font-size:13px;color:#36516a}th:first-child,td:first-child{text-align:left}tbody tr:last-child td{border:0}tbody td:last-child{font-weight:600;color:#046952}tbody tr:hover{background:#f4f9fc}
+details{margin:8px 0}summary{padding:11px 16px;cursor:pointer;font-size:14px;font-weight:550}summary b,.trace span{float:right;color:#416078;font-size:13px;font-weight:500}.content{padding:0 18px 16px;font-size:14px}.signal{padding:6px 0;gap:25px}.signal svg{width:184px;height:60px;background:#f2f6f9;border-radius:6px}.trace{padding:9px 0;border-top:1px solid #dce6ee;margin-top:8px}input{margin:6px 6px 12px 0;accent-color:#007864}label{font-size:14px;margin-right:20px;white-space:nowrap;cursor:pointer}.cases input:checked+label{color:#007864;font-weight:600}
+.cases .recovery:checked~div>.case:not(.recovery),.cases .approval:checked~div>.case:not(.approval),.cases .fault:checked~div>.case:not(.fault),.cases .benefit:checked~div>.case:not(.benefit){display:none}
+#development{display:none}#dev:checked~#development{display:block}#dev:checked~#holdout{display:none}.cases>div{max-height:500px;overflow:auto}.cases>div>details:first-child{margin-top:0}footer{margin:30px 0 0;border-top:1px solid #cddce5;padding-top:13px;color:#5b7181;font-size:13px}a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #448edc;outline-offset:3px}
+@media(max-width:680px){main{padding:17px 14px 38px}article{padding:12px 16px}.cards{gap:8px}article strong{font-size:23px}.track{margin:4px 0 6px}h2{font-size:19px}th,td{padding:8px 13px}summary b{display:block;float:none;padding-left:14px}header{font-size:11px;gap:4px}header b{font-size:14px}label{margin-right:12px}body{font-size:14px}nav{gap:11px 17px}}
+</style></head>
+<body><main><header><b><svg width="32" height="24" viewBox="0 0 36 24" fill="none" aria-hidden="true"><path stroke="#2165a7" stroke-width="2.3" stroke-linecap="round" d="M2 21H8L13 3L18 21H34"/><path stroke="#0c856e" stroke-width="2.3" stroke-linecap="round" d="M2 15H20L24 5L28 15H34"/></svg>AutoSpectra Overlay</b><span>本机服务 · 执行评测</span></header>
+<h1>工具出错后，哪些任务可以恢复？</h1>
+<p>48 个冻结场景。每组 24 题，使用相同的合成信号与参考数值，对比固定步骤、动态编排和带质量评估的恢复策略。</p>
+<nav><a href="#compare">三版本对照</a><a href="#plans">规划回归</a><a href="execution.csv" download>下载执行明细 CSV</a></nav>
+<div class="note">每张卡片显示通过全部检查的题数，包含应当安全停止的场景。恢复成功另有独立分母。降低阈值、扩大范围与更换位移都需要人工确认。本实验按预先冻结的脚本模拟用户决定。</div>
+<div id="compare"></div>
+<input type="radio" id="test" name="suite" checked><label for="test">首次保留集</label>
+<input type="radio" id="dev" name="suite"><label for="dev">开发组复测</label>
+<section id="holdout">{{HOLDOUT}}</section>
+<section id="development">{{DEV}}</section>
+<p style="margin-top:12px"><small>展开行可检查工具序列、终态和面积差异。示意图按每条曲线独立缩放，数值以原始网格为准。V2 和 V3 计入持久化检查点及构图开销，不包含人工等待时间。</small></p>
+<section id="plans"><h2>自然语言规划回归</h2>
+<p>历史集合包括 all、blind、transfer、contrast。正确计划才会提交给数值执行器，反例不启动计算。回放只验证处理链路，不计为本次模型实测。</p>
+{{PLANNING}}
+<p class="note">规划指标按 151 条有效任务与 102 条反例分别计算。执行实验从已确认的计划出发，工具只能接收本机数据，重规划不调用大模型。真实模型表现与确定性的恢复策略请分开解读。</p>
+</section><footer>AutoSpectra · 合成任务工程验收。结论仅适用于当前测试，不能推算真实样品识别准确率、生产事故率或固定延迟。每题一次，分位数使用最近秩。</footer>
+</main></body></html>

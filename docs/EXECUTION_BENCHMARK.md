@@ -106,3 +106,13 @@ uv run --locked --directory backend python -m bench.plans --mode smart-cloud --a
 ```
 
 每次运行输出摘要和逐题观察。检查失败时不要自动重发可能已经计费的调用。
+
+### 重建离线报告
+
+生成两组结果后，可用下列命令重新核对样本指纹和逐题判断，并导出免网络的 HTML 与 CSV。使用新的结果目录。`--planning` 可重复，分别传入本机实测、云端实测或回放的目录，也可省略。
+
+```sh
+uv run --locked --directory backend python -m bench.report --development ../agent-run-loop/development.json --holdout ../agent-run-loop/holdout.json --planning ../agent-run-loop/local --out ../agent-run-loop/report
+```
+
+报告的默认视图为保留组。选择“恢复目标”可查看每个版本实际调用了哪些工具，是否请求确认，数值如何变化。选择“需人工判断”可以核查用户拒绝时是否保留了原结果。
