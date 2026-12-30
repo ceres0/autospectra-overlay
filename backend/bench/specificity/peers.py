@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections import defaultdict
 
 from ..interference import corpus, last
-from ..interference.skyline import unpack_document
 from ..mrm.source import digest, require
 from . import cohort, source
+from .cache import unpack_document
 
 
 def grouped(cases):

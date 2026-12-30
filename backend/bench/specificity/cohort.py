@@ -9,10 +9,10 @@ from collections import Counter, defaultdict
 import numpy as np
 
 from ..interference import corpus, last
-from ..interference.skyline import unpack_document
 from ..interference.studies import files_of
 from ..mrm.source import digest, require
 from . import source
+from .cache import unpack_document
 
 
 def calibration(names):

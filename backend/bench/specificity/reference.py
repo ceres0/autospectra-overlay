@@ -10,10 +10,10 @@ from collections import defaultdict
 from pathlib import Path
 
 from ..interference import assurance, corpus, evaluate, last
-from ..interference.skyline import unpack_document
 from ..mrm.baseline import ROOT
 from ..mrm.source import digest, require, sha
 from . import cohort, metrics, run, source
+from .cache import unpack_document
 
 HOME = Path(__file__).parent
 LOCK = HOME / "lock-g.json"

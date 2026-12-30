@@ -8,7 +8,7 @@ import pytest
 
 from bench.interference import corpus, last, skyline
 from bench.mrm.corpus import Signal
-from bench.specificity import cohort, metrics, run
+from bench.specificity import cache, cohort, metrics, reference, run
 
 
 def trial(i, area, *, channel=1, scale=1):
@@ -135,9 +135,49 @@ def test_references_and_ids_do_not_enter_measurement(monkeypatch):
 
 def test_lock_covers_detector_and_scoring():
     run.verify()
+    reference.verify()
     files = run.hashes()
     assert "src/engine/companionPeaks.ts" in files
     assert "src/engine/specificity.ts" in files
     assert "backend/bench/specificity/metrics.py" in files
     assert "backend/bench/specificity/cohort.py" in files
     assert "backend/bench/specificity/peers.py" in files
+    assert "backend/bench/specificity/cache.py" in files
+
+
+def test_option_preserves_full_path_subsample_and_index():
+    doc = Element("document")
+    key = "panel.wiff|channel|2"
+    name = key + "?centroid_ms2=true"
+    rep = Element("replicate", name="x")
+    rep.append(Element("sample_file", file_path=key))
+    doc.append(rep)
+    assert cache.link_option(doc, {name: 123}) == {"x": 123}
+    for alternative in [
+        key,
+        name.replace("|2", "|3"),
+        name.replace("true", "false"),
+        name.replace("panel", "other"),
+    ]:
+        with pytest.raises(ValueError):
+            cache.link_option(doc, {alternative: 456})
+    with pytest.raises(ValueError):
+        cache.link_option(doc, {name: 123, key: 456})
+    extra = Element("replicate", name="y")
+    extra.append(Element("sample_file", file_path=key))
+    doc.append(extra)
+    with pytest.raises(ValueError):
+        cache.link_option(doc, {name: 123})
+
+
+def test_reference_projection_keeps_old_decisions_and_scores():
+    cases = [trial(1, None), trial(2, 60.0)]
+    rows = list(run.score(cases, cohort.strata(cases), [predicted("review"), predicted("retain")]))
+    before = repr(rows)
+    predictions = [{"decision": "like-removed"}, {"decision": "insufficient"}]
+    result = list(reference.combine(rows, predictions))
+    assert repr(rows) == before
+    assert result[0]["arms"]["D"]["status"] == "spurious"
+    assert result[0]["arms"]["G"]["status"] == "rejected"
+    assert result[1]["arms"]["D"] == result[1]["arms"]["G"]
+    assert result[0]["peak"] == rows[0]["peak"]

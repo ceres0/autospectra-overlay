@@ -34,6 +34,7 @@ def hashes():
             HOME / n
             for n in (
                 "__init__.py",
+                "cache.py",
                 "cohort.py",
                 "source.py",
                 "peers.py",
