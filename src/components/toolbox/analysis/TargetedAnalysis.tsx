@@ -8,6 +8,7 @@ import { useCurveStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useTargetReview } from './useTargetReview';
 import type { TargetRevision } from '@/engine/targetReview';
+import ProposalView from './ProposalView';
 import TargetWorker from '@/workers/targeted.worker?worker';
 
 const field =
@@ -130,6 +131,7 @@ function Detail({ row, points }: { row: TargetRow; points?: DataPoint[] }) {
 
 function rowLabel(r: TargetRow) {
   if ('problem' in r) return '输入异常';
+  if (r.proposal && 'peak' in r.proposal) return '干扰复核';
   if (r.secondLook) return '规则分歧';
   if (r.priority?.flagged) return '优先复核';
   if (!r.result.peak) return r.result.warnings?.length ? '临界未检出' : '未检出';
@@ -142,6 +144,7 @@ export default function TargetedAnalysis() {
   const revision = useAnalysisStore((s) => s.workspaceRevision);
   const [time, setTime] = useState('');
   const [unit, setUnit] = useState<AxisUnit>('min');
+  const [compare, setCompare] = useState(false);
   const [report, setReport] = useState<TargetReport>();
   const [processed, setProcessed] = useState<number>();
   const [selected, select] = useState(0);
@@ -170,7 +173,7 @@ export default function TargetedAnalysis() {
     setNotice('');
     select(0);
     return stop;
-  }, [curves, stagingOrder, visibleCurves, revision, time, unit]);
+  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare]);
 
   function run() {
     if (!ready || busy) return;
@@ -202,7 +205,12 @@ export default function TargetedAnalysis() {
       instance.onerror = instance.onmessageerror = () => {
         if (instance === worker.current) fail();
       };
-      const job: TargetJob = { center, unit, signals: ids.map((id) => curves[id].data) };
+      const job: TargetJob = {
+        center,
+        unit,
+        checkInterference: compare,
+        signals: ids.map((id) => curves[id].data),
+      };
       instance.postMessage(job);
     } catch {
       fail();
@@ -214,7 +222,15 @@ export default function TargetedAnalysis() {
     const ticket = epoch.current;
     try {
       const saved = await saveFile(
-        JSON.stringify({ ...report, manualReviews: review.committed }, null, 2),
+        JSON.stringify(
+          {
+            ...report,
+            manualReviews: review.committed,
+            ...(report.comparison ? { acceptedInterferenceCurves: review.approvals } : {}),
+          },
+          null,
+          2,
+        ),
         'autospectra-target.json',
         {
           filters: [{ name: 'JSON', extensions: ['json'] }],
@@ -232,6 +248,10 @@ export default function TargetedAnalysis() {
       .flatMap((r, i) => ('result' in r && r.priority?.flagged ? [{ i, score: r.priority.score }] : []))
       .sort((a, b) => b.score - a.score || a.i - b.i) ?? [];
   const focus = report?.rows[selected];
+  const comparison = focus && 'result' in focus ? focus.proposal : undefined;
+  const proposed = comparison && 'peak' in comparison ? comparison : undefined;
+  const changed =
+    report?.rows.flatMap((r, i) => ('result' in r && r.proposal && 'peak' in r.proposal ? [i] : [])) ?? [];
   return (
     <details className="rounded-md border border-line bg-surface-raised px-2.5 text-xs leading-relaxed">
       <summary className="flex items-center gap-1.5 cursor-pointer py-2 font-medium text-ink">
@@ -265,6 +285,16 @@ export default function TargetedAnalysis() {
             </select>
           </label>
         </div>
+        <label className="flex items-center gap-1.5 text-ink">
+          <input
+            className="accent-accent-strong"
+            type="checkbox"
+            checked={compare}
+            onChange={(e) => setCompare(e.target.checked)}
+          />{' '}
+          比较干扰峰和积分边界
+        </label>
+        {compare && <p>仅在本机提出备选。标准未检出时，可能在前后最多 1.75 分钟内继续搜索。原结果保留。</p>}
         <button
           type="button"
           disabled={!busy && !ready}
@@ -294,6 +324,15 @@ export default function TargetedAnalysis() {
             <p role="status" className="font-medium text-ink">
               已定量 {measured}/{report.rows.length} · 暂缓 {held} · 异常 {invalid}
             </p>
+            {report.comparison && changed.length > 0 && (
+              <button
+                type="button"
+                className="text-accent-ink hover:underline"
+                onClick={() => select(changed.find((i) => i > selected) ?? changed[0])}
+              >
+                下一条干扰建议（{changed.length} 条，已确认 {review.approvals.length} 条）
+              </button>
+            )}
             {queue.length > 0 && (
               <button
                 type="button"
@@ -323,10 +362,66 @@ export default function TargetedAnalysis() {
               </select>
             </label>
             <Detail row={focus} points={curves[ids[selected]]?.data} />
+            {'result' in focus && focus.comparisonError && (
+              <p role="alert" className="text-danger-ink">
+                {focus.comparisonError}
+              </p>
+            )}
+            {comparison && !proposed && <p>干扰复核未发现有足够依据的调整。</p>}
+            {'result' in focus && proposed && (
+              <section
+                aria-label="干扰峰对照"
+                className="rounded-md border border-line-strong bg-surface p-2 space-y-2"
+              >
+                <ProposalView
+                  key={focus.curve}
+                  suggestion={proposed}
+                  before={focus.result.peak}
+                  points={curves[ids[selected]]?.data}
+                />
+                {review.current ? (
+                  <p>本条已有自定义复核，撤回后可以确认建议。</p>
+                ) : (
+                  !review.draft && (
+                    <>
+                      <button
+                        type="button"
+                        className={button}
+                        onClick={() => {
+                          review.accept();
+                          setNotice(
+                            review.approved ? '已撤回建议确认。' : '已确认此建议，和原始测量分开导出。',
+                          );
+                        }}
+                      >
+                        {review.approved ? '撤回建议确认' : '确认单列此建议'}
+                      </button>
+                      {!review.approved && (
+                        <button
+                          type="button"
+                          className={button}
+                          onClick={() => {
+                            review.open(proposed.peak, 'interference');
+                            setNotice('');
+                          }}
+                        >
+                          试算建议峰边界
+                        </button>
+                      )}
+                    </>
+                  )
+                )}
+              </section>
+            )}
             {review.current && (
               <div aria-label="已确认靶向复核" className="rounded-md border border-line-strong p-2 space-y-1">
                 <p className="text-ink font-medium">
-                  已确认复核 · {review.current.source === 'rule' ? '规则提示峰' : '原测量峰'}
+                  已确认复核 ·{' '}
+                  {review.current.source === 'rule'
+                    ? '规则提示峰'
+                    : review.current.source === 'interference'
+                      ? '干扰建议峰'
+                      : '原测量峰'}
                 </p>
                 <p>
                   区间 {fmt(review.current.integral.start)} 至 {fmt(review.current.integral.end)} min
@@ -346,7 +441,7 @@ export default function TargetedAnalysis() {
                 </button>
               </div>
             )}
-            {'result' in focus && !review.draft && (
+            {'result' in focus && !review.draft && !review.approved && (
               <div className="space-y-1">
                 {focus.result.peak && (
                   <button
@@ -381,7 +476,12 @@ export default function TargetedAnalysis() {
               >
                 <div className="flex justify-between items-center">
                   <strong className="font-medium text-ink">
-                    {review.draft.source === 'rule' ? '规则提示峰' : '原测量峰'} · 试算
+                    {review.draft.source === 'rule'
+                      ? '规则提示峰'
+                      : review.draft.source === 'interference'
+                        ? '干扰建议峰'
+                        : '原测量峰'}{' '}
+                    · 试算
                   </strong>
                   <button type="button" onClick={review.cancel} className="text-accent-ink hover:underline">
                     取消试算

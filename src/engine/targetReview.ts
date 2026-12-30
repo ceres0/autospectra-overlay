@@ -2,14 +2,14 @@ import { integratePeaks, validateData } from './peaks';
 import { closestSample } from './review';
 import type { DataPoint } from '../types/curve';
 import type { AxisUnit } from './targetBatch';
-import type { TargetPeak } from './targeted';
+import type { ComparisonPeak } from './transfer';
 
 export interface TargetReviewRequest {
   points: DataPoint[];
   unit: AxisUnit;
-  peak: TargetPeak;
+  peak: ComparisonPeak;
   curve: number;
-  source: 'measurement' | 'rule';
+  source: 'measurement' | 'rule' | 'interference';
   requestedMinutes: [number, number];
 }
 

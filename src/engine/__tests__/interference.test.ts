@@ -1,3 +1,4 @@
+import { targetBatch } from '../targetBatch';
 import { broadRecovery } from '../broadPeaks';
 import { resolveClosePeaks } from '../closePeaks';
 import { describe, expect, it } from 'vitest';
@@ -118,4 +119,29 @@ it('宽尺度仅在原路径没有测量时提出备选，核查采样支撑', (
   ).toBe('no-signal');
   const seed = selectTarget(candidates(wide, 4.5), model);
   expect(broadRecovery(wide, 4.5, seed, { action: 'unchanged' }).action).toBe('unchanged');
+});
+
+it('按需开启比较，分钟和秒同值，标准输出和分数均不变', () => {
+  const data: DataPoint[] = Array.from({ length: 501 }, (_, i) => {
+    const t = i * 0.004;
+    return [t, 100 * bump(t, 1, 0.01) + 350 * bump(t, 1.06, 0.01)];
+  });
+  const base = targetBatch({ signals: [data], unit: 'min', center: 1 });
+  const check = targetBatch({ signals: [data], unit: 'min', center: 1, checkInterference: true });
+  const sec = targetBatch({
+    signals: [data.map(([t, y]) => [t * 60, y])],
+    unit: 's',
+    center: 1,
+    checkInterference: true,
+  });
+  const [a, b, c] = [base.rows[0], check.rows[0], sec.rows[0]];
+  if (!('result' in a && 'result' in b && 'result' in c)) throw Error('有效信号应可对照');
+  expect(a.proposal).toBeUndefined();
+  expect(b.result).toEqual(a.result);
+  expect(b.priority).toEqual(a.priority);
+  expect(b.proposal?.action).toBe('adjacent');
+  if (!(b.proposal && 'peak' in b.proposal && c.proposal && 'peak' in c.proposal)) throw Error('缺少建议');
+  expect(c.proposal.peak.integral.area).toBeCloseTo(b.proposal.peak.integral.area, 8);
+  expect(b.proposal.reviewRequired).toBe(true);
+  expect(JSON.stringify(check)).not.toMatch(/features|windows|filename|signals/);
 });

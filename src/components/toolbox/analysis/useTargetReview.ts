@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DataPoint } from '@/types/curve';
 import type { TargetReport } from '@/engine/targetBatch';
-import type { TargetPeak } from '@/engine/targeted';
+import type { ComparisonPeak } from '@/engine/transfer';
 import type { RevisionReply, TargetReviewRequest, TargetRevision } from '@/engine/targetReview';
 import ReviewWorker from '@/workers/targetReview.worker?worker';
 
 interface Draft {
-  peak: TargetPeak;
+  peak: ComparisonPeak;
   source: TargetReviewRequest['source'];
   left: string;
   right: string;
@@ -17,6 +17,7 @@ interface Draft {
 export function useTargetReview(report: TargetReport | undefined, index: number, points?: DataPoint[]) {
   const [draft, setDraft] = useState<Draft>();
   const [committed, setCommitted] = useState<TargetRevision[]>([]);
+  const [approvals, setApprovals] = useState<number[]>([]);
   const [working, setWorking] = useState(false);
   const worker = useRef<Worker>();
   function stop() {
@@ -30,6 +31,7 @@ export function useTargetReview(report: TargetReport | undefined, index: number,
   }
   useEffect(() => {
     setCommitted([]);
+    setApprovals([]);
   }, [report]);
   useEffect(() => {
     cancel();
@@ -37,7 +39,17 @@ export function useTargetReview(report: TargetReport | undefined, index: number,
   }, [report, index, points]);
   const row = report?.rows[index];
   const current = committed.find((r) => r.curve === row?.curve);
-  function open(peak: TargetPeak, source: Draft['source']) {
+  const approved = !!row && approvals.includes(row.curve);
+  function accept() {
+    if (!row || !('result' in row) || !row.proposal || !('peak' in row.proposal) || current || draft) return;
+    setApprovals((list) =>
+      list.includes(row.curve)
+        ? list.filter((id) => id !== row.curve)
+        : [...list, row.curve].sort((a, b) => a - b),
+    );
+  }
+  function open(peak: ComparisonPeak, source: Draft['source']) {
+    if (approved) return;
     cancel();
     const last = current?.source === source ? current.integral : peak.integral;
     setDraft({ peak, source, left: String(last.start), right: String(last.end) });
@@ -92,7 +104,7 @@ export function useTargetReview(report: TargetReport | undefined, index: number,
   }
   function keep() {
     const preview = draft?.preview;
-    if (!row || !preview || preview.curve !== row.curve || working) return;
+    if (!row || !preview || preview.curve !== row.curve || working || approved) return;
     setCommitted((list) =>
       [...list.filter((r) => r.curve !== preview.curve), preview].sort((a, b) => a.curve - b.curve),
     );
@@ -102,5 +114,19 @@ export function useTargetReview(report: TargetReport | undefined, index: number,
     setCommitted((list) => list.filter((r) => r.curve !== row?.curve));
     cancel();
   }
-  return { current, committed, draft, working, open, edit, tryBounds, keep, cancel, revert };
+  return {
+    current,
+    committed,
+    approved,
+    approvals,
+    accept,
+    draft,
+    working,
+    open,
+    edit,
+    tryBounds,
+    keep,
+    cancel,
+    revert,
+  };
 }

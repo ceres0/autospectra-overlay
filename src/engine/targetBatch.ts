@@ -2,6 +2,10 @@ import type { DataPoint } from '../types/curve';
 import { candidates, screen, selectTarget, type TargetDecision, type TargetPeak } from './targeted';
 import model from './mrm-trees.json';
 import prioritizer from './mrm-priority.json';
+import rank from './mrm-drift.json';
+import interval from './mrm-window.json';
+import { alternatives } from './resolution';
+import type { Resolution } from './broadPeaks';
 import { reviewPriority, type ReviewPriority } from './targetPriority';
 
 export type AxisUnit = 'min' | 's';
@@ -11,6 +15,7 @@ export interface TargetJob {
   /** The method retention time is always specified in minutes. */
   center: number;
   unit: AxisUnit;
+  checkInterference?: boolean;
 }
 
 export type TargetRow =
@@ -20,6 +25,8 @@ export type TargetRow =
       result: TargetDecision;
       priority?: ReviewPriority;
       secondLook?: TargetPeak;
+      proposal?: Resolution;
+      comparisonError?: string;
     }
   | { curve: number; points: number; problem: string };
 
@@ -33,6 +40,7 @@ export interface TargetReport {
   detectionThreshold: number;
   qualityThreshold?: number;
   rows: TargetRow[];
+  comparison?: { version: string; rankModel: string; windowModel: string };
 }
 
 export type TargetReply =
@@ -59,7 +67,23 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
           ? result.peak
           : alternative
         : undefined;
-      return { ...identity, result, secondLook, priority: reviewPriority(options, result, prioritizer) };
+      const measured = {
+        ...identity,
+        result,
+        secondLook,
+        priority: reviewPriority(options, result, prioritizer),
+      };
+      if (!job.checkInterference) return measured;
+      try {
+        const { suggestion } = alternatives(minutes, center, options, result, {
+          rank,
+          interval,
+          fallback: model.window,
+        });
+        return { ...measured, proposal: suggestion };
+      } catch {
+        return { ...measured, comparisonError: '干扰对照计算失败，已保留标准结果。' };
+      }
     } catch (error) {
       return { ...identity, problem: error instanceof Error ? error.message : '无法测量此曲线。' };
     } finally {
@@ -76,5 +100,8 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
     detectionThreshold: model.threshold,
     qualityThreshold: model.report?.threshold,
     rows,
+    ...(job.checkInterference
+      ? { comparison: { version: 'D', rankModel: 'd96a399b1367', windowModel: '81bc75dcc900' } }
+      : {}),
   };
 }
