@@ -35,6 +35,7 @@ def hashes():
             for n in (
                 "__init__.py",
                 "cache.py",
+                "mixed.py",
                 "cohort.py",
                 "source.py",
                 "peers.py",

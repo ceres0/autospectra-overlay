@@ -13,6 +13,7 @@ from ..interference.studies import files_of
 from ..mrm.source import digest, require
 from . import source
 from .cache import unpack_document
+from .mixed import channels as read_transitions
 
 
 def calibration(names):
@@ -54,7 +55,7 @@ def document(key, root=source.DEFAULT):
     )
     refs = calibration(list(names))
     tol = float(doc.find(".//transition_instrument").get("mz_match_tolerance"))
-    channels = list(last.calibrated(last.channels(doc), refs))
+    channels = list(last.calibrated(read_transitions(doc), refs))
     skipped = Counter()
     cases = []
     for index, (name, traces) in enumerate(runs.items(), 1):

@@ -14,6 +14,7 @@ from ..mrm.baseline import ROOT
 from ..mrm.source import digest, require, sha
 from . import cohort, metrics, run, source
 from .cache import unpack_document
+from .mixed import channels as read_transitions
 
 HOME = Path(__file__).parent
 LOCK = HOME / "lock-g.json"
@@ -43,7 +44,7 @@ def controls(stage):
         doc, runs = unpack_document(path)
         refs = list(runs)[:3] if stage == "lipid" else cohort.calibration(list(runs))
         tol = float(doc.find(".//transition_instrument").get("mz_match_tolerance"))
-        channels = list(last.calibrated(last.channels(doc), refs))
+        channels = list(last.calibrated(read_transitions(doc), refs))
         for rep in refs:
             idx = list(runs).index(rep) + 1
             series = sorted(runs[rep], key=lambda t: t.precursor)

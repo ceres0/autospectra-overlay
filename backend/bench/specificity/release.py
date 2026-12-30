@@ -39,22 +39,35 @@ def measure(stage, base, dest):
     parent, rows = assurance.read_group(base, stage)
     if stage == "reserve":
         require(parent["lock"] == digest(policy.manifest()), "Wrong version on new cases")
+    project(
+        stage,
+        dest,
+        rows,
+        parent,
+        script="release.mjs",
+        versions=ARMS,
+        check=verify,
+        lock=digest(manifest()),
+    )
+
+
+def project(stage, dest, rows, parent, *, script, versions, check, lock):
     folder = dest / stage
     folder.mkdir(exist_ok=False, parents=True)
-    forecasts = policy.advice(rows, script="release.mjs", arms=ARMS)
-    new = list(policy.combine(rows, forecasts, versions=ARMS))
-    verify()
+    forecasts = policy.advice(rows, script=script, arms=versions)
+    new = list(policy.combine(rows, forecasts, versions=versions))
+    check()
     run.write_rows(folder / "rows.ndjson", new)
     meta = dict(
         stage=stage,
         parent=parent["rowsDigest"],
         parentLock=parent["lock"],
-        lock=digest(manifest()),
+        lock=lock,
         rowsDigest=digest(new),
-        results={arm: metrics.summaries(new, arm) for arm in ARMS},
+        results={arm: metrics.summaries(new, arm) for arm in versions},
     )
     run.save(folder / "summary.json", meta)
-    for name in ARMS:
+    for name in versions:
         for part in ("balanced", "natural"):
             a = meta["results"][name][part]
             print(

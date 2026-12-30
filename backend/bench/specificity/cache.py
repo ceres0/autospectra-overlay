@@ -7,6 +7,7 @@ from zipfile import ZipFile
 
 from ..interference import skyline
 from ..mrm.source import require
+from .mixed import mixed_document
 
 
 def link_option(doc, groups):
@@ -34,6 +35,8 @@ def link_option(doc, groups):
 
 
 def unpack_document(path):
+    if path.name.startswith("matrix"):
+        return mixed_document(path)
     if path.name != "mito0.sky.zip":
         return skyline.unpack_document(path)
     # The pinned XML omits one literal cache parameter on every entry. No path edits,

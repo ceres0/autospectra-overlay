@@ -8,6 +8,7 @@ from ..interference import corpus, last
 from ..mrm.source import digest, require
 from . import cohort, source
 from .cache import unpack_document
+from .mixed import channels as read_transitions
 
 
 def grouped(cases):
@@ -18,7 +19,7 @@ def grouped(cases):
         path = last.verified(key) if key in last.FILES else source.verified(key)
         doc, runs = unpack_document(path)
         refs = list(runs)[:3] if key in last.FILES else cohort.calibration(list(runs))
-        channels = list(last.calibrated(last.channels(doc), refs))
+        channels = list(last.calibrated(read_transitions(doc), refs))
         tol = float(doc.find(".//transition_instrument").get("mz_match_tolerance"))
         by_run = defaultdict(list)
         for i, c in queries:

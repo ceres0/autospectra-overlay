@@ -128,5 +128,125 @@
     "bytes": 17023436,
     "document": "367ec6a2983eefaddab1f419bf0451e13635dd18171a1fb23ffeaeff5309960c",
     "sha256": "d5d4ecb8e7668f54223a5c3d51324a5ba34e6e7d7182e579dff8c1a5a2159f21"
+  },
+  "matrix00": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/2200908_Linearity_Try2_2023-04-06_16-37-03.sky.zip",
+    "file": "matrix00.sky.zip",
+    "bytes": 332768,
+    "document": "e644b180f140df96455f29cc476e68ad2935464074b392e77098254a5e7f9edf",
+    "sha256": "bfdb395bb85ce8d3d48aa14f6550bbb079f6d378f66a1936605b7c9581d9d66d"
+  },
+  "matrix01": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220724_BasePrecip_IA_5x5nLLMI_day1_2023-04-06_16-38-36.sky.zip",
+    "file": "matrix01.sky.zip",
+    "bytes": 479837,
+    "document": "f5b1f290412f5ea01159223536fb603e1172ca240dd7987343d80ef79f6926a8",
+    "sha256": "165f8e80b082fcdff0be97f754ec18b4bc805031bdef7847435f02bce43b9587"
+  },
+  "matrix03": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220731_BasePrecip_IA_5x5nLLMI_day3_2023-04-06_16-40-39.sky.zip",
+    "file": "matrix03.sky.zip",
+    "bytes": 510399,
+    "document": "4ca48a8557dcfca4b0ec3fa69b035931606abfc83b636f74f325638e39442fe1",
+    "sha256": "91b8354188b1c78e8de4dfcd6caf0fb1233e89a68bbe51aaff1d0615a7609117"
+  },
+  "matrix04": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220731_BasePrecip_IA_5x5nLLMI_day5_2023-04-06_16-42-06.sky.zip",
+    "file": "matrix04.sky.zip",
+    "bytes": 475252,
+    "document": "77281861d4c2fa377c4c8b59ba4ac7cf5a9bd79b214e74de7492d6e186ae5a28",
+    "sha256": "26bded77d416b472c1cae8dc20c5c1d85f0d1f2b8f4a0d4829f16be3ef8563a4"
+  },
+  "matrix06": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220822_5x5d6_nLLMId3_2023-04-07_13-17-19.sky.zip",
+    "file": "matrix06.sky.zip",
+    "bytes": 512413,
+    "document": "6441631747c0c0aa61da332e65a0a0510aeb82234e3814478e68953c99f5591b",
+    "sha256": "abe227e9aff26f3958e3f1d036f54384c19e06da6db5c4032734402fcadf4c64"
+  },
+  "matrix07": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220825_Linearity_2023-04-07_13-14-24.sky.zip",
+    "file": "matrix07.sky.zip",
+    "bytes": 324025,
+    "document": "20c1b21349902dbfef86e8c6558dc29fecbee9f916f75ae8256fd5d0cdc5f195",
+    "sha256": "9e0a3947ef1173b374132b9037ed5391320e43557d4dcb7e55af2ecb0add8f72"
+  },
+  "matrix08": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220825_Time0_SampleStability.sky.zip",
+    "file": "matrix08.sky.zip",
+    "bytes": 218938,
+    "document": "4799eaf790e29ac3760ddd1fea324e5248d62c58b618fa5047a09b9f7b2fcfca",
+    "sha256": "17a9daf72c55f06e8242fb371a24a2bf09015f688a49ad2db7de75de27e21b39"
+  },
+  "matrix10": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220826_Time2_SampleStability.sky.zip",
+    "file": "matrix10.sky.zip",
+    "bytes": 369878,
+    "document": "ffdde85b5b21dc09be9a824e33948a6cd1de94ee7a310e092d89d9109ae98d1e",
+    "sha256": "6c739979feafc98bd993231fe3c2c97bcafa7dc35c45557fbc17afb05244affa"
+  },
+  "matrix11": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220829_Stability_Extracted4CvialsON_minus80_4days.sky.zip",
+    "file": "matrix11.sky.zip",
+    "bytes": 179614,
+    "document": "f4c6c28ddd582f0328cbe9d7ea724e1725a2a9895a1ca80b922729da81e724bc",
+    "sha256": "7c297e4422bbc78e0b96bf7069f2f4a1a11bab09a22b55ea4af99ad7dfce03de"
+  },
+  "matrix12": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220907_2Week_Stability.sky.zip",
+    "file": "matrix12.sky.zip",
+    "bytes": 281864,
+    "document": "375a8916d9a8622cbe2d65770daf9c2b2f1143c0eaf1f7f5047f741452621712",
+    "sha256": "8b64263bca5114a15c2285c4fcc76532ff23b86b5247475fbae72eebd49bc6fa"
+  },
+  "matrix13": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220909_PlasmaVsSerum.sky.zip",
+    "file": "matrix13.sky.zip",
+    "bytes": 350387,
+    "document": "e47a043909a5d9e35d1b689a4f4a18f09e9affc907a6c93081ded45cb80e760a",
+    "sha256": "b78a8915ebe9012a95ab7354ab71404e0c129e2bbf8cffb2880bbd2b09fce04e"
+  },
+  "matrix14": {
+    "stage": "final",
+    "accession": "PXD041410",
+    "page": "https://panoramaweb.org/TaMADOR_Glucagon.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2024/TAMADOR%20-%20Glucagon%20and%20Oxyntomodulin/%40files/220910_PreAnalyticalStability.sky.zip",
+    "file": "matrix14.sky.zip",
+    "bytes": 460634,
+    "document": "42481657d3c5dd0f0c8c891f593fc0b54bb123d9478b76f680dde1c23ffa5884",
+    "sha256": "e0333417031155f4b91fb4e94e64508585ab41ec3eac901fc771df468aae951f"
   }
 }
