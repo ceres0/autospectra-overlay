@@ -12,7 +12,7 @@ export function percentile(sorted: number[], p: number) {
   return sorted[i] + (sorted[Math.ceil(at)] - sorted[i]) * (at - i);
 }
 
-function gaussian(data: DataPoint[], sigma: number): DataPoint[] {
+export function gaussian(data: DataPoint[], sigma: number): DataPoint[] {
   const n = Math.round(4 * sigma);
   const weights = Array.from({ length: n * 2 + 1 }, (_, i) => Math.exp(-0.5 * ((i - n) / sigma) ** 2));
   const sum = weights.reduce((acc, x) => acc + x, 0);
@@ -28,7 +28,7 @@ interface Section {
   peaks: Peak[];
 }
 
-function halfWidth(points: DataPoint[], p: Peak) {
+export function halfWidth(points: DataPoint[], p: Peak) {
   const top = points[p.apex][1];
   const cutoff = top - p.prominence / 2;
   let lo = p.apex,

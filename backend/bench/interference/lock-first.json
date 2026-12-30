@@ -1,0 +1,21 @@
+{
+  "baseline": "4270754",
+  "groups": [
+    "primary",
+    "quality"
+  ],
+  "variant": "first",
+  "files": {
+    "src/engine/interference.ts": "4e489aabc0ce71dbe532928ab60d2f8e1e9a83da95a36e397ecda033bd123626",
+    "src/engine/targeted.ts": "7b8b0b3e25331eb68677a1f165c5922bf84df418fb68545223542c4db8c77d2f",
+    "src/engine/peaks.ts": "ce835efe6444ef99e69c96ee2cdeeb80025bf158ccdc7b4a0e77bced5e784d5a",
+    "src/engine/mrm-trees.json": "265e5bac0731951df98b33e961c79b4837479d66a69f42a008fc9b7a4ef1b11b",
+    "backend/bench/interference/skyline.py": "942138a6c5012fe6e2985f5f819853ccc68b12094447d4db13b8436a8947a0b6",
+    "backend/bench/interference/sources.json": "82e66463d1fda5b823a9ea14c9f9205a9b1bf3fddc5110a524401a1b9d426ef3",
+    "backend/bench/interference/corpus.py": "5287b7271e167136705ad9cf9bed38a6f5c2f57184215ac675a311b61f15381f",
+    "backend/bench/interference/evaluate.py": "2276e60d6ed0f65b2daa16c45fa8af0cbaa90dbd15ba79e8153429744eff4254",
+    "backend/bench/mrm/metrics.py": "788cb9b03733fe9c1618ea2a1e4b2c7523dea25616b6d4f981828b6ade6b714b",
+    "backend/bench/mrm/mrmhub.py": "9b41ffa79fcbd3fa8a8c9f1876efea08a2b97cd29acdfb65001049d92abf0047",
+    "backend/bench/mrm/corpus.py": "954e94a74bb73f4fdea9bd3ce336bbc97153af2c84f8494f09161db3cd692013"
+  }
+}
