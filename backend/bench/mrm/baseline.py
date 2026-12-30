@@ -1,6 +1,7 @@
 """The shipped TypeScript detector and its unmodified valley-to-valley integral."""
 
 from __future__ import annotations
+
 import json
 import os
 import subprocess

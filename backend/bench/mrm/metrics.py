@@ -1,6 +1,7 @@
 """External grading only. An analytical target can have zero or one reportable peak."""
 
 from __future__ import annotations
+
 from collections import Counter
 
 import numpy as np
