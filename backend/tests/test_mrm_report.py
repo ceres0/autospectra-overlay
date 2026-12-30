@@ -47,3 +47,37 @@ def test_worker_audit_detects_missing_recommendation_and_changed_bounds():
     result["peak"]["integral"]["end"] += 0.001
     with pytest.raises(ValueError, match="Bounds"):
         browser.verify(row, {"result": result})
+
+
+def test_public_aggregates_keep_denominators_and_exclude_signal_rows():
+    from bench.mrm import suite
+
+    evidence = json.loads(suite.REFERENCE.read_text())
+    for name, run in evidence.items():
+        assert len(run["rowDigest"]) == 64
+        assert not set(run).intersection({"rows", "predictions", "signal", "labels", "path"})
+        if name == "mrmhub":
+            for group in run["groups"].values():
+                for arm, first in group["manual"].items():
+                    assert first["tp"] + first["miss"] + first["wrong"] == first["total"]
+                    assert first["within5"] <= first["tp"]
+                    assert first["total"] + group["other"][arm]["total"] == group["all"][arm]["total"]
+            continue
+        for arm, stats in run["all"].items():
+            quantitative = stats["quant"]
+            assert quantitative["total"] == run["records"]
+            assert (
+                quantitative["tp"] + quantitative["wrongPeak"] + quantitative["miss"]
+                == quantitative["positive"]
+            )
+            assert quantitative["tn"] + quantitative["spurious"] == quantitative["negative"]
+            assert quantitative["joint5"] == quantitative["within5"] / quantitative["positive"]
+            manual = stats["manual"]
+            assert manual["within5"] <= manual["areaCompared"] <= manual["tp"]
+            assert manual["accuracy"] == (manual["tp"] + manual["tn"]) / manual["total"]
+            assert run["manualPairs"][arm]["correct5"] == manual["within5"]
+    changed = json.loads(suite.REFERENCE.read_text())
+    changed["independent"]["all"]["advised"]["manual"]["tp"] -= 1
+    comparison = suite.verify(changed, evidence)
+    assert not comparison["independent"]["countsEqual"]
+    assert comparison["supplement"]["countsEqual"]
