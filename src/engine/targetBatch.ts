@@ -1,0 +1,61 @@
+import type { DataPoint } from '../types/curve';
+import { candidates, selectTarget, type TargetDecision } from './targeted';
+import model from './mrm-trees.json';
+
+export type AxisUnit = 'min' | 's';
+
+export interface TargetJob {
+  signals: DataPoint[][];
+  /** The method retention time is always specified in minutes. */
+  center: number;
+  unit: AxisUnit;
+}
+
+export type TargetRow =
+  | { curve: number; points: number; result: TargetDecision }
+  | { curve: number; points: number; problem: string };
+
+export interface TargetReport {
+  version: 1;
+  model: string;
+  unit: AxisUnit;
+  expectedMinutes: number;
+  areaUnit: 'response*s';
+  detectionThreshold: number;
+  qualityThreshold?: number;
+  rows: TargetRow[];
+}
+
+export type TargetReply =
+  | { kind: 'progress'; processed: number }
+  | { kind: 'done'; report: TargetReport }
+  | { kind: 'problem'; message: string };
+
+/** Keep one problematic trace from discarding successful measurements. No file identifiers. */
+export function targetBatch(job: TargetJob, progress?: (n: number) => void): TargetReport {
+  const { unit, center, signals } = job;
+  if (!Number.isFinite(center) || center < 0 || !signals.length || (unit !== 'min' && unit !== 's')) {
+    throw new Error('请先选中可见曲线并填写有效的时间和单位。');
+  }
+  const rows = signals.map((data, i): TargetRow => {
+    const identity = { curve: i + 1, points: data.length };
+    try {
+      const minutes: DataPoint[] = unit === 'min' ? data : data.map(([x, y]) => [x / 60, y]);
+      return { ...identity, result: selectTarget(candidates(minutes, center), model) };
+    } catch (error) {
+      return { ...identity, problem: error instanceof Error ? error.message : '无法测量此曲线。' };
+    } finally {
+      progress?.(i + 1);
+    }
+  });
+  return {
+    version: 1,
+    model: 'automrm-265e5bac0731',
+    unit,
+    expectedMinutes: center,
+    areaUnit: 'response*s',
+    detectionThreshold: model.threshold,
+    qualityThreshold: model.report?.threshold,
+    rows,
+  };
+}

@@ -1,0 +1,54 @@
+{
+  "splits": {
+    "fit": {
+      "injections": 48,
+      "specimens": 24,
+      "sha256": "86d2e4ca384296feed62b7d4b210ff2f68123f29bef6e54ebfa1a34762443934"
+    },
+    "validation": {
+      "injections": 24,
+      "specimens": 12,
+      "sha256": "5571c329507c23ed0f195f21fdc605ee4c8fd0f74b9aceb50c3db808fd8808c6"
+    },
+    "test": {
+      "injections": 24,
+      "specimens": 12,
+      "sha256": "68e9a78bc2eda53137f22f1457c662096359afeaa01947b0f4799575dd33b86b"
+    },
+    "supplement": {
+      "injections": 36,
+      "specimens": 36,
+      "sha256": "70f1c84119f550e5f08c9b9e74ee3d94e5c7033cd653b852d02afad5609f167c"
+    },
+    "external": {
+      "injections": 12,
+      "specimens": 12,
+      "sha256": "2f16775cb3f6b0a68b71bba4dae68d2a076d9742d9940d16301a81eb46f4bf6b"
+    }
+  },
+  "modelDigests": {
+    "trained": "8531202d64f941d2b280dfdbb1ee186bab4492a047967b27cc9d95bfd0fda979",
+    "refined": "265e5bac0731951df98b33e961c79b4837479d66a69f42a008fc9b7a4ef1b11b"
+  },
+  "sourceDigests": {
+    "src/engine/peaks.ts": "ce835efe6444ef99e69c96ee2cdeeb80025bf158ccdc7b4a0e77bced5e784d5a",
+    "src/engine/targeted.ts": "9a2d3e86f5083eda987b800ef20373bc87ddba573a6230bcd4c6ac0ad8af4849",
+    "src/types/analysis.ts": "0205cb5a4629b35169c53d95737810a5aa7226a7e3fc6e414b97265110811d0f",
+    "backend/bench/mrm/source.py": "a6e5d5a351781fed7505f63bbb5e24b98f7bc23f178d0d2656b26b03908287f4",
+    "backend/bench/mrm/corpus.py": "954e94a74bb73f4fdea9bd3ce336bbc97153af2c84f8494f09161db3cd692013",
+    "backend/bench/mrm/baseline.py": "bd61c1a122c6b610057175860d0ca97ddeda761cb399f9a11f5ac323ffaa3d85",
+    "backend/bench/mrm/evaluate.py": "d35795f7c0d33687ab1f3326a581d00f624067606e92b07851b81d778d4754dd",
+    "backend/bench/mrm/metrics.py": "788cb9b03733fe9c1618ea2a1e4b2c7523dea25616b6d4f981828b6ade6b714b",
+    "backend/bench/mrm/train.py": "40d7f50e8b48e81f121b7b6f7d99867c84c00aa87166c4b6a8ab22386742ddc3",
+    "backend/bench/mrm/candidates.py": "6ceac4f2dc2bdf207680f36674fb835c77c968697238d1323f8608e95eab9059"
+  },
+  "validationDigest": "4a35671f3ae55f0ce124432f305341eba747495294ff0f6c389eb0a545d815f4",
+  "quantitative": [
+    "current",
+    "refined"
+  ],
+  "manual": [
+    "current",
+    "advised"
+  ]
+}

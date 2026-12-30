@@ -17,6 +17,7 @@ from .corpus import SPLITS, load, manifest
 from .source import DEFAULT, digest, require, sha
 
 MODEL = baseline.ROOT / "src/engine/mrm-trees.json"
+FIRST = Path(__file__).with_name("first-trees.json")
 JS = """
 import { readFileSync } from 'node:fs'
 import { candidates, screen, selectTarget } from './src/engine/targeted.ts'
@@ -24,7 +25,10 @@ const {models,rows}=JSON.parse(readFileSync(0,'utf8'))
 const results=rows.map(([x,y,center])=>{
   const options=candidates(x.map((v,i)=>[v,y[i]]),center);
   const decisions=[screen(options), ...models.map(m=>selectTarget(options,m))];
-  return decisions.map(r=>({peak:r.peak,score:r.score,runnerUp:r.runnerUp,reason:r.reason,n:r.candidates}));
+  return decisions.map(r=>({
+    peak:r.peak,score:r.score,runnerUp:r.runnerUp,reason:r.reason,n:r.candidates,
+    warnings:r.warnings,spread:r.spread,quality:r.quality,
+  }));
 });
 process.stdout.write(JSON.stringify(results));
 """
@@ -147,12 +151,47 @@ def split_summary(cases, raw, preds, attr):
     return out
 
 
+def warning_audit(cases, preds, decisions):
+    groups = {"stable": [], "flagged": [], "marginal": [], "rejected": []}
+    reasons = Counter()
+    for c, p, r in zip(cases, preds, decisions, strict=True):
+        warnings = r.get("warnings", [])
+        reasons.update(warnings)
+        if p is None:
+            group = "marginal" if warnings else "rejected"
+        else:
+            group = "flagged" if warnings else "stable"
+        groups[group].append((c, p))
+    return {
+        "reasons": dict(reasons),
+        **{k: metrics.counts(examples) for k, examples in groups.items()},
+    }
+
+
 def assemble(cases, raw, details, names):
+    require(
+        len(cases) == len(details) and all(len(row) == len(names) for row in details),
+        "Prediction count mismatch",
+    )
     predictions = {"current": [baseline.pick(ps, c.signal) for ps, c in zip(raw, cases, strict=True)]}
     for j, name in enumerate(names):
         predictions[name] = [compact_decision(r[j]) for r in details]
+    if "refined" in names:
+        # A separate, hypothetical report-only projection. All measurements stay in 'refined'.
+        winners = [r[names.index("refined")] for r in details]
+        predictions["advised"] = [
+            compact_decision(r) if r["peak"] and r["quality"]["recommend"] else None for r in winners
+        ]
     summary = aggregate(cases, raw, predictions)
     summary["methods"] = split_summary(cases, raw, predictions, lambda c: c.method)
+    summary["domains"] = split_summary(
+        cases, raw, predictions, lambda c: "RP" if c.method == "RP" else "HILIC"
+    )
+    summary["warnings"] = {
+        name: warning_audit(cases, predictions[name], [d[j] for d in details])
+        for j, name in enumerate(names)
+        if name != "screen"
+    }
     summary["blocks"] = split_summary(cases, raw, predictions, lambda c: c.group[1])
     summary["diagnostic"] = area_audit(cases)
     rows = []
@@ -178,13 +217,28 @@ def assemble(cases, raw, details, names):
                 area=p[1] if p else None,
                 err=metrics.relative(t, p) if hit else None,
                 outcome=outcome,
+                signedPct=(p[1] / t.area - 1) * 100 if hit else None,
             )
+            if t.report == 0:
+                options[k]["manualCorrect"] = p is None
+            elif t.report == 2 and t.has_review_interval:
+                options[k]["manualCorrect"] = bool(p and t.reviewed_at(p[0]))
+            else:
+                options[k]["manualCorrect"] = None
             if k == "current":
                 if p:
                     options[k].update(start=p[3], end=p[4])
             else:
-                r = details[i][names.index(k)]
-                options[k].update(score=r.get("score"), runnerUp=r.get("runnerUp"), candidates=r["n"])
+                r = details[i][names.index("refined" if k == "advised" else k)]
+                options[k].update(
+                    score=r.get("score"),
+                    runnerUp=r.get("runnerUp"),
+                    candidates=r["n"],
+                    reason="quality" if p is None and r["peak"] else r["reason"],
+                    quality=r.get("quality"),
+                    warnings=r.get("warnings"),
+                    spread=r.get("spread"),
+                )
                 if p:
                     a = r["peak"]["integral"]
                     options[k].update(
@@ -194,6 +248,7 @@ def assemble(cases, raw, details, names):
                         scale=a["scale"],
                         leftY=a["leftY"],
                         rightY=a["rightY"],
+                        index=r["peak"]["index"],
                     )
         rows.append(
             dict(
@@ -213,8 +268,11 @@ def assemble(cases, raw, details, names):
                     end=t.right,
                     report=t.report,
                     confirmed=t.concordant,
+                    reviewStart=t.review_left,
+                    reviewEnd=t.review_right,
                 ),
                 count=len(raw[i]),
+                nearest=min(raw[i], key=lambda p: abs(t.rt - p[0]), default=None) if t.positive else None,
                 predictions=options,
             )
         )
@@ -224,7 +282,7 @@ def assemble(cases, raw, details, names):
 def run(parts, out, *, root=DEFAULT, weights=None):
     require(len(set(parts)) == len(parts) and set(parts) <= SPLITS.keys() and parts, "Invalid split")
     require(not out.exists(), "Use a new directory")
-    models = weights if weights is not None else {"trained": MODEL}
+    models = weights if weights is not None else {"trained": FIRST, "refined": MODEL}
     clean = {name: json.loads(path.read_text()) for name, path in models.items()}
     names = ["screen", *clean]
     out.mkdir(mode=0o700, parents=True)
@@ -241,8 +299,13 @@ def run(parts, out, *, root=DEFAULT, weights=None):
                 "src/engine/peaks.ts",
                 "src/engine/targeted.ts",
                 "src/types/analysis.ts",
+                "backend/bench/mrm/source.py",
                 "backend/bench/mrm/corpus.py",
+                "backend/bench/mrm/baseline.py",
+                "backend/bench/mrm/evaluate.py",
                 "backend/bench/mrm/metrics.py",
+                "backend/bench/mrm/train.py",
+                "backend/bench/mrm/candidates.py",
             ]
         },
         "coverage": {},

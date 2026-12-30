@@ -109,6 +109,19 @@ class Reference:
     height: float
     report: int | None
     concordant: bool
+    review_left: float | None = None
+    review_right: float | None = None
+
+    @property
+    def has_review_interval(self):
+        return (
+            self.review_left is not None
+            and self.review_right is not None
+            and 0 <= self.review_left < self.review_right
+        )
+
+    def reviewed_at(self, rt):
+        return self.report == 2 and self.has_review_interval and self.review_left <= rt <= self.review_right
 
     @property
     def positive(self):
@@ -219,7 +232,15 @@ def reference(label, c, manual, mc):
         and area == 0
     )
     return Reference(
-        rt if area else 0, lo if area else 0, hi if area else 0, area, height or 0, report, confirmed
+        rt if area else 0,
+        lo if area else 0,
+        hi if area else 0,
+        area,
+        height or 0,
+        report,
+        confirmed,
+        lower,
+        upper,
     )
 
 
@@ -247,7 +268,7 @@ def pair_injection(channels, mapping, reference_row, quality_row, stats):
         if repeated[tid] != 1:
             stats["sharedQuantifierTrace"] += 1
             continue
-        if not (np.isfinite(x).all() and np.isfinite(y).all() and np.all(np.diff(x) > 0)):
+        if len(x) < 5 or not (np.isfinite(x).all() and np.isfinite(y).all() and np.all(np.diff(x) > 0)):
             stats["invalidTrace"] += 1
             continue
         truth = reference(reference_row, c, quality_row, mc)
@@ -273,6 +294,9 @@ def load(part, root=DEFAULT):
             reviews = sheet(z.read(files["manual_peakcheck.xlsx"]))
             source = book_by_sample(labels, 3)
             quality = book_by_sample(reviews, 1)
+            all_names = {Path(f).stem.casefold() for f in files if f.endswith(".mzML")}
+            extra = len(source.keys() - all_names)
+            extra_reviews = len(quality.keys() - all_names)
             mapping = list(targets(db, labels, reviews))
             for name, number, path, group in raw:
                 if name != method:
@@ -286,6 +310,6 @@ def load(part, root=DEFAULT):
                 ):
                     cases.append(Example(method, number, group, ordinal, tid, signal, target, remapped))
         require(counts["allTargets"] * 2 == sum(counts.values()), "Unaccounted exclusions")
-        audit[method] = dict(counts)
+        audit[method] = dict(counts, unmatchedWorkbookRows=extra, unmatchedReviewRows=extra_reviews)
     require(len(set(c.identity for c in cases)) == len(cases), "Duplicated channel target")
     return cases, audit

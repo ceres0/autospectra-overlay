@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import zlib
 from collections import defaultdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 import numpy as np
@@ -101,14 +102,16 @@ def fetch(root):
             for label, url, expected in sources(method):
                 target = root / label
                 if not target.exists():
-                    partial = target.with_suffix(target.suffix + ".part")
-                    with client.stream("GET", url) as response, partial.open("xb") as out:
-                        response.raise_for_status()
-                        for block in response.iter_bytes():
-                            require(out.tell() + len(block) < 170_000_000, "Oversize archive")
-                            out.write(block)
-                    verify(partial, label, expected)
-                    partial.rename(target)
+                    with TemporaryDirectory(dir=root) as folder:
+                        partial = Path(folder) / label
+                        with client.stream("GET", url) as response, partial.open("xb") as out:
+                            response.raise_for_status()
+                            for block in response.iter_bytes():
+                                require(out.tell() + len(block) < 170_000_000, "Oversize archive")
+                                out.write(block)
+                        verify(partial, label, expected)
+                        if not target.exists():
+                            partial.rename(target)
                 verify(target, label, expected)
                 print("Verified", label, flush=True)
 

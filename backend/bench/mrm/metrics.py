@@ -125,9 +125,71 @@ def compare(cases, columns):
     return {key: counts((cases[i], values[i]) for i in common) for key, values in columns.items()}
 
 
+def manual(cases_and_preds):
+    """Independent reportability grades, including disagreements with the area table."""
+    s = Counter()
+    errors = []
+    excluded = Counter()
+    for case, pred in cases_and_preds:
+        t = case.truth
+        if t.report not in (0, 2):
+            excluded["uncertain" if t.report == 1 else "missing"] += 1
+            continue
+        if t.report == 2 and not t.has_review_interval:
+            excluded["noInterval"] += 1
+            continue
+        s["total"] += 1
+        if t.report == 0:
+            s["tn" if pred is None else "spurious"] += 1
+            continue
+        s["positive"] += 1
+        if pred is None:
+            s["miss"] += 1
+        elif not t.reviewed_at(pred[0]):
+            s["wrongPeak"] += 1
+        else:
+            s["tp"] += 1
+            if t.concordant and match(t, pred):
+                errors.append(relative(t, pred))
+    classification = summarize(s, [], [])
+    ok = sum(v <= 5 + 1e-10 for v in errors)
+    return {
+        **{
+            k: v
+            for k, v in classification.items()
+            if k
+            in (
+                "total",
+                "positive",
+                "negative",
+                "reported",
+                "tp",
+                "tn",
+                "fp",
+                "fn",
+                "wrongPeak",
+                "miss",
+                "spurious",
+                "accuracy",
+                "precision",
+                "recall",
+                "f1",
+                "falsePositiveRate",
+                "specificity",
+            )
+        },
+        "excluded": dict(excluded),
+        "areaCompared": len(errors),
+        "within5": ok,
+        "agreement5": ratio(ok, len(errors)),
+        "medianAPE": quantile(errors, 0.5),
+    }
+
+
 def score(cases, preds):
     y = list(zip(cases, preds, strict=True))
     out = counts(y)
+    out["manual"] = manual(y)
     out["review"] = counts((c, p) for c, p in y if c.truth.concordant)
     out["direct"] = counts((c, p) for c, p in y if not c.remapped)
     out["boundaries"] = counts(y, rt=None)
