@@ -1,0 +1,47 @@
+{
+  "isotope": {
+    "file": "isotope.sky.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Duke%20Proteomics%20Core%20-%20Skyline%20for%20Small%20Molecules/%40files/2018-01-18-Iso1-MouseUrine_scan%20-%20FINAL_2019-08-22_11-28-52.sky.zip",
+    "sha256": "1974bf017b90ec0603b8577df384cde35b7e80706ea45a12f6bfac1bb7ff4d90"
+  },
+  "biocrates": {
+    "file": "biocrates.sky.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Duke%20Proteomics%20Core%20-%20Skyline%20for%20Small%20Molecules/%40files/Biocrates_p180Quantification_UPLC_KJA_Manual_v3_1_x_052819_2019-08-22_11-30-44.sky.zip",
+    "sha256": "b54e5a850e7f53c704dfcf2334dbb5ef37775b49b79b9a14831301e0a3aff2d4"
+  },
+  "format": {
+    "file": "format.sky.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Duke%20Proteomics%20Core%20-%20Skyline%20for%20Small%20Molecules/%40files/DAG_Verification_2019-08-22_11-31-48.sky.zip",
+    "sha256": "f737b8e28f12f97841a82638ad93f46da1df7f7055543d419c4a63fc90ed5d51"
+  },
+  "poly": {
+    "file": "poly.sky.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Duke%20Proteomics%20Core%20-%20Skyline%20for%20Small%20Molecules/%40files/Polyamines_1_X_2019-08-22_11-44-35.sky.zip",
+    "sha256": "4d29481d9c9aa0f945ce3d758c48c630fcea9a27886cc06e7a3c57f509571be9"
+  },
+  "brain": {
+    "file": "brain.sky.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Duke%20Proteomics%20Core%20-%20Skyline%20for%20Small%20Molecules/%40files/Polyamines_Brain_2019-08-22_11-32-25.sky.zip",
+    "sha256": "58d47d1c85ec477f5a45b0586f161071c486d0dbb07a31979ab1c5a30b7d9d49"
+  },
+  "qc": {
+    "file": "tmqc.sky.zip",
+    "source": "https://raw.githubusercontent.com/shadieshghi/TargetedMSQC/5439ba9f102d043241ccb8207e7ec9f1a35ebc63/inst/extdata/CSF_Panel/Skyline_files/CSF_Biomarkers.sky.zip",
+    "sha256": "c7c414edf497c96596c92e029b265a745fca5acc54541142b5cf0eae209a3b77"
+  },
+  "traces": {
+    "file": "tmqc.tsv",
+    "source": "https://raw.githubusercontent.com/shadieshghi/TargetedMSQC/5439ba9f102d043241ccb8207e7ec9f1a35ebc63/inst/extdata/CSF_Panel/Chromatograms/CSF_Biomarkers.tsv",
+    "sha256": "a1eecd5a88e3dadccd5e26d56dad348df4bb0c5212ccc88bb2bf4a50696911b2"
+  },
+  "grades": {
+    "file": "tmqcTraining.csv",
+    "source": "https://raw.githubusercontent.com/shadieshghi/TargetedMSQC/5439ba9f102d043241ccb8207e7ec9f1a35ebc63/inst/extdata/CSF_Panel/Training/CSF_Biomarkers_training_annotated.csv",
+    "sha256": "3ebed8b7ebbd6ce5da9591ac77139fe81220da4069ff7dfdfe2da81f8249463d"
+  },
+  "bounds": {
+    "file": "tmqcBounds.csv",
+    "source": "https://raw.githubusercontent.com/shadieshghi/TargetedMSQC/5439ba9f102d043241ccb8207e7ec9f1a35ebc63/inst/extdata/CSF_Panel/Peak_boundary/CSF_Biomarkers.csv",
+    "sha256": "3d0a3902cb141e1beee1976a18e666898fa2945e9230e9e388a1bf39d88a9d8f"
+  }
+}
