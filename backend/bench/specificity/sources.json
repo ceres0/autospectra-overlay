@@ -1,0 +1,102 @@
+{
+  "controlA": {
+    "stage": "dev",
+    "accession": "PXD022416",
+    "page": "https://panoramaweb.org/CS_MRM_Cdef.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Radboud%20University%20Medical%20Center%20Translational%20Metabolic%20Lab%20-%20Targeted%20MRM%20assay%20Complement%20System%20for%20Complement%20deficiencies/%40files/Panorama_controls_cys-method.sky.zip",
+    "file": "controlA.sky.zip",
+    "bytes": 2519090,
+    "document": "4786e1f3dc2b2b7cda03cb5bdd44a08bf88f876f97c0a114bdeefa1baeee730f",
+    "sha256": "048a53e5ee4fe1ff367104d26958c7b60cd6d47e808ce68976a6a56122c63752"
+  },
+  "controlB": {
+    "stage": "dev",
+    "accession": "PXD022416",
+    "page": "https://panoramaweb.org/CS_MRM_Cdef.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Radboud%20University%20Medical%20Center%20Translational%20Metabolic%20Lab%20-%20Targeted%20MRM%20assay%20Complement%20System%20for%20Complement%20deficiencies/%40files/Panorama_controls_mox-method.sky.zip",
+    "file": "controlB.sky.zip",
+    "bytes": 3060408,
+    "document": "bb413434a6377b1a152fd161e958804a90b120dd57c0cdb469d138ac85820aba",
+    "sha256": "fa58978298ea5b2535e38975a892260303acecfec9d078634e79312a4da85535"
+  },
+  "loq": {
+    "stage": "primary",
+    "accession": "PXD013314",
+    "page": "https://panoramaweb.org/apo.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/KTH%20Uhlen%20Lab%20-%20APO-project%20(Effect1)/%40files/20190523_LOQ_2019-07-15_17-06-32.sky.zip",
+    "file": "loq.sky.zip",
+    "bytes": 47982551,
+    "document": "425a3851d1ceeb236d90e862bd3bd417460ea74bf86b93540118cce3c2c15a10",
+    "sha256": null
+  },
+  "mito0": {
+    "stage": "mito",
+    "accession": "PXD017884",
+    "page": "https://panoramaweb.org/MouseMitoPlex.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Cedars-Sinai%20Parker%20Lab%20-%20Mitoplex-Mouse/%40files/20May2018_NewPrep_BlastsRhoTubes_2020-02-28_09-40-02.sky.zip",
+    "file": "mito0.sky.zip",
+    "bytes": 7213318,
+    "document": "8c08b99777741634ae920f7b2c9339b96aa17d45f3ee066104aa261901cd7978",
+    "sha256": "85ec4254bb0e26cd434f6c76a59253e93ecb4f769015a09bdef66deeb1e7271d"
+  },
+  "mito1": {
+    "stage": "mito",
+    "accession": "PXD017884",
+    "page": "https://panoramaweb.org/MouseMitoPlex.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Cedars-Sinai%20Parker%20Lab%20-%20Mitoplex-Mouse/%40files/Analysis_04152019_Tissues_2020-02-28_09-36-44.sky.zip",
+    "file": "mito1.sky.zip",
+    "bytes": 6857972,
+    "document": "549c1902bfa052762776d518fa5164826c4e6691733c9bef06506b5cc494296d",
+    "sha256": "15cb693aa03f1c42620ac294ac04b187bdf4e07f0db6f12a5fd8f81b0fa6a968"
+  },
+  "mito3": {
+    "stage": "mito",
+    "accession": "PXD017884",
+    "page": "https://panoramaweb.org/MouseMitoPlex.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Cedars-Sinai%20Parker%20Lab%20-%20Mitoplex-Mouse/%40files/MitoPreps_C2C12_Soleus_2020-02-28_09-44-19.sky.zip",
+    "file": "mito3.sky.zip",
+    "bytes": 8220432,
+    "document": "3f7de2e7684035c24c545e5d497220a4f90a6db95905e431e9e8016d4f4044f5",
+    "sha256": "3cf140d70e798fc3314b17323adbbccd38877027c7ec9343f8bb76731898b655"
+  },
+  "mito5": {
+    "stage": "mito",
+    "accession": "PXD017884",
+    "page": "https://panoramaweb.org/MouseMitoPlex.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Cedars-Sinai%20Parker%20Lab%20-%20Mitoplex-Mouse/%40files/Mouse_StatinExperiment_2_2020-02-28_09-38-48.sky.zip",
+    "file": "mito5.sky.zip",
+    "bytes": 4924950,
+    "document": "3d08a5b8aa33876ee50a692525824bb94d6bbfe963469b30da2be2f9308b2ad0",
+    "sha256": "afd3ffe8e1bcc882489e8c61d160b5a4b3c08f729771d3757f11489a521d768c"
+  },
+  "capture": {
+    "stage": "transfer",
+    "accession": "PXD038465",
+    "page": "https://panoramaweb.org/Extended_peptide_MRM_digestion_QC.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2022/Paulovich%20-%20Extended_peptide_MRM_digestion_QC/%40files/Extended_pep_immunoMRM_undigested_IP_capture_2022-11-23_10-27-16.sky.zip",
+    "file": "capture.sky.zip",
+    "bytes": 11869062,
+    "document": "19744142fd8d0c5fe026ec3618dbabc6c9a5d6eb92714ce2a9e0cc8cdf55251a",
+    "sha256": "261760610d70fa88c36ab80e9567c2ed946e5ad1dec4521f9cde5518e74c2bb6"
+  },
+  "diel": {
+    "stage": "transfer",
+    "accession": "PXD033033",
+    "page": "https://panoramaweb.org/CshqGB.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2022/UW%20Nunn%20Lab%20-%20Copepod%20targeted%20proteomics%202022/%40files/copepod%20SRM%20DEc%2010%202020%20transition%20list%201.sky.zip",
+    "file": "diel.sky.zip",
+    "bytes": 75327981,
+    "document": "f5e29416a094e1e1b3059f5760a729b5d2bbef3d4b8fea7192b6afbfe1bad9f4",
+    "sha256": null
+  },
+  "quick": {
+    "stage": "transfer",
+    "accession": "PXD060333",
+    "page": "https://panoramaweb.org/QuickProt_datasets.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2025/ISB_Ranish_Lab%20-%20QuickProt%20Datasets/%40files/12-28-2024-Time-course_data_Heavy_label_2025-01-27_10-19-33.sky.zip",
+    "file": "quick.sky.zip",
+    "bytes": 20823049,
+    "document": "f2b4b46c31dfdfadf1fd2be35010c235ef3ab6002826767341cd55009b6cce3c",
+    "sha256": "938cce9f2d8d476231a026de7e30816451bbd4729bffb69d84573a9f89fe58ce"
+  }
+}

@@ -6,6 +6,7 @@ import rank from './mrm-drift.json';
 import interval from './mrm-window.json';
 import { alternatives } from './resolution';
 import type { Resolution } from './broadPeaks';
+import { annotate, withCompanions, type SpecificityAnnotation, type SpecificityMode } from './targetNoise';
 import { reviewPriority, type ReviewPriority } from './targetPriority';
 
 export type AxisUnit = 'min' | 's';
@@ -16,6 +17,8 @@ export interface TargetJob {
   center: number;
   unit: AxisUnit;
   checkInterference?: boolean;
+  /** Same-injection is an explicit declaration, never inferred from visible curves. */
+  specificity?: SpecificityMode;
 }
 
 export type TargetRow =
@@ -27,6 +30,8 @@ export type TargetRow =
       secondLook?: TargetPeak;
       proposal?: Resolution;
       comparisonError?: string;
+      specificity?: SpecificityAnnotation;
+      specificityError?: string;
     }
   | { curve: number; points: number; problem: string };
 
@@ -40,6 +45,7 @@ export interface TargetReport {
   detectionThreshold: number;
   qualityThreshold?: number;
   rows: TargetRow[];
+  specificity?: { version: 'E' | 'F'; mode: SpecificityMode; advisoryOnly: true };
   comparison?: { version: string; rankModel: string; windowModel: string };
 }
 
@@ -53,6 +59,15 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
   const { unit, center, signals } = job;
   if (!Number.isFinite(center) || center < 0 || !signals.length || (unit !== 'min' && unit !== 's')) {
     throw new Error('请先选中可见曲线并填写有效的时间和单位。');
+  }
+  const mode = job.specificity;
+  if (
+    mode !== undefined &&
+    (!job.checkInterference ||
+      (mode !== 'single' && mode !== 'same-injection') ||
+      (mode === 'same-injection' && signals.length < 2))
+  ) {
+    throw new Error('请先开启干扰对照。同次进样互证还需至少两条同目标通道。');
   }
   const rows = signals.map((data, i): TargetRow => {
     const identity = { curve: i + 1, points: data.length };
@@ -80,7 +95,8 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
           interval,
           fallback: model.window,
         });
-        return { ...measured, proposal: suggestion };
+        const decision = { ...measured, proposal: suggestion };
+        return mode ? annotate(minutes, center, decision) : decision;
       } catch {
         return { ...measured, comparisonError: '干扰对照计算失败，已保留标准结果。' };
       }
@@ -99,7 +115,8 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
     areaUnit: 'response*s',
     detectionThreshold: model.threshold,
     qualityThreshold: model.report?.threshold,
-    rows,
+    rows: mode === 'same-injection' ? withCompanions(rows, signals, center) : rows,
+    ...(mode ? { specificity: { version: mode === 'single' ? 'E' : 'F', mode, advisoryOnly: true } } : {}),
     ...(job.checkInterference
       ? { comparison: { version: 'D', rankModel: 'd96a399b1367', windowModel: '81bc75dcc900' } }
       : {}),

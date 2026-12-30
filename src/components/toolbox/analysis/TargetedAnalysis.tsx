@@ -8,6 +8,8 @@ import { useCurveStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useTargetReview } from './useTargetReview';
 import type { TargetRevision } from '@/engine/targetReview';
+import { noiseDecision } from '@/engine/targetNoise';
+import NoiseResult from './NoiseResult';
 import ProposalView from './ProposalView';
 import TargetWorker from '@/workers/targeted.worker?worker';
 
@@ -131,6 +133,8 @@ function Detail({ row, points }: { row: TargetRow; points?: DataPoint[] }) {
 
 function rowLabel(r: TargetRow) {
   if ('problem' in r) return '输入异常';
+  if (r.specificity && noiseDecision(r.specificity) === 'suppress') return '疑似干扰或噪声';
+  if (r.specificity && noiseDecision(r.specificity) === 'review') return '弱峰复核';
   if (r.proposal && 'peak' in r.proposal) return '干扰复核';
   if (r.secondLook) return '规则分歧';
   if (r.priority?.flagged) return '优先复核';
@@ -145,6 +149,8 @@ export default function TargetedAnalysis() {
   const [time, setTime] = useState('');
   const [unit, setUnit] = useState<AxisUnit>('min');
   const [compare, setCompare] = useState(false);
+  const [noise, setNoise] = useState(false);
+  const [sameInjection, setSameInjection] = useState(false);
   const [report, setReport] = useState<TargetReport>();
   const [processed, setProcessed] = useState<number>();
   const [selected, select] = useState(0);
@@ -166,6 +172,10 @@ export default function TargetedAnalysis() {
     worker.current?.terminate();
     worker.current = undefined;
   }
+  // The declaration only covers the current selection and method.
+  useEffect(() => {
+    setSameInjection(false);
+  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare, noise]);
   useEffect(() => {
     setProcessed(undefined);
     setReport(undefined);
@@ -173,7 +183,7 @@ export default function TargetedAnalysis() {
     setNotice('');
     select(0);
     return stop;
-  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare]);
+  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare, noise, sameInjection]);
 
   function run() {
     if (!ready || busy) return;
@@ -209,6 +219,7 @@ export default function TargetedAnalysis() {
         center,
         unit,
         checkInterference: compare,
+        specificity: compare && noise ? (sameInjection ? 'same-injection' : 'single') : undefined,
         signals: ids.map((id) => curves[id].data),
       };
       instance.postMessage(job);
@@ -247,6 +258,14 @@ export default function TargetedAnalysis() {
     report?.rows
       .flatMap((r, i) => ('result' in r && r.priority?.flagged ? [{ i, score: r.priority.score }] : []))
       .sort((a, b) => b.score - a.score || a.i - b.i) ?? [];
+  const noiseQueue =
+    report?.rows
+      .flatMap((r, i) => {
+        if (!('result' in r) || !r.specificity) return [];
+        const kind = noiseDecision(r.specificity);
+        return kind === 'review' || kind === 'suppress' ? [{ i, kind }] : [];
+      })
+      .sort((a, b) => Number(b.kind === 'suppress') - Number(a.kind === 'suppress') || a.i - b.i) ?? [];
   const focus = report?.rows[selected];
   const comparison = focus && 'result' in focus ? focus.proposal : undefined;
   const proposed = comparison && 'peak' in comparison ? comparison : undefined;
@@ -295,6 +314,34 @@ export default function TargetedAnalysis() {
           比较干扰峰和积分边界
         </label>
         {compare && <p>仅在本机提出备选。标准未检出时，可能在前后最多 1.75 分钟内继续搜索。原结果保留。</p>}
+        {compare && (
+          <div className="space-y-1.5 border-l border-line-strong pl-2.5">
+            <label className="flex items-center gap-1.5 text-ink">
+              <input
+                type="checkbox"
+                className="accent-accent-strong"
+                checked={noise}
+                onChange={(e) => setNoise(e.target.checked)}
+              />
+              区分弱峰与噪声
+            </label>
+            {noise && <p>优先检查干扰建议峰，无建议时检查原峰。可查看全部原值。</p>}
+            {noise && ids.length >= 2 && (
+              <>
+                <label className="flex items-start gap-1.5 text-ink">
+                  <input
+                    type="checkbox"
+                    className="mt-1 accent-accent-strong"
+                    checked={sameInjection}
+                    onChange={(e) => setSameInjection(e.target.checked)}
+                  />
+                  确认全部为同次进样、同一目标的不同通道，启用互证
+                </label>
+                <p>不同样本、重复进样或不同目标请勿勾选。</p>
+              </>
+            )}
+          </div>
+        )}
         <button
           type="button"
           disabled={!busy && !ready}
@@ -324,6 +371,24 @@ export default function TargetedAnalysis() {
             <p role="status" className="font-medium text-ink">
               已定量 {measured}/{report.rows.length} · 暂缓 {held} · 异常 {invalid}
             </p>
+            {report.specificity && (
+              <p>
+                {report.specificity.mode === 'single' ? '单通道判别' : '同次进样互证'} · 建议不报告{' '}
+                {noiseQueue.filter((x) => x.kind === 'suppress').length} · 建议复核{' '}
+                {noiseQueue.filter((x) => x.kind === 'review').length}
+              </p>
+            )}
+            {noiseQueue.length > 0 && (
+              <button
+                type="button"
+                className="block text-accent-ink hover:underline"
+                onClick={() =>
+                  select(noiseQueue[(noiseQueue.findIndex((x) => x.i === selected) + 1) % noiseQueue.length].i)
+                }
+              >
+                下一条弱峰或噪声提示（{noiseQueue.length} 条）
+              </button>
+            )}
             {report.comparison && changed.length > 0 && (
               <button
                 type="button"
@@ -362,6 +427,12 @@ export default function TargetedAnalysis() {
               </select>
             </label>
             <Detail row={focus} points={curves[ids[selected]]?.data} />
+            {'result' in focus && focus.specificity && <NoiseResult value={focus.specificity} />}
+            {'result' in focus && focus.specificityError && (
+              <p role="alert" className="text-danger-ink">
+                {focus.specificityError}
+              </p>
+            )}
             {'result' in focus && focus.comparisonError && (
               <p role="alert" className="text-danger-ink">
                 {focus.comparisonError}
