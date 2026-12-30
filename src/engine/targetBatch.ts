@@ -1,5 +1,5 @@
 import type { DataPoint } from '../types/curve';
-import { candidates, selectTarget, type TargetDecision } from './targeted';
+import { candidates, screen, selectTarget, type TargetDecision, type TargetPeak } from './targeted';
 import model from './mrm-trees.json';
 
 export type AxisUnit = 'min' | 's';
@@ -12,7 +12,7 @@ export interface TargetJob {
 }
 
 export type TargetRow =
-  | { curve: number; points: number; result: TargetDecision }
+  | { curve: number; points: number; result: TargetDecision; secondLook?: TargetPeak }
   | { curve: number; points: number; problem: string };
 
 export interface TargetReport {
@@ -41,7 +41,16 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
     const identity = { curve: i + 1, points: data.length };
     try {
       const minutes: DataPoint[] = unit === 'min' ? data : data.map(([x, y]) => [x / 60, y]);
-      return { ...identity, result: selectTarget(candidates(minutes, center), model) };
+      const options = candidates(minutes, center);
+      const result = selectTarget(options, model);
+      // Provide a review cue, never auto-accept or replace a measured peak.
+      const alternative = result.quality?.recommend ? null : screen(options).peak;
+      const secondLook = alternative
+        ? result.peak?.apex === alternative.apex
+          ? result.peak
+          : alternative
+        : undefined;
+      return { ...identity, result, secondLook };
     } catch (error) {
       return { ...identity, problem: error instanceof Error ? error.message : '无法测量此曲线。' };
     } finally {
