@@ -1,0 +1,140 @@
+[hidden] {
+  display: none !important;
+}
+main.wrap {
+  max-width: 1250px;
+}
+.pretitle {
+  font-size: 13px;
+  color: #526c74;
+  margin-bottom: 10px;
+}
+th[scope='row'] {
+  background: white;
+  color: var(--ink);
+  font-weight: 640;
+  text-align: left;
+}
+.pick th[scope='row'] {
+  background: #e9f7f2;
+  color: #075d55;
+}
+.controls {
+  grid-template-columns: 1.2fr 1fr 1.2fr 1.35fr auto;
+  gap: 11px;
+}
+.controls label {
+  min-width: 0;
+}
+.case-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.case-links button {
+  border-radius: 20px;
+  padding: 3px 11px;
+  min-height: 28px;
+  background: #f7faf9;
+}
+.legend #view-choice {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#ranges {
+  margin-top: 13px;
+  overflow-x: auto;
+}
+#ranges table {
+  font-size: 12px;
+}
+#ranges:empty {
+  margin: 0;
+}
+#notes details {
+  padding-block: 10px;
+}
+#graph {
+  display: block;
+  width: 100%;
+  max-height: 350px;
+}
+#sensitive,
+#coding {
+  margin-top: 9px;
+}
+@media (max-width: 860px) {
+  .controls {
+    grid-template-columns: 1fr 1fr;
+  }
+  .controls .arrows {
+    grid-column: 2/-1;
+    justify-content: flex-end;
+  }
+  .case-links button {
+    padding: 3px 7px;
+  }
+  .legend #view-choice {
+    margin: 0;
+  }
+  nav {
+    gap: 10px;
+  }
+}
+@media (max-width: 580px) {
+  .controls .arrows {
+    grid-column: 1/-1;
+  }
+  .case-links {
+    font-size: 11px;
+  }
+  .case-links span {
+    display: none;
+  }
+  #signals .tag {
+    font-size: 11px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .tag {
+    font-weight: 500;
+  }
+  .pretitle {
+    font-size: 12px;
+  }
+  .toolbar label {
+    width: 100%;
+  }
+  .toolbar select {
+    flex: 1;
+  }
+  .brand span {
+    display: none;
+  }
+  .brand {
+    letter-spacing: -0.05em;
+  }
+  nav a:last-child {
+    display: none;
+  }
+}
+@media print {
+  .case-links,
+  .legend label,
+  nav {
+    display: none;
+  }
+  .panel {
+    padding: 8px;
+  }
+  #signals {
+    break-before: page;
+  }
+}

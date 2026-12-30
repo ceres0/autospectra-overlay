@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>干扰峰与积分边界实测 · AutoSpectra</title>
+<style>/*STYLE*/</style></head>
+<body>
+<header><div class="wrap top">
+<div class="brand"><svg viewBox="0 0 38 30" aria-hidden="true"><path d="M1 24H6C11 24 10 6 14 6S16 24 21 24H37M1 24H16C21 24 20 13 24 13S26 24 31 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg> AutoSpectra <span> / </span> 方法评测</div>
+<nav><span class="offline">本机离线报告</span><a href="#signals">逐峰核查</a><a href="#notes">评分说明</a></nav>
+</div></header>
+<main class="wrap">
+<section class="head"><div><div class="kicker">INTERFERENCE STUDY &nbsp; / &nbsp; 2026.12</div>
+<h1>干扰峰与积分边界实测</h1><p class="lead">从 56 个手工积分难例追踪误差，分四轮核验新方法。</p></div>
+<div class="seal">标准版 <b>4270754</b><br>末轮锁定 <b>bf88861</b></div></section>
+<div class="toolbar">
+ <div class="tabs" aria-label="选择视图"><button data-screen="last" aria-pressed="true">末轮盲测</button><button data-screen="root">偏差诊断</button><button data-screen="epochs">全部首测</button></div>
+ <label id="dataset-choice">末轮研究 <select id="study"><option value="pooled">三个研究合计</option><option value="lipid">LipidCreator</option><option value="food">食品 PRM</option><option value="assay">多面板 MRM</option></select></label>
+</div>
+<div id="status-line" class="pretitle"></div>
+<section class="metrics" id="metrics" aria-live="polite"></section>
+<div class="notice" id="takeaway"></div>
+<section class="panel">
+ <div class="section-head"><div><p class="overline" id="subtitle"></p><h2 id="table-title"></h2></div><div class="tag" id="record-label"></div></div>
+ <div id="results" class="scroller"></div>
+ <p class="notes" id="result-note"></p>
+ <div id="ranges"></div>
+</section>
+<section class="panel" id="signals">
+ <div class="section-head"><div><div class="overline">SIGNAL REVIEW &nbsp;/&nbsp; 原始采样预览</div><h2>逐项复核峰顶、区间和基线</h2></div><span class="tag" id="position"></span></div>
+ <div class="controls">
+  <label>数据分组<select id="cohort"></select></label>
+  <label>比较口径<select id="phase"><option value="test">该组首次验收</option><option value="release">最终版回测</option></select></label>
+  <label>筛选<select id="category">
+    <option value="all">全部记录</option><option value="won">新增正确量化</option><option value="lost">原达标后退步</option>
+    <option value="shift">换峰或找回</option><option value="area">峰顶命中但面积超差</option><option value="wrong">错峰或漏检</option>
+    <option value="high">面积偏高</option><option value="low">面积偏低</option>
+    <option value="false">误报</option><option value="changed">全部调整</option>
+  </select></label>
+  <label>记录编号<select id="row"></select></label>
+  <div class="arrows"><button type="button" id="prev" aria-label="上一条">←</button><button type="button" id="next" aria-label="下一条">→</button></div>
+ </div>
+ <div class="case-links">
+  <span>典型案例</span>
+  <button type="button" data-case="1,13">右肩多计</button>
+  <button type="button" data-case="27,9">强邻峰遮蔽</button>
+  <button type="button" data-case="14,15">左界越过邻峰</button>
+  <button type="button" data-case="1,23">仍然超差</button>
+ </div>
+ <p id="empty" hidden>当前条件没有可比较项，试试其他筛选。</p>
+ <div id="detail">
+  <div class="legend"><span class="trace">实测信号</span><span class="ref">参考区间</span><span class="before">标准方案</span><span class="after">比较方案</span><span class="expected">预期时间</span>
+   <label id="view-choice"><input id="local" type="checkbox" checked> 聚焦峰区</label>
+  </div>
+  <div class="plot"><svg id="graph" viewBox="0 0 960 295" role="img" aria-label="对照参考边界、峰顶和积分窗口"></svg></div>
+  <div id="table-case" class="scroller"></div>
+  <p id="case-note" class="notes"></p>
+ </div>
+ <p class="fine">横轴单位为分钟，面积为响应值乘秒。预览在时间分箱内保留极值，纵轴按当前范围归一化。计分使用完整采样。案例编号仅为本报告中的序号。</p>
+</section>
+<section class="panel" id="notes">
+ <div class="overline">METHOD &nbsp;/&nbsp; 证据与局限</div><h2>如何解读这次评测</h2>
+ <div class="guides">
+  <div><h3>准确率和召回率</h3><p>判定正确包括选对阳性峰和正确拒绝已明确置空的记录。精确率的分母为全部报告，召回率的分母为全部参考阳性。没有阴性的组不报告分类准确率。</p></div>
+  <div><h3>面积一致率和正确量化率</h3><p>峰顶须在参考边界内且相差不超过 0.1 分钟。前者在命中峰里检查相对误差是否不超过 5%，后者将全部阳性计入分母。MRMhub 沿用原有时间容差，图形边界只参与诊断。</p></div>
+  <div><h3>什么算人工标注</h3><p>MRMhub 只取 MassHunter 的 MI 项。Skyline 只取 UserSet 为 TRUE 的改选或改界项，面积由软件按人工选择给出。独立进样用于校时，校时记录不计分。缺失标签不当作阴性。</p></div>
+  <div><h3>什么算首次验收</h3><p>每轮先锁定程序和资料。对已看过结果的同一批信号重新运行，只称回测。建议需要确认后才单列，自动成绩从未使用确认后的修改。</p></div>
+ </div>
+ <details><summary>补充分类的标注编码核查</summary><div id="coding" class="notes"></div></details>
+ <details><summary>查看末轮分步结果及误差容限</summary><div id="sensitive" class="scroller"></div></details>
+ <p class="fine" id="parity"></p>
+</section>
+<footer><b>AutoSpectra Overlay · 本地复算</b><span>数据版本、脚本与原始记录摘要见同目录说明及证据包。</span></footer>
+</main>
+<script id="payload" type="application/json">/*DATA*/</script><script>/*JS*/</script>
+</body></html>

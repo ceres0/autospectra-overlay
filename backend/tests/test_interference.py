@@ -118,3 +118,62 @@ def test_bridge_paired_inputs_have_no_reference_or_metadata():
     report = compare.summarize(list(compare.rows(entries, results)))
     for key in compare.ARMS:
         assert report["scores"][key]["n"] == 2
+
+
+def test_pinned_release_and_paired_aggregate_contract():
+    import json
+
+    from bench.interference import assurance
+
+    compare.verify(assurance.LOCK, "lipid")
+    report = json.loads((compare.ROOT / "docs/examples/interference.json").read_text())
+    for name, card in report["reports"].items():
+        for arm in card["original"].values():
+            assert arm["n"] == arm["positive"] + arm["negative"]
+            assert arm["n"] == arm["tp"] + arm["tn"] + arm["wrong"] + arm["miss"] + arm["spurious"]
+            assert (
+                arm["accuracy"] is None
+                if arm["negative"] == 0
+                else arm["accuracy"] == (arm["tp"] + arm["tn"]) / arm["n"]
+            )
+        pair = card["paired"]
+        assert pair["quantifiedGained"] - pair["quantifiedLost"] == (
+            card["original"][card["testedArm"]]["within5"] - card["original"]["standard"]["within5"]
+        ), name
+    assert "examples" not in report
+    assert report["reports"]["pooled"]["n"] == sum(report["reports"][k]["n"] for k in assurance.LAST)
+    assert (
+        report["diagnosis"]["all"]["matched"]["automatic"]["within5"]
+        == report["reports"]["hub"]["original"]["standard"]["within5"]
+    )
+
+
+def test_nonuniform_geometry_fails_closed_and_approval_does_not_replace_raw_output():
+    from bench.interference import assurance
+
+    s = Signal(np.array([0.0, 0.1, 0.4]), np.array([1.0, 4.0, 1.0]), 0.1)
+    p = {
+        "rt": 0.1,
+        "apex": 1,
+        "integral": {"start": 0.0, "end": 0.4, "left": 0, "right": 2, "leftY": 1, "rightY": 1, "area": 36},
+    }
+    assurance.physical(s, p)
+    p["integral"]["area"] = 39
+    with pytest.raises(ValueError, match="integral"):
+        assurance.physical(s, p)
+    with pytest.raises(ValueError):
+        assurance.compare_values({"x": 1.0}, {"x": 2.0})
+
+
+def test_whole_acquisition_resampling_keeps_missing_classification_undefined():
+    entries = [
+        {
+            "sample": j,
+            "group": "A",
+            "label": {"positive": True},
+            "arms": {"standard": {"status": "miss"}, "combined": {"status": "hit", "absolutePct": 4.0}},
+        }
+        for j in range(7)
+    ]
+    result = compare.cluster_ranges(entries, seed=1, draws=40)
+    assert "accuracy" not in result and "agreement5" not in result and result["recall"]["low"] == 1
