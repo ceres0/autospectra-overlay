@@ -14,7 +14,7 @@ import numpy as np
 
 from ..mrm.baseline import ROOT
 from ..mrm.source import digest, require, sha
-from . import evaluate
+from . import evaluate, last
 from .corpus import validate_partitions
 from .external import PANELS
 
@@ -25,6 +25,8 @@ FILES = (
         for n in (
             "transferFeatures.ts",
             "closePeaks.ts",
+            "broadPeaks.ts",
+            "resolution.ts",
             "transfer.ts",
             "intervalOptions.ts",
             "mrm-drift.json",
@@ -41,10 +43,12 @@ FILES = (
             "eic.py",
             "external.py",
             "external.json",
+            "last.py",
+            "final-sources.json",
         )
     ),
 )
-ARMS = ("standard", "first", "drift", "windows", "second", "combined")
+ARMS = ("standard", "first", "drift", "windows", "second", "third", "combined")
 WORKER = Path(__file__).with_name("measure.mjs")
 
 
@@ -88,6 +92,8 @@ def peak(r, arm):
     first = r["first"].get("peak", base)
     if arm == "combined":
         return r["change"].get("peak", first)
+    if arm == "third":
+        return r.get("third", r["change"]).get("peak", base)
     second = r.get("second", r["change"])
     action = second["action"]
     active = (
@@ -99,7 +105,7 @@ def peak(r, arm):
 
 
 def rows(cases, forecasts):
-    for c, (standard, first, second, change) in zip(cases, forecasts, strict=True):
+    for c, (standard, first, second, third, change) in zip(cases, forecasts, strict=True):
         row = {
             "id": c.identity,
             "sample": c.sample,
@@ -111,6 +117,7 @@ def rows(cases, forecasts):
             "standard": standard,
             "first": first,
             "second": second,
+            "third": third,
             "change": change,
         }
         row["arms"] = {arm: evaluate.grade(row["label"], peak(row, arm)) for arm in ARMS}
@@ -165,11 +172,55 @@ def by_target(items):
     return table
 
 
+def cluster_ranges(items, seed=20261230, draws=2000):
+    """Paired percentile ranges. Resample complete runs inside each document, not transitions."""
+    clusters = defaultdict(lambda: defaultdict(lambda: np.zeros((2, 6), dtype=np.int64)))
+    for r in items:
+        for i, k in enumerate(("standard", "combined")):
+            g = r["arms"][k]
+            clusters[r["group"]][r["sample"]][i] += [
+                1,
+                int(r["label"]["positive"]),
+                int(g["status"] == "hit"),
+                int(g["status"] == "rejected"),
+                int(evaluate.within(g)),
+                int(g["status"] not in ("miss", "rejected")),
+            ]
+    if sum(len(r) for r in clusters.values()) < 5:
+        return {}
+    rng = np.random.default_rng(seed)
+    totals = np.zeros((draws, 2, 6), dtype=np.int64)
+    for block in clusters.values():
+        counts = np.stack(list(block.values()))
+        weights = rng.multinomial(len(block), np.ones(len(block)) / len(block), size=draws)
+        totals += (weights @ counts.reshape(len(block), -1)).reshape(draws, 2, 6)
+    records, pos, tp, tn, good, reported = totals.transpose((2, 0, 1))
+    ranges = {}
+    for key, num, den in [
+        ("accuracy", tp + tn, np.where((pos > 0) & (pos < records), records, 0)),
+        ("precision", tp, reported),
+        ("recall", tp, pos),
+        ("agreement5", good, tp),
+        ("joint5", good, pos),
+    ]:
+        keep = (den > 0).all(axis=1)
+        if keep.any():
+            values = num[keep] / den[keep]
+            delta = values[:, 1] - values[:, 0]
+            ranges[key] = {
+                "draws": len(delta),
+                "low": float(np.quantile(delta, 0.025)),
+                "high": float(np.quantile(delta, 0.975)),
+            }
+    return ranges
+
+
 def summarize(items):
     summary = description(items)
     groups = defaultdict(list)
     for r in items:
         groups[r["group"]].append(r)
+    summary["clusterRanges"] = cluster_ranges(items)
     summary["groups"] = {k: description(g) for k, g in groups.items()}
     summary["targetsSensitivity"] = by_target(items)
     summary["sensitivity"] = {
@@ -184,6 +235,8 @@ def summarize(items):
 
 
 def get_cases(part):
+    if part in last.PANELS:
+        return last.load(part)
     if part in PANELS:
         from . import studies
 
@@ -228,7 +281,16 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, required=True)
     p.add_argument(
         "--part",
-        choices=[*PANELS, *evaluate.PARTS, "fit", "previous", "hub", "supplement", "validation"],
+        choices=[
+            *PANELS,
+            *last.PANELS,
+            *evaluate.PARTS,
+            "fit",
+            "previous",
+            "hub",
+            "supplement",
+            "validation",
+        ],
         required=True,
     )
     p.add_argument("--lock", type=Path, required=True)

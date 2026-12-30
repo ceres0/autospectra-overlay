@@ -3,9 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { candidates, selectTarget } from '../../../src/engine/targeted.ts';
-import { assessInterference } from '../../../src/engine/interference.ts';
-import { resolveClosePeaks } from '../../../src/engine/closePeaks.ts';
-import { adaptiveProposal } from '../../../src/engine/transfer.ts';
+import { alternatives } from '../../../src/engine/resolution.ts';
 
 const basedir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/engine');
 const read = (name) => JSON.parse(readFileSync(resolve(basedir, name), 'utf8'));
@@ -16,13 +14,12 @@ const forecasts = JSON.parse(readFileSync(0, 'utf8')).map(([times, y, center]) =
   const data = times.map((x, i) => [x, y[i]]);
   const pool = candidates(data, center);
   const old = selectTarget(pool, model);
-  const first = assessInterference(data, center, old);
-  const second = adaptiveProposal(data, center, pool, old, first, trained);
-  const current = resolveClosePeaks(data, center, old, second);
+  const { first, second, third, suggestion } = alternatives(data, center, pool, old, trained);
   if (classification) {
     const rt = old.peak?.rt ?? null;
-    return [rt, first.peak?.rt ?? rt, current.peak?.rt ?? rt, current.action, old.score ?? null];
+    // The original EIC evaluation was sealed at stage C.
+    return [rt, first.peak?.rt ?? rt, third.peak?.rt ?? rt, third.action, old.score ?? null];
   }
-  return [old, first, second, current];
+  return [old, first, second, third, suggestion];
 });
 process.stdout.write(JSON.stringify(forecasts));

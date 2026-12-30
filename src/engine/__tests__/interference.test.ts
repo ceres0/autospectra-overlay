@@ -1,3 +1,4 @@
+import { broadRecovery } from '../broadPeaks';
 import { resolveClosePeaks } from '../closePeaks';
 import { describe, expect, it } from 'vitest';
 import type { DataPoint } from '../../types/curve';
@@ -95,4 +96,26 @@ describe('近邻处理和短峰保护', () => {
     expect(check(0.5).action).toBe('no-signal');
     expect(check(1.5).action).toBe('compact');
   });
+});
+
+it('宽尺度仅在原路径没有测量时提出备选，核查采样支撑', () => {
+  const wide: DataPoint[] = Array.from({ length: 901 }, (_, i) => [
+    i * 0.01,
+    5000 * bump(i * 0.01, 4.5, 0.135) + 30 * Math.cos(i * 0.28) + 30,
+  ]);
+  const result = broadRecovery(
+    wide,
+    4.65,
+    { reason: 'none', candidates: 0, peak: null },
+    { action: 'no-signal' },
+  );
+  if (result.action !== 'broad') throw Error('应有宽峰建议');
+  expect(result.evidence.widthScans).toBeGreaterThan(28);
+  expect(result.peak.rt).toBeCloseTo(4.5, 1);
+  expect(result.reviewRequired).toBe(true);
+  expect(
+    broadRecovery(wide, 3, { reason: 'none', candidates: 0, peak: null }, { action: 'no-signal' }).action,
+  ).toBe('no-signal');
+  const seed = selectTarget(candidates(wide, 4.5), model);
+  expect(broadRecovery(wide, 4.5, seed, { action: 'unchanged' }).action).toBe('unchanged');
 });
