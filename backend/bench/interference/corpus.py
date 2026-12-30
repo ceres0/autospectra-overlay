@@ -279,13 +279,22 @@ def qc_metadata(doc, by_name, root):
     return links
 
 
+def unique_intervals(raw):
+    # The published paired-channel export contains each identical row twice.
+    boundaries = {}
+    for r in raw:
+        key = (r["File Name"], r["Peptide Modified Sequence"], r["Precursor Charge"])
+        require(key not in boundaries or boundaries[key] == r, "Conflicting quality interval")
+        boundaries[key] = r
+    return boundaries
+
+
 def qc_rows(doc, by_name, root):
     links = qc_metadata(doc, by_name, root)
     calibration = list(by_name)[:1]
     with checked("bounds", root).open(encoding="utf-8-sig") as f:
         raw = list(csv.DictReader(f))
-    boundaries = {(r["File Name"], r["Peptide Modified Sequence"], r["Precursor Charge"]): r for r in raw}
-    require(len(boundaries) == len(raw), "Duplicate quality interval")
+    boundaries = unique_intervals(raw)
     with checked("grades", root).open(encoding="utf-8-sig") as f:
         grades = list(csv.DictReader(f))
     require(
