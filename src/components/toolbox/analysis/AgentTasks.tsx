@@ -546,12 +546,15 @@ function TaskWorkspace() {
 
 export default function AgentTasks() {
   const [expanded, setExpanded] = useState(false);
-  return <details className="rounded-lg border border-line bg-surface-raised px-2.5" open={expanded}
-    onToggle={e => setExpanded(e.currentTarget.open)}>
-    <summary className="flex cursor-pointer items-center gap-1.5 py-2 font-medium text-ink">
+  return <section className="rounded-lg border border-line bg-surface-raised px-2.5">
+    <button type="button" aria-expanded={expanded} aria-controls="local-task-content"
+      onClick={() => setExpanded(open => !open)}
+      className="flex w-full cursor-pointer items-center gap-1.5 py-2 font-medium text-ink">
       <ShieldCheck size={15} className="text-accent-ink"/> 本机闭环分析
       <ChevronDown size={15} className={'ml-auto ' + (expanded ? 'rotate-180' : '')} />
-    </summary>
-    {expanded && <QueryClientProvider client={cache}><TaskWorkspace /></QueryClientProvider>}
-  </details>;
+    </button>
+    <div id="local-task-content" hidden={!expanded}>
+      {expanded && <QueryClientProvider client={cache}><TaskWorkspace /></QueryClientProvider>}
+    </div>
+  </section>;
 }

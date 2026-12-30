@@ -396,3 +396,23 @@ test('local numeric authority does not authorize a cloud model', async ({page}) 
   expect(JSON.parse(prompts[0]).preview).not.toMatch(/[0-9A-Za-z]/);
   await expect(page.getByLabel('调整确认')).toHaveCount(0);
 });
+
+test('the local task disclosure follows keyboard and pointer input, independently of peak comparison', async ({ page }) => {
+  const submissions: string[] = [];
+  page.on('request', r => { if (r.method() === 'POST') submissions.push(r.url()); });
+  await loadSignal(page);
+  const toggle = page.getByRole('button', { name: '本机闭环分析', exact: true });
+  const grant = page.getByLabel('确认本次本机闭环计算');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.press('Enter');
+  await expect(grant).toBeVisible();
+  await page.locator('summary').filter({ hasText: '靶向峰分析' }).click();
+  await page.getByLabel('比较干扰峰和积分边界').check();
+  await expect(grant).not.toBeChecked();
+  await toggle.press('Space');
+  await expect(grant).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(grant).not.toBeChecked();
+  expect(submissions).toEqual([]);
+});
