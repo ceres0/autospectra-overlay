@@ -1,0 +1,47 @@
+{
+  "lipid00": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Ahrends%20Lab%20-%20LipidCreator_HumanPlatelet_application/%40files/HuPl_5donors_Mediators_pellet_2019-07-24_15-25-22.sky.zip",
+    "file": "lipid00.zip",
+    "sha256": "adb13eb7da1b5694168e25cfcc85b2f43e923dee9332af27081a5e70e9e1e007"
+  },
+  "lipid01": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Ahrends%20Lab%20-%20LipidCreator_HumanPlatelet_application/%40files/HuPl_5donors_Mediators_SN_2019-07-24_15-27-24.sky.zip",
+    "file": "lipid01.zip",
+    "sha256": "ac2ecf0ae5a576abce91012f3dbb2e9514b177a69369c89d4df0bf03b9184c9d"
+  },
+  "lipid02": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Ahrends%20Lab%20-%20LipidCreator_HumanPlatelet_application/%40files/HuPl_DIA_Validation_2020-01-29_08-50-26.sky.zip",
+    "file": "lipid02.zip",
+    "sha256": "6793d58aabe4c7f5877438b01058a783aebc9526e22f4afa0e532cd8417d3ad8"
+  },
+  "lipid03": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Ahrends%20Lab%20-%20LipidCreator_HumanPlatelet_application/%40files/PRM_scheduled_HumanPlatelet_5donors_5conditions_2019-07-24_15-23-54.sky.zip",
+    "file": "lipid03.zip",
+    "sha256": "1cc150a2879ca06a949c3a230e1346ccf8350853e8311aef6430dba90db41f09"
+  },
+  "food00": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Nebraska%20U%20FARRP%20-%20PRM%20Method%20for%20Detection%20of%20Casein%20and%20Whey%20Allergens/%40files/20190801_BR_Standard%20addition_0ppm%20dough_refined_2019-08-20_17-18-48.sky.zip",
+    "file": "food00.zip",
+    "sha256": "10675dcbb666820b6b5b0284493d5a43d0e9d95c8628504acb5159c77fe7660b"
+  },
+  "food06": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Nebraska%20U%20FARRP%20-%20PRM%20Method%20for%20Detection%20of%20Casein%20and%20Whey%20Allergens/%40files/PRM%20of%20candidate%20targets%20in%20milk-derived%20ingredients_2019-11-26_13-06-28.sky.zip",
+    "file": "food06.zip",
+    "sha256": "bf05fc3d04d7ac2730b7db2ac69076cad4f4bc20819470cf41a549c1670a4775"
+  },
+  "assay00": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/U%20Victoria%20-%20Quantitative%20MRM%20Assays%20for%20the%20Large-scale%20Measurement%20of%20Proteins%20from%2020%20Mouse%20Tissues/%40files/BAT_Panel21_20191025_InspectedYes_2020-07-08_09-25-46.sky.zip",
+    "file": "assay00.zip",
+    "sha256": "abaaf12e590f37430c3a994f7c3d10b0dda64835293c1943aa7efd5b929869c4"
+  },
+  "assay06": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/U%20Victoria%20-%20Quantitative%20MRM%20Assays%20for%20the%20Large-scale%20Measurement%20of%20Proteins%20from%2020%20Mouse%20Tissues/%40files/Brain_Panel5_20190507_InspectedYes_2020-07-06_15-27-53.sky.zip",
+    "file": "assay06.zip",
+    "sha256": "4218f1e8a61712930512a9d3bf2e93d050db9cad80601d35bfeb1a443292b822"
+  },
+  "assay42": {
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/U%20Victoria%20-%20Quantitative%20MRM%20Assays%20for%20the%20Large-scale%20Measurement%20of%20Proteins%20from%2020%20Mouse%20Tissues/%40files/Plasma_Panel-3_20190322_InspectedYes_SM_2020-07-09_15-24-54.sky.zip",
+    "file": "assay42.zip",
+    "sha256": "faa830b3132146454643e8700350c3112541d8bbe35f5f22d8043ebea9864b6b"
+  }
+}
