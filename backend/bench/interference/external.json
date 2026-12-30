@@ -1,0 +1,110 @@
+{
+  "korea00": {
+    "file": "korea00.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Korea%20U%20-%20Targeted%20metabolomics%20of%20acute%20myocardial%20risk%20Sera/%40files/carnitine_2019-11-29_10-23-17.sky.zip",
+    "sha256": "93151a22fb1eb9409ae2a94f32f7d8dcace7fe210d90631b9b2fa215c87667f6"
+  },
+  "korea01": {
+    "file": "korea01.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Korea%20U%20-%20Targeted%20metabolomics%20of%20acute%20myocardial%20risk%20Sera/%40files/Cystain%20quantification%20in%20sera%20by%20MS-MS_2019-11-29_10-25-32.sky.zip",
+    "sha256": "e537cde222fda059c592b4144a24fa1e56e70c4405fae558792a0fc78d65d7d9"
+  },
+  "korea05": {
+    "file": "korea05.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2019/Korea%20U%20-%20Targeted%20metabolomics%20of%20acute%20myocardial%20risk%20Sera/%40files/Tryptophan%20quantification%20in%20sera%20by%20MS-MS_2019-11-29_10-22-05.sky.zip",
+    "sha256": "344920d6ae75cce15446261fe914bd273cb1f267055b7d3e0f118a509d855781"
+  },
+  "isas00": {
+    "file": "isas00.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20190927%20PIP%20extraction%20efficiency.sky.zip",
+    "sha256": "b57df5d1bea522912a9a798b4f0a564404e2657132314c211b24e5408e2514e6"
+  },
+  "isas01": {
+    "file": "isas01.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20190928%20Donor%206-7%20PIPs%20MRM%20190926.sky.zip",
+    "sha256": "96bdb83d35a6dec45aa1ea2ee6267b02b5e89f79e808b5732536a45a1f167f20"
+  },
+  "isas02": {
+    "file": "isas02.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20190929%20Extraction%20efficiency.sky.zip",
+    "sha256": "7f11fca68b954e8455a16b0ca0879e15279d029005f5cae7ca47f232573aedd6"
+  },
+  "isas03": {
+    "file": "isas03.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20191002%20Brain%20samples.sky.zip",
+    "sha256": "29098ec65368b1ec5c9f9c67a2193343bfa7cbb3c1b0a8e7e2bb048942a434af"
+  },
+  "isas04": {
+    "file": "isas04.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20191003%20Donor%206-7%20%2B%20calibration%20curve.sky.zip",
+    "sha256": "7f6f5df4b2a7eb9f6998a322aff9192237bf4ac9e54cb87319267c5551861fd9"
+  },
+  "isas05": {
+    "file": "isas05.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/20191105%20Calibration%20curve.sky.zip",
+    "sha256": "af488a18dc75b10f50ff676cc3646f390babc57376d15ba33acd3db69a5ee861"
+  },
+  "isas08": {
+    "file": "isas08.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/D2%2015%20CRP.sky.zip",
+    "sha256": "93882ac55a2b1b541793094426e7113f832a12abb0585b4869f01db00af22e0f"
+  },
+  "isas09": {
+    "file": "isas09.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/PIPs%20MRM%20190930%20OP9.sky.zip",
+    "sha256": "ee303ae62cac82d891e46e0eaec148ece3e641ad7612e296aaaef6c50bd2e9d3"
+  },
+  "isas10": {
+    "file": "isas10.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2021/ISAS%20Protein%20Dynamics%20-%202021_Targeted_Lipidomics_PIPsIC-MS_Cheung/%40files/PIPs%20MRM%20191001%20Donor%2045.sky.zip",
+    "sha256": "30de51c8d8a4e869c9de7a409bb25344c58870800c4eb801d76010819df1d144"
+  },
+  "fleury00": {
+    "file": "fleury00.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2026/Group%20Fleury%20-%203AFANDRO/%40files/3AFANDRO_57potentialinterferents_2026-02-16_14-09-37.sky.zip",
+    "sha256": "9174db1636a983de95827ec465b0a97236ec766a7ed34ae7a3f2177973c98145"
+  },
+  "fleury01": {
+    "file": "fleury01.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2026/Group%20Fleury%20-%203AFANDRO/%40files/3AFANDRO_CORTECS_T3_THF_grads_2025-11-03_16-00-32.sky.zip",
+    "sha256": "441a753fea118ead22c70228b64b7d4db90b0480747c2c2064c6f6a300726940"
+  },
+  "fleury02": {
+    "file": "fleury02.zip",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2026/Group%20Fleury%20-%203AFANDRO/%40files/3AFANDRO_CORTECST3_SS_EXTRATO_230905_2025-11-03_16-30-52.sky.zip",
+    "sha256": "eefc8daef86aa1978e6c6bc444f5f1e26f3465e92709bf4011c37fbd5323b134"
+  },
+  "signal": {
+    "file": "EIC_data.RData",
+    "source": "https://zenodo.org/api/records/3756211/files/A_dataset_for_evaluation_of_peak_detection_methods_v3.zip/content",
+    "sha256": "cb949fb815d7ef9171cfbcdca3b0da3dc4ef53fdb673d0797d082497ffa38f16",
+    "member": "1_Processed_data/EIC_data/EIC_data.RData",
+    "offset": 3437845643,
+    "compressed": 119575661,
+    "expanded": 122780578,
+    "crc": 1061364677,
+    "archiveSize": 4034166285
+  },
+  "clean": {
+    "file": "Classification_after_cleanup.csv",
+    "source": "https://zenodo.org/api/records/3756211/files/A_dataset_for_evaluation_of_peak_detection_methods_v3.zip/content",
+    "sha256": "a3cbd5d3f1b7ad760067a289169bec5673d571b169d1c924d5203c2ed5259a87",
+    "member": "2_Classified_Data/Classification/Classification_after_cleanup.csv",
+    "offset": 3610722374,
+    "compressed": 48459,
+    "expanded": 532086,
+    "crc": 1970658678,
+    "archiveSize": 4034166285
+  },
+  "unclean": {
+    "file": "Classification_before_cleanup.csv",
+    "source": "https://zenodo.org/api/records/3756211/files/A_dataset_for_evaluation_of_peak_detection_methods_v3.zip/content",
+    "sha256": "08aa80ba2abaa07931b353e216192847b38e4ea259e75e8da8f133a783700cfb",
+    "member": "2_Classified_Data/Classification/Classification_before_cleanup.csv",
+    "offset": 3610770928,
+    "compressed": 54564,
+    "expanded": 532076,
+    "crc": 2337030249,
+    "archiveSize": 4034166285
+  }
+}
