@@ -1,0 +1,3532 @@
+{
+  "design": "D vs prespecified first arm vs L. Only final is a new test of L.",
+  "fractions": "Unit fractions. FPR difference is candidate minus D. Same subjects can contribute multiple channels.",
+  "documentOrder": [
+    "positive",
+    "negative",
+    "hitD",
+    "within5D",
+    "fpD",
+    "fpL",
+    "lostL"
+  ],
+  "baseline": "f215351",
+  "stages": {
+    "lipid": {
+      "role": "development",
+      "firstRead": null,
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 116,
+            "positive": 58,
+            "negative": 58,
+            "tp": 39,
+            "spurious": 18,
+            "tn": 40,
+            "wrong": 11,
+            "miss": 8,
+            "within5": 31,
+            "weakN": 27,
+            "accuracy": 0.6810344827586207,
+            "precision": 0.5735294117647058,
+            "recall": 0.6724137931034483,
+            "fpr": 0.3103448275862069,
+            "agreement5": 0.7948717948717948,
+            "joint5": 0.5344827586206896,
+            "weakRecall": 0.6296296296296297
+          },
+          "runs": 42,
+          "negativeRuns": 19,
+          "channels": 41,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 116,
+                "positive": 58,
+                "negative": 58,
+                "tp": 39,
+                "spurious": 15,
+                "tn": 43,
+                "wrong": 10,
+                "miss": 9,
+                "within5": 31,
+                "weakN": 27,
+                "accuracy": 0.7068965517241379,
+                "precision": 0.609375,
+                "recall": 0.6724137931034483,
+                "fpr": 0.25862068965517243,
+                "agreement5": 0.7948717948717948,
+                "joint5": 0.5344827586206896,
+                "weakRecall": 0.6296296296296297
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 3,
+                "newFP": 0,
+                "bothFP": 15,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 39,
+                "bothGoodBefore": 31,
+                "bothGoodAfter": 31
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "suppress": 4,
+                "retain": 16,
+                "absent": 48,
+                "review": 48
+              },
+              "review": {
+                "spurious": 13,
+                "wrong": 8,
+                "hit": 27
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.23529411764705882,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 1,
+            "LR": 3,
+            "L": 3
+          },
+          "history": {
+            "reported": 68,
+            "usable": 31,
+            "beforeFP": 18,
+            "usableFP": 12,
+            "both": 10,
+            "repeated": 3,
+            "likeRemoved": 0
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 3582,
+            "positive": 3464,
+            "negative": 118,
+            "tp": 3205,
+            "spurious": 43,
+            "tn": 75,
+            "wrong": 86,
+            "miss": 173,
+            "within5": 2294,
+            "weakN": 1026,
+            "accuracy": 0.9156895589056393,
+            "precision": 0.9613077384523095,
+            "recall": 0.9252309468822171,
+            "fpr": 0.3644067796610169,
+            "agreement5": 0.7157566302652106,
+            "joint5": 0.6622401847575058,
+            "weakRecall": 0.8830409356725146
+          },
+          "runs": 77,
+          "negativeRuns": 34,
+          "channels": 334,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 3582,
+                "positive": 3464,
+                "negative": 118,
+                "tp": 3205,
+                "spurious": 32,
+                "tn": 86,
+                "wrong": 85,
+                "miss": 174,
+                "within5": 2294,
+                "weakN": 1026,
+                "accuracy": 0.9187604690117253,
+                "precision": 0.964780252859723,
+                "recall": 0.9252309468822171,
+                "fpr": 0.2711864406779661,
+                "agreement5": 0.7157566302652106,
+                "joint5": 0.6622401847575058,
+                "weakRecall": 0.8830409356725146
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 11,
+                "newFP": 0,
+                "bothFP": 32,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 3205,
+                "bothGoodBefore": 2294,
+                "bothGoodAfter": 2294
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "retain": 2501,
+                "suppress": 12,
+                "review": 821,
+                "absent": 248
+              },
+              "review": {
+                "hit": 735,
+                "spurious": 29,
+                "wrong": 57
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.2000531914893617,
+                  -0.04141554321966694
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 2,
+            "LR": 10,
+            "L": 11
+          },
+          "history": {
+            "reported": 3334,
+            "usable": 81,
+            "beforeFP": 43,
+            "usableFP": 29,
+            "both": 36,
+            "repeated": 10,
+            "likeRemoved": 0
+          }
+        }
+      },
+      "documents": {
+        "lipid00": {
+          "balanced": [
+            7,
+            7,
+            7,
+            6,
+            5,
+            3,
+            0
+          ],
+          "natural": [
+            407,
+            7,
+            390,
+            211,
+            5,
+            3,
+            0
+          ]
+        },
+        "lipid01": {
+          "balanced": [
+            5,
+            5,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          "natural": [
+            342,
+            17,
+            321,
+            165,
+            7,
+            2,
+            0
+          ]
+        },
+        "lipid02": {
+          "balanced": [
+            39,
+            39,
+            27,
+            20,
+            8,
+            8,
+            0
+          ],
+          "natural": [
+            434,
+            50,
+            319,
+            260,
+            10,
+            10,
+            0
+          ]
+        },
+        "lipid03": {
+          "balanced": [
+            7,
+            7,
+            5,
+            5,
+            4,
+            4,
+            0
+          ],
+          "natural": [
+            2281,
+            44,
+            2175,
+            1658,
+            21,
+            17,
+            0
+          ]
+        }
+      },
+      "eligible": 3582,
+      "matched": 116,
+      "cohort": "71435a7d0acc83ea71369830badc298809645f23493e296765fd112698712acb",
+      "pairing": "ee0189e63de2a9d869028bb90e9013c234b87e4e4ec8ced055693be45a6f18f8",
+      "outputs": {
+        "frozen": "5089e4bc70f98d516f199c9588e278d4e13c684fef1e9735652fd9d6cba2d1d7",
+        "profiles": "f99c10d682ca96721930077c86596d2034396ee80f8f98f971462ca395145fae",
+        "guarded": "85d80d1ceab36868d31d1506d6c5d541632018e71072d3b1288a03c5a4fb37b7",
+        "release": "405f3e2eb6eb9f41ff61b4303f1ce6406b567e1bc4ea7ea244e4abee6f0bbcb4",
+        "review": "f6c5abd331eff36fbd7b3ca079b7f57aa2ace8536b183132a4d7bc20a20ac5b2"
+      },
+      "sensitivity": {
+        "L": {
+          "pairs": 58,
+          "channels": 41,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 3.954,
+            "bounds": [
+              2.0,
+              4.0,
+              6.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 2,
+          "largestAvoided": 2,
+          "reducedWithoutTopTarget": 1,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "dev": {
+      "role": "development",
+      "firstRead": null,
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 12,
+            "positive": 6,
+            "negative": 6,
+            "tp": 6,
+            "spurious": 3,
+            "tn": 3,
+            "wrong": 0,
+            "miss": 0,
+            "within5": 5,
+            "weakN": 6,
+            "accuracy": 0.75,
+            "precision": 0.6666666666666666,
+            "recall": 1.0,
+            "fpr": 0.5,
+            "agreement5": 0.8333333333333334,
+            "joint5": 0.8333333333333334,
+            "weakRecall": 1.0
+          },
+          "runs": 6,
+          "negativeRuns": 4,
+          "channels": 6,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 12,
+                "positive": 6,
+                "negative": 6,
+                "tp": 6,
+                "spurious": 3,
+                "tn": 3,
+                "wrong": 0,
+                "miss": 0,
+                "within5": 5,
+                "weakN": 6,
+                "accuracy": 0.75,
+                "precision": 0.6666666666666666,
+                "recall": 1.0,
+                "fpr": 0.5,
+                "agreement5": 0.8333333333333334,
+                "joint5": 0.8333333333333334,
+                "weakRecall": 1.0
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 0,
+                "newFP": 0,
+                "bothFP": 3,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 6,
+                "bothGoodBefore": 5,
+                "bothGoodAfter": 5
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": false,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "absent": 3,
+                "review": 5,
+                "retain": 4
+              },
+              "review": {
+                "hit": 2,
+                "spurious": 3
+              },
+              "fprDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 1998
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 1817
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 1817
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 0,
+            "LR": 0,
+            "L": 0
+          },
+          "history": {
+            "reported": 9,
+            "usable": 4,
+            "beforeFP": 3,
+            "usableFP": 2,
+            "both": 4,
+            "repeated": 0,
+            "likeRemoved": 1
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 683,
+            "positive": 296,
+            "negative": 387,
+            "tp": 197,
+            "spurious": 203,
+            "tn": 184,
+            "wrong": 9,
+            "miss": 90,
+            "within5": 139,
+            "weakN": 108,
+            "accuracy": 0.5578330893118595,
+            "precision": 0.48166259168704156,
+            "recall": 0.6655405405405406,
+            "fpr": 0.524547803617571,
+            "agreement5": 0.7055837563451777,
+            "joint5": 0.46959459459459457,
+            "weakRecall": 0.6851851851851852
+          },
+          "runs": 48,
+          "negativeRuns": 42,
+          "channels": 98,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 683,
+                "positive": 296,
+                "negative": 387,
+                "tp": 197,
+                "spurious": 197,
+                "tn": 190,
+                "wrong": 9,
+                "miss": 90,
+                "within5": 139,
+                "weakN": 108,
+                "accuracy": 0.5666178623718887,
+                "precision": 0.48883374689826303,
+                "recall": 0.6655405405405406,
+                "fpr": 0.5090439276485789,
+                "agreement5": 0.7055837563451777,
+                "joint5": 0.46959459459459457,
+                "weakRecall": 0.6851851851851852
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 6,
+                "newFP": 0,
+                "bothFP": 197,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 197,
+                "bothGoodBefore": 139,
+                "bothGoodAfter": 139
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "retain": 142,
+                "review": 261,
+                "absent": 274,
+                "suppress": 6
+              },
+              "review": {
+                "hit": 93,
+                "spurious": 163,
+                "wrong": 5
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.027856743916406284,
+                  -0.005235260344756887
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 6,
+            "LR": 0,
+            "L": 6
+          },
+          "history": {
+            "reported": 409,
+            "usable": 96,
+            "beforeFP": 203,
+            "usableFP": 94,
+            "both": 4,
+            "repeated": 0,
+            "likeRemoved": 1
+          }
+        }
+      },
+      "documents": {
+        "controlA": {
+          "balanced": [
+            6,
+            6,
+            6,
+            5,
+            3,
+            3,
+            0
+          ],
+          "natural": [
+            257,
+            346,
+            175,
+            130,
+            170,
+            164,
+            0
+          ]
+        },
+        "controlB": {
+          "balanced": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "natural": [
+            39,
+            41,
+            22,
+            9,
+            33,
+            33,
+            0
+          ]
+        }
+      },
+      "eligible": 683,
+      "matched": 12,
+      "cohort": "dc237cd18e190ac6a3eb297021c7e9a66b41b30c17c0bea5f8460b7b1c969730",
+      "pairing": "bfeaae6072c8b496df914521e7ec86932e0f434438bd020dac5fec78c8707ee3",
+      "outputs": {
+        "frozen": "2623264aa4b28e5127a5101cb91c6a269247375cd713ebe22c1201bcedcd9f49",
+        "profiles": "debf9daaeb910da5d4a181f6b50daf6413ca9705c4f34411df40a124d8b69f57",
+        "guarded": "d109602679006bb08f7600c66e4b5f5d90b14596a23b6d6cfba3f485a971492c",
+        "release": "cf76b28323b540b4bd0cd593954a74e77ca3f731b2217944147c9c0eabb11208",
+        "review": "accc0d04da744319b660db9ce3123d73facb08c538c62c264816cb292858b4ac"
+      },
+      "sensitivity": {
+        "L": {
+          "pairs": 6,
+          "channels": 6,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 0.0,
+          "originalAffectedTargets": 0,
+          "largestAvoided": 0,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "primary": {
+      "role": "E",
+      "firstRead": "E",
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 7232,
+            "positive": 3616,
+            "negative": 3616,
+            "tp": 1612,
+            "spurious": 122,
+            "tn": 3494,
+            "wrong": 188,
+            "miss": 1816,
+            "within5": 1332,
+            "weakN": 959,
+            "accuracy": 0.7060287610619469,
+            "precision": 0.8387096774193549,
+            "recall": 0.44579646017699115,
+            "fpr": 0.03373893805309734,
+            "agreement5": 0.826302729528536,
+            "joint5": 0.36836283185840707,
+            "weakRecall": 0.3555787278415016
+          },
+          "runs": 116,
+          "negativeRuns": 32,
+          "channels": 155,
+          "variants": {
+            "E": {
+              "after": {
+                "n": 7232,
+                "positive": 3616,
+                "negative": 3616,
+                "tp": 1612,
+                "spurious": 122,
+                "tn": 3494,
+                "wrong": 188,
+                "miss": 1816,
+                "within5": 1332,
+                "weakN": 959,
+                "accuracy": 0.7060287610619469,
+                "precision": 0.8387096774193549,
+                "recall": 0.44579646017699115,
+                "fpr": 0.03373893805309734,
+                "agreement5": 0.826302729528536,
+                "joint5": 0.36836283185840707,
+                "weakRecall": 0.3555787278415016
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 0,
+                "newFP": 0,
+                "bothFP": 122,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 1612,
+                "bothGoodBefore": 1332,
+                "bothGoodAfter": 1332
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": false,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "retain": 1787,
+                "absent": 5310,
+                "review": 135
+              },
+              "review": {
+                "hit": 15,
+                "wrong": 119,
+                "spurious": 1
+              },
+              "fprDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 7232,
+                "positive": 3616,
+                "negative": 3616,
+                "tp": 1612,
+                "spurious": 117,
+                "tn": 3499,
+                "wrong": 188,
+                "miss": 1816,
+                "within5": 1332,
+                "weakN": 959,
+                "accuracy": 0.7067201327433629,
+                "precision": 0.8408972352634324,
+                "recall": 0.44579646017699115,
+                "fpr": 0.03235619469026549,
+                "agreement5": 0.826302729528536,
+                "joint5": 0.36836283185840707,
+                "weakRecall": 0.3555787278415016
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 5,
+                "newFP": 0,
+                "bothFP": 117,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 1612,
+                "bothGoodBefore": 1332,
+                "bothGoodAfter": 1332
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "retain": 1736,
+                "absent": 5310,
+                "review": 181,
+                "suppress": 5
+              },
+              "review": {
+                "hit": 15,
+                "wrong": 125,
+                "spurious": 41
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.0025694796097433066,
+                  -0.000366594787234726
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 0,
+            "LR": 5,
+            "L": 5
+          },
+          "history": {
+            "reported": 1922,
+            "usable": 1908,
+            "beforeFP": 122,
+            "usableFP": 119,
+            "both": 1908,
+            "repeated": 0,
+            "likeRemoved": 45
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 10489,
+            "positive": 6303,
+            "negative": 4186,
+            "tp": 2725,
+            "spurious": 141,
+            "tn": 4045,
+            "wrong": 369,
+            "miss": 3209,
+            "within5": 2205,
+            "weakN": 1643,
+            "accuracy": 0.645438077986462,
+            "precision": 0.8423493044822257,
+            "recall": 0.4323338092971601,
+            "fpr": 0.03368370759675107,
+            "agreement5": 0.8091743119266055,
+            "joint5": 0.3498334126606378,
+            "weakRecall": 0.3219720024345709
+          },
+          "runs": 118,
+          "negativeRuns": 32,
+          "channels": 161,
+          "variants": {
+            "E": {
+              "after": {
+                "n": 10489,
+                "positive": 6303,
+                "negative": 4186,
+                "tp": 2725,
+                "spurious": 141,
+                "tn": 4045,
+                "wrong": 369,
+                "miss": 3209,
+                "within5": 2205,
+                "weakN": 1643,
+                "accuracy": 0.645438077986462,
+                "precision": 0.8423493044822257,
+                "recall": 0.4323338092971601,
+                "fpr": 0.03368370759675107,
+                "agreement5": 0.8091743119266055,
+                "joint5": 0.3498334126606378,
+                "weakRecall": 0.3219720024345709
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 0,
+                "newFP": 0,
+                "bothFP": 141,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 2725,
+                "bothGoodBefore": 2205,
+                "bothGoodAfter": 2205
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": false,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "absent": 7254,
+                "retain": 2953,
+                "review": 282
+              },
+              "review": {
+                "hit": 23,
+                "wrong": 258,
+                "spurious": 1
+              },
+              "fprDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 10489,
+                "positive": 6303,
+                "negative": 4186,
+                "tp": 2725,
+                "spurious": 136,
+                "tn": 4050,
+                "wrong": 369,
+                "miss": 3209,
+                "within5": 2205,
+                "weakN": 1643,
+                "accuracy": 0.6459147678520355,
+                "precision": 0.8436532507739938,
+                "recall": 0.4323338092971601,
+                "fpr": 0.03248924988055423,
+                "agreement5": 0.8091743119266055,
+                "joint5": 0.3498334126606378,
+                "weakRecall": 0.3219720024345709
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 5,
+                "newFP": 0,
+                "bothFP": 136,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 2725,
+                "bothGoodBefore": 2205,
+                "bothGoodAfter": 2205
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 7254,
+                "retain": 2891,
+                "review": 339,
+                "suppress": 5
+              },
+              "review": {
+                "hit": 23,
+                "wrong": 274,
+                "spurious": 42
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.0021984947591197077,
+                  -0.00030027806732271534
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 0,
+            "LR": 5,
+            "L": 5
+          },
+          "history": {
+            "reported": 3235,
+            "usable": 2769,
+            "beforeFP": 141,
+            "usableFP": 126,
+            "both": 2769,
+            "repeated": 0,
+            "likeRemoved": 46
+          }
+        }
+      },
+      "documents": {
+        "loq": {
+          "balanced": [
+            3616,
+            3616,
+            1612,
+            1332,
+            122,
+            117,
+            0
+          ],
+          "natural": [
+            6303,
+            4186,
+            2725,
+            2205,
+            141,
+            136,
+            0
+          ]
+        }
+      },
+      "eligible": 10489,
+      "matched": 7232,
+      "cohort": "cb6b2579711ce5f652a28fc7912a5cdac9d97f0d1f638ff225630d0c284c0fd8",
+      "pairing": "c141b7fcbb9799ce50c62dc89d105b18a10f60c2f52f91664ab5e6106d46268b",
+      "outputs": {
+        "frozen": "5e0ae4005d9ad3690e4c42d9ba84fa16e80a2466e7deb939feff73a6ac92382c",
+        "profiles": "f884ae6c9970d6744a9ba2268134fcd5e385efcf48363dd6faad221db6cfadfb",
+        "guarded": "9f3407cd2c4716e87a32444364210943694726ad3e2ecba90729017760ff7a06",
+        "release": "56e67db93df6e9fb2a1376b65df644eaddcc3f7493c30d193e70a73d4977ab34",
+        "review": "5b13642c5b8556e36ebf09dc644a627c0ec0eee49950c443712ed697d8ac591f"
+      },
+      "sensitivity": {
+        "E": {
+          "pairs": 3616,
+          "channels": 155,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 0.0,
+          "originalAffectedTargets": 0,
+          "largestAvoided": 0,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 0
+        },
+        "L": {
+          "pairs": 3616,
+          "channels": 155,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 5.0,
+            "bounds": [
+              5.0,
+              5.0,
+              5.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 1,
+          "largestAvoided": 5,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "mito": {
+      "role": "G",
+      "firstRead": "G",
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 1574,
+            "positive": 787,
+            "negative": 787,
+            "tp": 443,
+            "spurious": 168,
+            "tn": 619,
+            "wrong": 5,
+            "miss": 339,
+            "within5": 146,
+            "weakN": 239,
+            "accuracy": 0.6747141041931385,
+            "precision": 0.7191558441558441,
+            "recall": 0.5628970775095299,
+            "fpr": 0.21346886912325286,
+            "agreement5": 0.3295711060948081,
+            "joint5": 0.1855146124523507,
+            "weakRecall": 0.37656903765690375
+          },
+          "runs": 82,
+          "negativeRuns": 56,
+          "channels": 118,
+          "variants": {
+            "G": {
+              "after": {
+                "n": 1574,
+                "positive": 787,
+                "negative": 787,
+                "tp": 443,
+                "spurious": 161,
+                "tn": 626,
+                "wrong": 5,
+                "miss": 339,
+                "within5": 146,
+                "weakN": 239,
+                "accuracy": 0.679161372299873,
+                "precision": 0.7274220032840722,
+                "recall": 0.5628970775095299,
+                "fpr": 0.204574332909784,
+                "agreement5": 0.3295711060948081,
+                "joint5": 0.1855146124523507,
+                "weakRecall": 0.37656903765690375
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 7,
+                "newFP": 0,
+                "bothFP": 161,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 443,
+                "bothGoodBefore": 146,
+                "bothGoodAfter": 146
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 958,
+                "retain": 609,
+                "suppress": 7
+              },
+              "review": {},
+              "fprDifference95": {
+                "bounds": [
+                  -0.018421355808877035,
+                  -0.002338505222594077
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 1574,
+                "positive": 787,
+                "negative": 787,
+                "tp": 443,
+                "spurious": 160,
+                "tn": 627,
+                "wrong": 5,
+                "miss": 339,
+                "within5": 146,
+                "weakN": 239,
+                "accuracy": 0.6797966963151207,
+                "precision": 0.7286184210526315,
+                "recall": 0.5628970775095299,
+                "fpr": 0.20330368487928843,
+                "agreement5": 0.3295711060948081,
+                "joint5": 0.1855146124523507,
+                "weakRecall": 0.37656903765690375
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 8,
+                "newFP": 0,
+                "bothFP": 160,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 443,
+                "bothGoodBefore": 146,
+                "bothGoodAfter": 146
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 958,
+                "retain": 411,
+                "review": 197,
+                "suppress": 8
+              },
+              "review": {
+                "spurious": 54,
+                "hit": 139,
+                "wrong": 4
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.017991100850602976,
+                  -0.0037637625470514475
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 5,
+            "LR": 3,
+            "L": 8
+          },
+          "history": {
+            "reported": 616,
+            "usable": 493,
+            "beforeFP": 168,
+            "usableFP": 135,
+            "both": 482,
+            "repeated": 0,
+            "likeRemoved": 7
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 10585,
+            "positive": 6876,
+            "negative": 3709,
+            "tp": 5474,
+            "spurious": 1537,
+            "tn": 2172,
+            "wrong": 37,
+            "miss": 1365,
+            "within5": 2800,
+            "weakN": 2039,
+            "accuracy": 0.7223429381199811,
+            "precision": 0.7766742338251986,
+            "recall": 0.7961023851076207,
+            "fpr": 0.4143974117012672,
+            "agreement5": 0.5115089514066496,
+            "joint5": 0.4072134962187318,
+            "weakRecall": 0.721922511034821
+          },
+          "runs": 102,
+          "negativeRuns": 82,
+          "channels": 833,
+          "variants": {
+            "G": {
+              "after": {
+                "n": 10585,
+                "positive": 6876,
+                "negative": 3709,
+                "tp": 5474,
+                "spurious": 436,
+                "tn": 3273,
+                "wrong": 37,
+                "miss": 1365,
+                "within5": 2800,
+                "weakN": 2039,
+                "accuracy": 0.8263580538497874,
+                "precision": 0.9204640995459896,
+                "recall": 0.7961023851076207,
+                "fpr": 0.11755190078188191,
+                "agreement5": 0.5115089514066496,
+                "joint5": 0.4072134962187318,
+                "weakRecall": 0.721922511034821
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 1101,
+                "newFP": 0,
+                "bothFP": 436,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 5474,
+                "bothGoodBefore": 2800,
+                "bothGoodAfter": 2800
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 3537,
+                "retain": 5947,
+                "suppress": 1101
+              },
+              "review": {},
+              "fprDifference95": {
+                "bounds": [
+                  -0.3273330140439099,
+                  -0.2692756751783936
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 10585,
+                "positive": 6876,
+                "negative": 3709,
+                "tp": 5474,
+                "spurious": 430,
+                "tn": 3279,
+                "wrong": 30,
+                "miss": 1372,
+                "within5": 2800,
+                "weakN": 2039,
+                "accuracy": 0.8269248937175248,
+                "precision": 0.9224806201550387,
+                "recall": 0.7961023851076207,
+                "fpr": 0.11593421407387436,
+                "agreement5": 0.5115089514066496,
+                "joint5": 0.4072134962187318,
+                "weakRecall": 0.721922511034821
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 1107,
+                "newFP": 0,
+                "bothFP": 430,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 5474,
+                "bothGoodBefore": 2800,
+                "bothGoodAfter": 2800
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 3537,
+                "retain": 4766,
+                "review": 1168,
+                "suppress": 1114
+              },
+              "review": {
+                "hit": 941,
+                "spurious": 201,
+                "wrong": 26
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.32791537321681696,
+                  -0.272100757176174
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 13,
+            "LR": 1094,
+            "L": 1107
+          },
+          "history": {
+            "reported": 7048,
+            "usable": 1982,
+            "beforeFP": 1537,
+            "usableFP": 1429,
+            "both": 812,
+            "repeated": 1082,
+            "likeRemoved": 19
+          }
+        }
+      },
+      "documents": {
+        "mito0": {
+          "balanced": [
+            346,
+            346,
+            172,
+            51,
+            83,
+            83,
+            0
+          ],
+          "natural": [
+            2632,
+            2159,
+            1940,
+            724,
+            1068,
+            234,
+            0
+          ]
+        },
+        "mito1": {
+          "balanced": [
+            18,
+            18,
+            5,
+            0,
+            2,
+            2,
+            0
+          ],
+          "natural": [
+            584,
+            18,
+            501,
+            296,
+            2,
+            2,
+            0
+          ]
+        },
+        "mito3": {
+          "balanced": [
+            414,
+            414,
+            264,
+            95,
+            83,
+            75,
+            0
+          ],
+          "natural": [
+            2589,
+            1166,
+            2201,
+            1320,
+            326,
+            130,
+            0
+          ]
+        },
+        "mito5": {
+          "balanced": [
+            9,
+            9,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          "natural": [
+            1071,
+            366,
+            832,
+            460,
+            141,
+            64,
+            0
+          ]
+        }
+      },
+      "eligible": 10585,
+      "matched": 1574,
+      "cohort": "ff1f05ee9885872248f37a7f6f73c9834c0113ca2c4a09617dedd2bb83545f98",
+      "pairing": "61d0b169304dd683df61a1ed2133eda743852583bb12a136c047f7c53b5741ff",
+      "outputs": {
+        "frozen": "ccc115414fc2f1cc5d3eb2016334fbceced5a17e4e626d6933113c3b2bee579f",
+        "profiles": "6664f3115937f75d11c417f9885a388a45d256b5197b9faded521fd027aae19d",
+        "guarded": "3e924a060eb19f81d841922bc341f6889636586bf27b29b8115399754d1295cd",
+        "release": "f0ccf575359d4a2a9b8363eff780ee0b11de7e807e3078eaa97df37724bf4d0c",
+        "review": "6bcbac1f39b66a6a74ee568e5d457252b9f6240dc2bc29f84d8ab07d9e5d0269"
+      },
+      "sensitivity": {
+        "G": {
+          "pairs": 787,
+          "channels": 118,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 7.322,
+            "bounds": [
+              4.0,
+              7.0,
+              10.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 2,
+          "largestAvoided": 4,
+          "reducedWithoutTopTarget": 3,
+          "originalDamagedTargets": 0
+        },
+        "L": {
+          "pairs": 787,
+          "channels": 118,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 9.279,
+            "bounds": [
+              6.0,
+              9.0,
+              12.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 6,
+          "largestAvoided": 2,
+          "reducedWithoutTopTarget": 6,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "transfer": {
+      "role": "J",
+      "firstRead": "J",
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 1096,
+            "positive": 548,
+            "negative": 548,
+            "tp": 325,
+            "spurious": 327,
+            "tn": 221,
+            "wrong": 75,
+            "miss": 148,
+            "within5": 154,
+            "weakN": 191,
+            "accuracy": 0.4981751824817518,
+            "precision": 0.4470426409903714,
+            "recall": 0.593065693430657,
+            "fpr": 0.5967153284671532,
+            "agreement5": 0.47384615384615386,
+            "joint5": 0.28102189781021897,
+            "weakRecall": 0.518324607329843
+          },
+          "runs": 76,
+          "negativeRuns": 50,
+          "channels": 231,
+          "variants": {
+            "J": {
+              "after": {
+                "n": 1096,
+                "positive": 548,
+                "negative": 548,
+                "tp": 318,
+                "spurious": 310,
+                "tn": 238,
+                "wrong": 72,
+                "miss": 158,
+                "within5": 152,
+                "weakN": 191,
+                "accuracy": 0.5072992700729927,
+                "precision": 0.4542857142857143,
+                "recall": 0.5802919708029197,
+                "fpr": 0.5656934306569343,
+                "agreement5": 0.4779874213836478,
+                "joint5": 0.2773722627737226,
+                "weakRecall": 0.5130890052356021
+              },
+              "moves": {
+                "lost": 7,
+                "gained": 0,
+                "avoidedFP": 17,
+                "newFP": 0,
+                "bothFP": 310,
+                "lostGood": 2,
+                "gainedGood": 0,
+                "both": 318,
+                "bothGoodBefore": 152,
+                "bothGoodAfter": 152
+              },
+              "criteria": {
+                "recall": false,
+                "agreement5": true,
+                "joint5": false,
+                "weakRecall": false,
+                "fpr": true,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "absent": 369,
+                "review": 385,
+                "suppress": 27,
+                "retain": 315
+              },
+              "review": {
+                "hit": 167,
+                "wrong": 46,
+                "spurious": 172
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.051282051282051266,
+                  -0.018217703349282306
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  -0.024483264044344876,
+                  -0.004056795131845867
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  -0.0037456463875596173,
+                  0.013870044616201085
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 1096,
+                "positive": 548,
+                "negative": 548,
+                "tp": 325,
+                "spurious": 326,
+                "tn": 222,
+                "wrong": 75,
+                "miss": 148,
+                "within5": 154,
+                "weakN": 191,
+                "accuracy": 0.4990875912408759,
+                "precision": 0.4476584022038568,
+                "recall": 0.593065693430657,
+                "fpr": 0.5948905109489051,
+                "agreement5": 0.47384615384615386,
+                "joint5": 0.28102189781021897,
+                "weakRecall": 0.518324607329843
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 1,
+                "newFP": 0,
+                "bothFP": 326,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 325,
+                "bothGoodBefore": 154,
+                "bothGoodAfter": 154
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 369,
+                "review": 411,
+                "retain": 315,
+                "suppress": 1
+              },
+              "review": {
+                "hit": 174,
+                "wrong": 49,
+                "spurious": 188
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.004329317570996369,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 1,
+            "LR": 0,
+            "L": 1
+          },
+          "history": {
+            "reported": 727,
+            "usable": 189,
+            "beforeFP": 327,
+            "usableFP": 78,
+            "both": 184,
+            "repeated": 0,
+            "likeRemoved": 14
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 11286,
+            "positive": 7760,
+            "negative": 3526,
+            "tp": 5252,
+            "spurious": 1868,
+            "tn": 1658,
+            "wrong": 1115,
+            "miss": 1393,
+            "within5": 3023,
+            "weakN": 2245,
+            "accuracy": 0.6122629806840333,
+            "precision": 0.637765634486946,
+            "recall": 0.6768041237113402,
+            "fpr": 0.5297787861599547,
+            "agreement5": 0.5755902513328256,
+            "joint5": 0.3895618556701031,
+            "weakRecall": 0.5799554565701559
+          },
+          "runs": 93,
+          "negativeRuns": 68,
+          "channels": 1179,
+          "variants": {
+            "J": {
+              "after": {
+                "n": 11286,
+                "positive": 7760,
+                "negative": 3526,
+                "tp": 5213,
+                "spurious": 1832,
+                "tn": 1694,
+                "wrong": 1075,
+                "miss": 1472,
+                "within5": 3010,
+                "weakN": 2245,
+                "accuracy": 0.6119971646287435,
+                "precision": 0.6419950738916256,
+                "recall": 0.6717783505154639,
+                "fpr": 0.5195689166193987,
+                "agreement5": 0.5774026472280837,
+                "joint5": 0.38788659793814434,
+                "weakRecall": 0.5750556792873052
+              },
+              "moves": {
+                "lost": 39,
+                "gained": 0,
+                "avoidedFP": 36,
+                "newFP": 0,
+                "bothFP": 1832,
+                "lostGood": 13,
+                "gainedGood": 0,
+                "both": 5213,
+                "bothGoodBefore": 3010,
+                "bothGoodAfter": 3010
+              },
+              "criteria": {
+                "recall": false,
+                "agreement5": true,
+                "joint5": false,
+                "weakRecall": false,
+                "fpr": true,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "review": 5571,
+                "absent": 3051,
+                "retain": 2549,
+                "suppress": 115
+              },
+              "review": {
+                "hit": 3449,
+                "wrong": 847,
+                "spurious": 1275
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.013782293512774452,
+                  -0.006783028062459627
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  -0.006809158354396383,
+                  -0.003537558505530367
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0006435319933589228,
+                  0.0030505425030969064
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 11286,
+                "positive": 7760,
+                "negative": 3526,
+                "tp": 5252,
+                "spurious": 1866,
+                "tn": 1660,
+                "wrong": 1115,
+                "miss": 1393,
+                "within5": 3023,
+                "weakN": 2245,
+                "accuracy": 0.6124401913875598,
+                "precision": 0.6379205635855703,
+                "recall": 0.6768041237113402,
+                "fpr": 0.5292115711854793,
+                "agreement5": 0.5755902513328256,
+                "joint5": 0.3895618556701031,
+                "weakRecall": 0.5799554565701559
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 2,
+                "newFP": 0,
+                "bothFP": 1866,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 5252,
+                "bothGoodBefore": 3023,
+                "bothGoodAfter": 3023
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "review": 5684,
+                "absent": 3051,
+                "retain": 2549,
+                "suppress": 2
+              },
+              "review": {
+                "hit": 3488,
+                "wrong": 887,
+                "spurious": 1309
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.0012751219473827486,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 2,
+            "LR": 0,
+            "L": 2
+          },
+          "history": {
+            "reported": 8235,
+            "usable": 588,
+            "beforeFP": 1868,
+            "usableFP": 234,
+            "both": 448,
+            "repeated": 0,
+            "likeRemoved": 20
+          }
+        }
+      },
+      "documents": {
+        "capture": {
+          "balanced": [
+            222,
+            222,
+            142,
+            70,
+            173,
+            172,
+            0
+          ],
+          "natural": [
+            2322,
+            889,
+            1250,
+            653,
+            753,
+            752,
+            0
+          ]
+        },
+        "diel": {
+          "balanced": [
+            208,
+            208,
+            142,
+            60,
+            133,
+            133,
+            0
+          ],
+          "natural": [
+            5297,
+            248,
+            3952,
+            2338,
+            157,
+            157,
+            0
+          ]
+        },
+        "quick": {
+          "balanced": [
+            118,
+            118,
+            41,
+            24,
+            21,
+            21,
+            0
+          ],
+          "natural": [
+            141,
+            2389,
+            50,
+            32,
+            958,
+            957,
+            0
+          ]
+        }
+      },
+      "eligible": 11286,
+      "matched": 1096,
+      "cohort": "829d3365e4a03a6077e634bf0c106902cf9000005e84d3425be4fddaca14e984",
+      "pairing": "848f34b4fc85a791a4dbfb298158029da8c7dc59dd38f19b0f7562669b25277e",
+      "outputs": {
+        "frozen": "ca77de873564b1e4477cbe4a0e3ea2acff2cce6fca72735727c99c55673b8a53",
+        "profiles": "cb6d37066c1e34f02e1eaf37101205ce9a0737f5096ec80769e1657300970dc9",
+        "guarded": "8dbefa32fa2a4b7096121e94de6522a5d9f246862e31f77c5a21590f1ea06b22",
+        "release": "e4613d406655428a33b58e0905e5eee10ad1f29f44948e2dfa41b3b4ab18acad",
+        "review": "f4de01368f8f9a4d5ec054469191e28b70a3a7e51787a318f0a7315a6d7434d1"
+      },
+      "sensitivity": {
+        "J": {
+          "pairs": 548,
+          "channels": 231,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 16.3065,
+            "bounds": [
+              13.0,
+              16.0,
+              19.024999999999864
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 3.7455,
+            "bounds": [
+              2.0,
+              4.0,
+              6.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 1.3785,
+            "bounds": [
+              1.0,
+              1.0,
+              3.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.871,
+            "bounds": [
+              0.0,
+              1.0,
+              2.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 0.0,
+          "originalAffectedTargets": 8,
+          "largestAvoided": 4,
+          "reducedWithoutTopTarget": 13,
+          "originalDamagedTargets": 7
+        },
+        "L": {
+          "pairs": 548,
+          "channels": 231,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 1.065,
+            "bounds": [
+              1.0,
+              1.0,
+              2.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 1,
+          "largestAvoided": 1,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "reserve": {
+      "role": "K",
+      "firstRead": "K",
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 568,
+            "positive": 284,
+            "negative": 284,
+            "tp": 241,
+            "spurious": 233,
+            "tn": 51,
+            "wrong": 18,
+            "miss": 25,
+            "within5": 196,
+            "weakN": 97,
+            "accuracy": 0.5140845070422535,
+            "precision": 0.4898373983739837,
+            "recall": 0.8485915492957746,
+            "fpr": 0.8204225352112676,
+            "agreement5": 0.8132780082987552,
+            "joint5": 0.6901408450704225,
+            "weakRecall": 0.7938144329896907
+          },
+          "runs": 75,
+          "negativeRuns": 26,
+          "channels": 97,
+          "variants": {
+            "K": {
+              "after": {
+                "n": 568,
+                "positive": 284,
+                "negative": 284,
+                "tp": 232,
+                "spurious": 232,
+                "tn": 52,
+                "wrong": 17,
+                "miss": 35,
+                "within5": 187,
+                "weakN": 97,
+                "accuracy": 0.5,
+                "precision": 0.48232848232848236,
+                "recall": 0.8169014084507042,
+                "fpr": 0.8169014084507042,
+                "agreement5": 0.8060344827586207,
+                "joint5": 0.6584507042253521,
+                "weakRecall": 0.7731958762886598
+              },
+              "moves": {
+                "lost": 9,
+                "gained": 0,
+                "avoidedFP": 1,
+                "newFP": 0,
+                "bothFP": 232,
+                "lostGood": 9,
+                "gainedGood": 0,
+                "both": 232,
+                "bothGoodBefore": 187,
+                "bothGoodAfter": 187
+              },
+              "criteria": {
+                "recall": false,
+                "agreement5": false,
+                "joint5": false,
+                "weakRecall": false,
+                "fpr": true,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "retain": 284,
+                "absent": 76,
+                "review": 197,
+                "suppress": 11
+              },
+              "review": {
+                "hit": 98,
+                "spurious": 84,
+                "wrong": 15
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.01181160601966183,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  -0.0700664878757403,
+                  -0.0035711108286732036
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  -0.01762711912851637,
+                  -0.0007883071222649623
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 568,
+                "positive": 284,
+                "negative": 284,
+                "tp": 241,
+                "spurious": 232,
+                "tn": 52,
+                "wrong": 18,
+                "miss": 25,
+                "within5": 196,
+                "weakN": 97,
+                "accuracy": 0.5158450704225352,
+                "precision": 0.4908350305498982,
+                "recall": 0.8485915492957746,
+                "fpr": 0.8169014084507042,
+                "agreement5": 0.8132780082987552,
+                "joint5": 0.6901408450704225,
+                "weakRecall": 0.7938144329896907
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 1,
+                "newFP": 0,
+                "bothFP": 232,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 241,
+                "bothGoodBefore": 196,
+                "bothGoodAfter": 196
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "retain": 284,
+                "absent": 76,
+                "review": 207,
+                "suppress": 1
+              },
+              "review": {
+                "hit": 107,
+                "spurious": 84,
+                "wrong": 16
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.01181160601966183,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 1,
+            "LR": 0,
+            "L": 1
+          },
+          "history": {
+            "reported": 492,
+            "usable": 115,
+            "beforeFP": 233,
+            "usableFP": 58,
+            "both": 114,
+            "repeated": 0,
+            "likeRemoved": 15
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 4939,
+            "positive": 3994,
+            "negative": 945,
+            "tp": 2637,
+            "spurious": 805,
+            "tn": 140,
+            "wrong": 235,
+            "miss": 1122,
+            "within5": 1659,
+            "weakN": 1162,
+            "accuracy": 0.5622595667139098,
+            "precision": 0.7171607288550449,
+            "recall": 0.6602403605408113,
+            "fpr": 0.8518518518518519,
+            "agreement5": 0.6291240045506257,
+            "joint5": 0.4153730595893841,
+            "weakRecall": 0.6161790017211703
+          },
+          "runs": 116,
+          "negativeRuns": 48,
+          "channels": 395,
+          "variants": {
+            "K": {
+              "after": {
+                "n": 4939,
+                "positive": 3994,
+                "negative": 945,
+                "tp": 2615,
+                "spurious": 800,
+                "tn": 145,
+                "wrong": 232,
+                "miss": 1147,
+                "within5": 1639,
+                "weakN": 1162,
+                "accuracy": 0.5588175744077749,
+                "precision": 0.7170276939950644,
+                "recall": 0.6547320981472209,
+                "fpr": 0.8465608465608465,
+                "agreement5": 0.6267686424474187,
+                "joint5": 0.41036554832248373,
+                "weakRecall": 0.6118760757314974
+              },
+              "moves": {
+                "lost": 22,
+                "gained": 0,
+                "avoidedFP": 5,
+                "newFP": 0,
+                "bothFP": 800,
+                "lostGood": 20,
+                "gainedGood": 0,
+                "both": 2615,
+                "bothGoodBefore": 1639,
+                "bothGoodAfter": 1639
+              },
+              "criteria": {
+                "recall": false,
+                "agreement5": false,
+                "joint5": false,
+                "weakRecall": false,
+                "fpr": true,
+                "primary": false,
+                "withWeak": false
+              },
+              "decisions": {
+                "retain": 2291,
+                "review": 1356,
+                "absent": 1262,
+                "suppress": 30
+              },
+              "review": {
+                "spurious": 214,
+                "hit": 933,
+                "wrong": 209
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.011618304030056635,
+                  -0.0009736153912264017
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  -0.009951005682396152,
+                  -0.001936824241320685
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  -0.0048345150948533285,
+                  -0.00020537496067261394
+                ],
+                "valid": 2000
+              }
+            },
+            "L": {
+              "after": {
+                "n": 4939,
+                "positive": 3994,
+                "negative": 945,
+                "tp": 2637,
+                "spurious": 804,
+                "tn": 141,
+                "wrong": 234,
+                "miss": 1123,
+                "within5": 1659,
+                "weakN": 1162,
+                "accuracy": 0.5624620368495646,
+                "precision": 0.7175510204081633,
+                "recall": 0.6602403605408113,
+                "fpr": 0.8507936507936508,
+                "agreement5": 0.6291240045506257,
+                "joint5": 0.4153730595893841,
+                "weakRecall": 0.6161790017211703
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 1,
+                "newFP": 0,
+                "bothFP": 804,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 2637,
+                "bothGoodBefore": 1659,
+                "bothGoodAfter": 1659
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "retain": 2291,
+                "review": 1384,
+                "absent": 1262,
+                "suppress": 2
+              },
+              "review": {
+                "spurious": 218,
+                "hit": 955,
+                "wrong": 211
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.003475264090976407,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 1,
+            "LR": 0,
+            "L": 1
+          },
+          "history": {
+            "reported": 3677,
+            "usable": 406,
+            "beforeFP": 805,
+            "usableFP": 145,
+            "both": 335,
+            "repeated": 0,
+            "likeRemoved": 27
+          }
+        }
+      },
+      "documents": {
+        "beerA": {
+          "balanced": [
+            187,
+            187,
+            184,
+            170,
+            180,
+            180,
+            0
+          ],
+          "natural": [
+            223,
+            699,
+            220,
+            204,
+            666,
+            666,
+            0
+          ]
+        },
+        "beerB": {
+          "balanced": [
+            45,
+            45,
+            34,
+            21,
+            31,
+            31,
+            0
+          ],
+          "natural": [
+            1115,
+            178,
+            1040,
+            893,
+            117,
+            117,
+            0
+          ]
+        },
+        "plex": {
+          "balanced": [
+            52,
+            52,
+            23,
+            5,
+            22,
+            21,
+            0
+          ],
+          "natural": [
+            2656,
+            68,
+            1377,
+            562,
+            22,
+            21,
+            0
+          ]
+        }
+      },
+      "eligible": 4939,
+      "matched": 568,
+      "cohort": "eaad7fbe8b9554c24ebd85b16738102bb2a0e3aa7bbc24c27643e368c26ffceb",
+      "pairing": "5293226f4db26ca6d957985b5a8f2a25d3e572e79e5fbff6c97b594875547aa8",
+      "outputs": {
+        "frozen": "73dc45a31cd9c938863a93d21aae93b67057a8c59808d917f1955623af1fd35f",
+        "profiles": "efddf321b78acc66c8ab3831a8051cb47ff0485b94a9150edd10487437ee786e",
+        "guarded": "1e651b646c9853146a9c77850a5cd254302adfd093b71cf50f79618ac97be63b",
+        "release": "fad272b68ba1f213c47020ec961a87d9e1e67ba2bfdfc9c9ed38e940e679bcfa",
+        "review": "31a1bdf7b18cdf27f11ac1c4a86db36c5fbc91e669b720bb9eefaa679a895b43"
+      },
+      "sensitivity": {
+        "K": {
+          "pairs": 284,
+          "channels": 97,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 2.4555,
+            "bounds": [
+              1.0,
+              3.0,
+              4.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 9.584,
+            "bounds": [
+              9.0,
+              9.0,
+              11.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 9.497,
+            "bounds": [
+              9.0,
+              9.0,
+              11.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 2.1265,
+            "bounds": [
+              2.0,
+              2.0,
+              3.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 0.0,
+          "originalAffectedTargets": 1,
+          "largestAvoided": 1,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 1
+        },
+        "L": {
+          "pairs": 284,
+          "channels": 97,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 1.0,
+            "bounds": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 1,
+          "largestAvoided": 1,
+          "reducedWithoutTopTarget": 0,
+          "originalDamagedTargets": 0
+        }
+      }
+    },
+    "final": {
+      "role": "L",
+      "firstRead": "L",
+      "counts": {
+        "balanced": {
+          "D": {
+            "n": 704,
+            "positive": 352,
+            "negative": 352,
+            "tp": 272,
+            "spurious": 250,
+            "tn": 102,
+            "wrong": 3,
+            "miss": 77,
+            "within5": 167,
+            "weakN": 99,
+            "accuracy": 0.53125,
+            "precision": 0.518095238095238,
+            "recall": 0.7727272727272727,
+            "fpr": 0.7102272727272727,
+            "agreement5": 0.6139705882352942,
+            "joint5": 0.4744318181818182,
+            "weakRecall": 0.3434343434343434
+          },
+          "runs": 242,
+          "negativeRuns": 81,
+          "channels": 62,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 704,
+                "positive": 352,
+                "negative": 352,
+                "tp": 272,
+                "spurious": 244,
+                "tn": 108,
+                "wrong": 3,
+                "miss": 77,
+                "within5": 167,
+                "weakN": 99,
+                "accuracy": 0.5397727272727273,
+                "precision": 0.5240847784200385,
+                "recall": 0.7727272727272727,
+                "fpr": 0.6931818181818182,
+                "agreement5": 0.6139705882352942,
+                "joint5": 0.4744318181818182,
+                "weakRecall": 0.3434343434343434
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 6,
+                "newFP": 0,
+                "bothFP": 244,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 272,
+                "bothGoodBefore": 167,
+                "bothGoodAfter": 167
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 179,
+                "retain": 337,
+                "review": 182,
+                "suppress": 6
+              },
+              "review": {
+                "spurious": 157,
+                "hit": 22,
+                "wrong": 3
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.03350551460001151,
+                  -0.0031943810538059086
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 6,
+            "LR": 0,
+            "L": 6
+          },
+          "history": {
+            "reported": 525,
+            "usable": 0,
+            "beforeFP": 250,
+            "usableFP": 0,
+            "both": 0,
+            "repeated": 0,
+            "likeRemoved": 0
+          }
+        },
+        "natural": {
+          "D": {
+            "n": 2253,
+            "positive": 1877,
+            "negative": 376,
+            "tp": 1594,
+            "spurious": 269,
+            "tn": 107,
+            "wrong": 19,
+            "miss": 264,
+            "within5": 1056,
+            "weakN": 523,
+            "accuracy": 0.7549933422103862,
+            "precision": 0.8469713071200851,
+            "recall": 0.8492274906766116,
+            "fpr": 0.7154255319148937,
+            "agreement5": 0.6624843161856964,
+            "joint5": 0.5625998934469899,
+            "weakRecall": 0.6252390057361377
+          },
+          "runs": 304,
+          "negativeRuns": 82,
+          "channels": 135,
+          "variants": {
+            "L": {
+              "after": {
+                "n": 2253,
+                "positive": 1877,
+                "negative": 376,
+                "tp": 1594,
+                "spurious": 263,
+                "tn": 113,
+                "wrong": 17,
+                "miss": 266,
+                "within5": 1056,
+                "weakN": 523,
+                "accuracy": 0.7576564580559254,
+                "precision": 0.8505869797225186,
+                "recall": 0.8492274906766116,
+                "fpr": 0.699468085106383,
+                "agreement5": 0.6624843161856964,
+                "joint5": 0.5625998934469899,
+                "weakRecall": 0.6252390057361377
+              },
+              "moves": {
+                "lost": 0,
+                "gained": 0,
+                "avoidedFP": 6,
+                "newFP": 0,
+                "bothFP": 263,
+                "lostGood": 0,
+                "gainedGood": 0,
+                "both": 1594,
+                "bothGoodBefore": 1056,
+                "bothGoodAfter": 1056
+              },
+              "criteria": {
+                "recall": true,
+                "agreement5": true,
+                "joint5": true,
+                "weakRecall": true,
+                "fpr": true,
+                "primary": true,
+                "withWeak": true
+              },
+              "decisions": {
+                "absent": 371,
+                "retain": 1640,
+                "review": 234,
+                "suppress": 8
+              },
+              "review": {
+                "spurious": 169,
+                "hit": 50,
+                "wrong": 15
+              },
+              "fprDifference95": {
+                "bounds": [
+                  -0.030727331327890038,
+                  -0.003530553914060641
+                ],
+                "valid": 2000
+              },
+              "recallDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              },
+              "agreementDifference95": {
+                "bounds": [
+                  0.0,
+                  0.0
+                ],
+                "valid": 2000
+              }
+            }
+          },
+          "avoidedByEvidence": {
+            "L0": 0,
+            "LC": 6,
+            "LR": 0,
+            "L": 6
+          },
+          "history": {
+            "reported": 1882,
+            "usable": 0,
+            "beforeFP": 269,
+            "usableFP": 0,
+            "both": 0,
+            "repeated": 0,
+            "likeRemoved": 0
+          }
+        }
+      },
+      "documents": {
+        "matrix00": {
+          "balanced": [
+            36,
+            36,
+            28,
+            14,
+            25,
+            24,
+            0
+          ],
+          "natural": [
+            155,
+            36,
+            139,
+            80,
+            25,
+            24,
+            0
+          ]
+        },
+        "matrix01": {
+          "balanced": [
+            18,
+            18,
+            17,
+            13,
+            14,
+            14,
+            0
+          ],
+          "natural": [
+            183,
+            18,
+            172,
+            133,
+            14,
+            14,
+            0
+          ]
+        },
+        "matrix03": {
+          "balanced": [
+            42,
+            42,
+            27,
+            14,
+            35,
+            35,
+            0
+          ],
+          "natural": [
+            180,
+            42,
+            145,
+            88,
+            35,
+            35,
+            0
+          ]
+        },
+        "matrix04": {
+          "balanced": [
+            18,
+            18,
+            16,
+            9,
+            14,
+            13,
+            0
+          ],
+          "natural": [
+            166,
+            18,
+            145,
+            86,
+            14,
+            13,
+            0
+          ]
+        },
+        "matrix06": {
+          "balanced": [
+            28,
+            28,
+            25,
+            12,
+            24,
+            24,
+            0
+          ],
+          "natural": [
+            303,
+            28,
+            255,
+            170,
+            24,
+            24,
+            0
+          ]
+        },
+        "matrix07": {
+          "balanced": [
+            27,
+            27,
+            16,
+            9,
+            18,
+            18,
+            0
+          ],
+          "natural": [
+            155,
+            27,
+            119,
+            91,
+            18,
+            18,
+            0
+          ]
+        },
+        "matrix08": {
+          "balanced": [
+            18,
+            18,
+            15,
+            10,
+            5,
+            5,
+            0
+          ],
+          "natural": [
+            40,
+            24,
+            37,
+            31,
+            10,
+            10,
+            0
+          ]
+        },
+        "matrix10": {
+          "balanced": [
+            33,
+            33,
+            24,
+            18,
+            24,
+            24,
+            0
+          ],
+          "natural": [
+            222,
+            48,
+            157,
+            104,
+            35,
+            35,
+            0
+          ]
+        },
+        "matrix11": {
+          "balanced": [
+            18,
+            18,
+            15,
+            9,
+            10,
+            10,
+            0
+          ],
+          "natural": [
+            54,
+            18,
+            51,
+            34,
+            10,
+            10,
+            0
+          ]
+        },
+        "matrix12": {
+          "balanced": [
+            36,
+            36,
+            27,
+            17,
+            18,
+            18,
+            0
+          ],
+          "natural": [
+            96,
+            36,
+            84,
+            51,
+            18,
+            18,
+            0
+          ]
+        },
+        "matrix13": {
+          "balanced": [
+            33,
+            33,
+            28,
+            18,
+            22,
+            22,
+            0
+          ],
+          "natural": [
+            167,
+            33,
+            150,
+            96,
+            22,
+            22,
+            0
+          ]
+        },
+        "matrix14": {
+          "balanced": [
+            45,
+            45,
+            34,
+            24,
+            41,
+            37,
+            0
+          ],
+          "natural": [
+            156,
+            48,
+            140,
+            92,
+            44,
+            40,
+            0
+          ]
+        }
+      },
+      "eligible": 2253,
+      "matched": 704,
+      "cohort": "0acefdac9549ecf35606b0877cbf69481bcda670e7dcbdbfc55641a62ce74c00",
+      "pairing": "8c43148b7bc45964eddc71518780baf05977d87795035448b4e7b74e4e3f3816",
+      "outputs": {
+        "frozen": "37fba1c706f6d5d61cdb067f3117fc3b694fb7d6fdc187d430e9bc4165fe3c11",
+        "profiles": "f2239ef0d617ffcb4ee04c0569902a80acd90903af4d8634d9cca8529b74f28f",
+        "guarded": "b962ce87f8b4ed513b7c7bba29b868b3dadc09f5cbdf7f09942f2c883e7bbaf5",
+        "release": "a99a7e7cf67aef631e3038dd565067a778835feb8dcdbe2495069e7474edf272",
+        "review": "0fd1b8c3a21f9a22097fbea5e2d96965955af5491ed4b44069d55e03cd7ab8f5"
+      },
+      "sensitivity": {
+        "L": {
+          "pairs": 352,
+          "channels": 62,
+          "draws": 2000,
+          "seed": 20261231,
+          "avoided": {
+            "mean": 6.0,
+            "bounds": [
+              6.0,
+              6.0,
+              6.0
+            ],
+            "valid": 2000
+          },
+          "lost": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostGood": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "lostWeak": {
+            "mean": 0.0,
+            "bounds": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "valid": 2000
+          },
+          "noLossImproved": 1.0,
+          "originalAffectedTargets": 3,
+          "largestAvoided": 4,
+          "reducedWithoutTopTarget": 2,
+          "originalDamagedTargets": 0
+        }
+      }
+    }
+  },
+  "reviewedDocuments": 25,
+  "earlier": {
+    "baseline": "a53c16d1550cb6358cbb7a3f2f38ffb272f6a5229a69b2f1f070cbb453321d78",
+    "sampleIds": "adf43a7a4830a22d2dc814f3e8c406928208a606823ac079948638a2d5f62a75",
+    "evidence": "3bdc84b8581508b44e7de165dcd05be70fb743d90128ee547e1d0cad550c3c0e",
+    "runs": 22,
+    "targets": 32,
+    "bins": {
+      "near": 8,
+      "offset": 10,
+      "strongOffset": 5,
+      "twoThree": 9,
+      "one": 7,
+      "fragmented": 4
+    },
+    "ablation": {
+      "lowQuality": {
+        "spurious": 11,
+        "within5": 36,
+        "weakHit": 65,
+        "hit": 249,
+        "wrong": 5
+      },
+      "E": {
+        "spurious": 5,
+        "within5": 0,
+        "weakHit": 0
+      },
+      "F": {
+        "spurious": 8,
+        "within5": 0,
+        "weakHit": 0,
+        "wrong": 6
+      },
+      "reviewAsAbsent": {
+        "spurious": 33,
+        "within5": 579,
+        "weakHit": 277,
+        "hit": 735,
+        "wrong": 57
+      },
+      "short": {
+        "hit": 462,
+        "within5": 396,
+        "weakHit": 216,
+        "wrong": 33,
+        "spurious": 19
+      },
+      "away": {
+        "spurious": 29,
+        "within5": 280,
+        "weakHit": 127,
+        "wrong": 48,
+        "hit": 370
+      },
+      "zero80": {
+        "hit": 1357,
+        "within5": 1216,
+        "weakHit": 439,
+        "wrong": 61,
+        "spurious": 27
+      },
+      "zeroCurvature": {
+        "hit": 1807,
+        "within5": 1589,
+        "weakHit": 560,
+        "wrong": 77,
+        "spurious": 31
+      },
+      "single": {
+        "hit": 132,
+        "within5": 108,
+        "weakHit": 84,
+        "spurious": 7
+      },
+      "sparse": {
+        "hit": 433,
+        "within5": 394,
+        "weakHit": 190,
+        "spurious": 16,
+        "wrong": 4
+      }
+    }
+  }
+}

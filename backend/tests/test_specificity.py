@@ -1,14 +1,16 @@
 """Offline negative controls for weak-peak specificity. Never fetch archives in CI."""
 
+import struct
 from types import SimpleNamespace
-from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import Element, SubElement
 
+import httpx
 import numpy as np
 import pytest
 
 from bench.interference import corpus, last, skyline
 from bench.mrm.corpus import Signal
-from bench.specificity import cache, cohort, metrics, reference, run
+from bench.specificity import cache, cohort, downloads, metrics, mixed, reference, review, run, sampling
 
 
 def trial(i, area, *, channel=1, scale=1):
@@ -181,3 +183,103 @@ def test_reference_projection_keeps_old_decisions_and_scores():
     assert result[0]["arms"]["G"]["status"] == "rejected"
     assert result[1]["arms"]["D"] == result[1]["arms"]["G"]
     assert result[0]["peak"] == rows[0]["peak"]
+
+
+def test_import_time_removal_preserves_signal_blocks_and_all_variable_strings():
+    prefix = b"prior-signal-bytes"
+    tag = b"simon1"
+    header = bytearray(68)
+    struct.pack_into("<i", header, 8, len(tag))
+    struct.pack_into("<i", header, 20, 2)
+    struct.pack_into("<iiq", header, 52, 1, 3, 789)
+    original = bytes(header) + tag + b"abcdef"
+    fields = [0] * len(skyline.FOOTER.unpack(bytes(skyline.FOOTER.size)))
+    fields[11], fields[1], fields[2], fields[3] = 15, 24, 72, 68
+    fields[-2], fields[-1] = 2, len(prefix)
+    wire = prefix + 2 * original + skyline.FOOTER.pack(*fields)
+    decoded = mixed.file_records(wire)
+    assert decoded[: -skyline.FOOTER.size] == prefix + 2 * (original[:60] + original[68:])
+    mapped = skyline.FOOTER.unpack_from(decoded, -skyline.FOOTER.size)
+    assert mapped[3] == 60 and mapped[11] == 14
+    with pytest.raises(ValueError):
+        mixed.file_records(wire[: len(prefix)] + wire[len(prefix) + 1 :])
+
+
+def test_foreign_keys_of_mixed_targets_and_duplicate_injections():
+    doc = Element("root")
+    for tag in ("peptide", "molecule"):
+        target = SubElement(doc, tag)
+        parent = SubElement(target, "precursor", charge="2")
+        child = SubElement(parent, "transition")
+        SubElement(child, "precursor_mz").text = "1"
+        SubElement(child, "product_mz").text = "2"
+    assert [(ch.number, ch.index) for ch in mixed.channels(doc)] == [(1, 1), (2, 1)]
+    sample = SubElement(doc, "measured_results")
+    for i, key in enumerate("abac"):
+        rep = SubElement(sample, "replicate", name=str(i))
+        SubElement(rep, "sample_file", file_path=key)
+    records = {k: k for k in "abc"}
+    with pytest.raises(ValueError):
+        mixed.unique_replicates(doc, records, [])
+    kept = mixed.unique_replicates(doc, records, [1, 3])
+    assert kept == {"1": "b", "3": "c"}
+    assert len(doc.findall(".//replicate")) == 2
+
+
+def test_rebalance_keeps_population_and_does_not_invent_improvements():
+    cases = [trial(i, a) for i, a in enumerate((60.0, 65.0, 70.0, None, None), 1)]
+    rows = list(run.score(cases, cohort.strata(cases), [predicted("review") for _ in cases]))
+    same = sampling.sensitivity(rows, "E", draws=20)
+    assert same["pairs"] == 2
+    assert same["noLossImproved"] == 0
+    for row in rows:
+        if not row["label"]["positive"]:
+            row["arms"]["E"] = {"status": "rejected"}
+    improved = sampling.sensitivity(rows, "E", draws=20)
+    assert improved["avoided"]["mean"] == 2 and improved["noLossImproved"] == 1
+    assert improved == sampling.sensitivity(list(reversed(rows)), "E", draws=20)
+
+
+def test_release_lock_includes_guardrails_and_loader():
+    review.verify()
+    files = review.manifest()["files"]
+    assert "src/engine/weakPeakReview.ts" in files
+    assert "src/engine/referenceProfile.ts" in files
+    assert "backend/bench/specificity/mixed.py" in files
+
+
+def test_explicit_download_uses_bounded_ranges_and_retries_only_failed_block(tmp_path):
+    data = b"abcdefgh"
+    ranges = []
+
+    def serve(req):
+        part = req.headers["Range"]
+        ranges.append(part)
+        if part == "bytes=3-5" and len(ranges) == 2:
+            raise httpx.ReadTimeout("synthetic timeout")
+        a, b = map(int, part[6:].split("-"))
+        return httpx.Response(206, headers={"Content-Range": f"bytes {a}-{b}/8"}, content=data[a : b + 1])
+
+    dest = tmp_path / "test"
+    with httpx.Client(transport=httpx.MockTransport(serve)) as client:
+        downloads.transfer(client, {"bytes": 8, "source": "https://example.invalid/data"}, dest, block=3)
+    assert ranges == ["bytes=0-2", "bytes=3-5", "bytes=3-5", "bytes=6-7"]
+    assert dest.read_bytes() == data
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        httpx.Response(206, headers={"Content-Range": "bytes 1-2/3"}, content=b"ab"),
+        httpx.Response(200, content=b"abcd"),
+        httpx.Response(200, content=b"ab"),
+    ],
+)
+def test_no_truncation_overflow_or_wrong_offset(tmp_path, result):
+    with (
+        httpx.Client(transport=httpx.MockTransport(lambda request: result)) as client,
+        pytest.raises(ValueError),
+    ):
+        downloads.transfer(
+            client, {"bytes": 3, "source": "https://example.invalid/data"}, tmp_path / "test", block=2
+        )

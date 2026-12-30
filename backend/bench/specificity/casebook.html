@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>43 条手工置空记录 | AutoSpectra</title>
+    <style>
+      :root {
+        --ink: #16343d;
+        --dim: #50656b;
+        --teal: #006a63;
+        --line: #d3dfdc;
+        --soft: #e6f3ee;
+        --warm: #9b3d19;
+        --lighter: #f5f8f6;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--lighter);
+        color: var(--ink);
+        font:
+          15px/1.6 'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      header,
+      main,
+      footer {
+        max-width: 1260px;
+        padding: 20px 3.6%;
+        margin: auto;
+      }
+      header {
+        padding-top: 34px;
+        padding-bottom: 8px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(25px, 3vw, 39px);
+        font-weight: 650;
+        letter-spacing: -0.02em;
+        margin: 6px 0;
+      }
+      h2 {
+        font-size: 20px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      .k {
+        font:
+          600 12px/1.3 ui-monospace,
+          monospace;
+        letter-spacing: 0.12em;
+        color: var(--teal);
+      }
+      .muted,
+      footer {
+        font-size: 13px;
+        color: var(--dim);
+      }
+      .lede {
+        max-width: 86ch;
+        color: var(--dim);
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        padding: 16px 0;
+        border-top: 2px solid var(--ink);
+        border-bottom: 1px solid var(--line);
+        margin: 22px 0 8px;
+      }
+      b {
+        font-weight: 600;
+      }
+      .metrics b {
+        display: block;
+        font-size: 28px;
+        font-weight: 550;
+        line-height: 1.35;
+      }
+      .metrics > div:not(:first-child) {
+        border-left: 1px solid var(--line);
+        padding-left: 18px;
+      }
+      .filters,
+      .subhead {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .filters {
+        margin-bottom: 14px;
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      button,
+      select {
+        font: inherit;
+        line-height: 1.5;
+        font-size: 14px;
+        min-height: 38px;
+        border-radius: 6px;
+        background: #fff;
+        color: var(--ink);
+        border: 1px solid #afc5c3;
+        cursor: pointer;
+        padding: 6px 10px;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        color: var(--teal);
+        background: var(--soft);
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid var(--teal);
+      }
+      button:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 258px minmax(0, 1fr);
+        gap: 18px;
+        align-items: start;
+      }
+      aside,
+      article,
+      details {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      aside {
+        overflow: auto;
+        max-height: 788px;
+      }
+      aside button {
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        padding: 12px 14px;
+        width: 100%;
+        text-align: left;
+        border-radius: 0;
+      }
+      aside button[aria-pressed='true'] {
+        box-shadow: inset 4px 0 var(--teal);
+      }
+      .id {
+        font:
+          600 14px/1.7 ui-monospace,
+          Menlo,
+          monospace;
+      }
+      .badge {
+        padding: 2px 7px;
+        background: var(--soft);
+        color: var(--teal);
+        font-size: 12px;
+        border-radius: 4px;
+      }
+      .no {
+        color: var(--warm);
+        background: #fbede5;
+      }
+      .hold {
+        background: #f1eddb;
+        color: #805310;
+      }
+      article {
+        padding: 22px 24px;
+      }
+      .callout {
+        border-left: 3px solid var(--teal);
+        padding: 10px 13px;
+        margin: 12px 0 18px;
+        background: var(--lighter);
+        font-size: 14px;
+      }
+      .fig {
+        padding: 12px 0;
+        border-top: 1px solid var(--line);
+      }
+      .chart {
+        display: block;
+        width: 100%;
+        margin-top: 3px;
+      }
+      .chart text {
+        font-size: 12px;
+        fill: var(--dim);
+        font-family: ui-monospace, Menlo, monospace;
+      }
+      .line {
+        fill: none;
+        stroke: #145067;
+        stroke-width: 1.8;
+      }
+      .legend {
+        font-size: 12px;
+        color: var(--dim);
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .legend span:before {
+        content: '';
+        display: inline-block;
+        width: 15px;
+        border-top: 3px solid var(--item);
+        vertical-align: middle;
+        margin-right: 4px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        padding: 12px 0;
+        gap: 11px;
+      }
+      .cols b {
+        font-size: 16px;
+        display: block;
+      }
+      details {
+        padding: 15px 20px;
+        margin-top: 18px;
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      details p {
+        font-size: 14px;
+        margin-top: 12px;
+        max-width: 95ch;
+      }
+      footer {
+        padding-top: 0;
+        padding-bottom: 40px;
+      }
+      .table {
+        overflow: auto;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      td,
+      th {
+        text-align: right;
+        border-bottom: 1px solid var(--line);
+        padding: 7px;
+        white-space: nowrap;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      th {
+        background: var(--lighter);
+      }
+      @media (max-width: 840px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        aside {
+          display: flex;
+          max-height: 105px;
+        }
+        aside button {
+          flex: none;
+          width: 226px;
+        }
+        article {
+          padding: 16px;
+        }
+        .metrics,
+        .cols {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .metrics > div:nth-child(3) {
+          border: 0;
+          padding: 0;
+        }
+        .chart text {
+          font-size: 15px;
+        }
+        .metrics b {
+          font-size: 24px;
+        }
+        .subhead {
+          gap: 5px;
+        }
+      }
+      @media (max-width: 530px) {
+        .chart text {
+          font-size: 18px;
+        }
+        main,
+        header,
+        footer {
+          padding-left: 12px;
+          padding-right: 12px;
+        }
+        .filters select {
+          max-width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="k">AUTOSPECTRA &nbsp; / &nbsp; LIPIDCREATOR</div>
+      <h1>43 条手工置空记录为什么会报峰</h1>
+      <p class="lede">
+        从上轮 118
+        条人工置空记录中，逐条查看仍被报告的候选。以下是开发集回放。人工置空表示审核者没有保留这个通道的峰，不能据此断定信号全是噪声。组合建议按可用的同次进样通道和独立历史参考计算。
+      </p>
+      <div class="metrics" id="metrics"></div>
+    </header>
+    <main>
+      <div class="filters">
+        <div class="controls">
+          <select id="group" aria-label="按信号表现筛选">
+            <option value="">全部表现</option>
+          </select>
+          <select id="verdict" aria-label="按组合建议筛选">
+            <option value="">全部组合建议</option>
+            <option value="suppress">建议不报告</option>
+            <option value="review">建议复核</option>
+            <option value="retain">保留候选</option>
+          </select>
+          <button id="clear">重置</button>
+        </div>
+        <div class="controls">
+          <span id="counter" aria-live="polite"></span><button id="prev">上一条</button
+          ><button id="next">下一条</button>
+        </div>
+      </div>
+      <div class="grid">
+        <aside aria-label="候选记录" id="list"></aside>
+        <article id="content" aria-live="polite"></article>
+      </div>
+      <details open>
+        <summary>单一过滤条件的代价</summary>
+        <div class="table" id="costs"></div>
+        <p>
+          每行单独从原版出发。弱峰按同通道手工阳性面积最低四分位划分，含并列。面积达标要求命中峰相对误差不超过
+          5%。复核仍按原报告计分。各方案表示完全执行“不报告”建议的投影。
+        </p>
+      </details>
+      <details>
+        <summary>口径和来源</summary>
+        <p>
+          数据为 Panorama Public 的 LipidCreator
+          四份文档。原始记录以文档、进样、目标、通道的序号代替名称。历史回放严格使用上轮相同的三个校准进样与样本集合。预期时间独立于待测进样。图中波形及区间全部来自本地原始采样和同次运行的数值结果。
+        </p>
+        <p>
+          分组按先后顺序互斥。先看全程只有一处或两三处正响应的信号，再看偏离预期超过 0.1 分钟且局部对比度至少 30
+          的信号，再区分连续支撑不超过两点的断续响应。剩余记录按同样的偏离界限区分。分类只为解释形态。最终方案中，质量分达到
+          0.4
+          或分数未知的峰不能凭单个对照或伴峰冲突排除，至少要有两条独立置空历史对照高度相似。局部对比度用近峰响应高于两侧中位数的部分除以两侧非零二阶差分绝对值中位数，至少需要十个非零差分。
+        </p>
+        <p>
+          同通道优先展示距本次进样序号最近且基线命中的手工阳性。若无命中，改用最近的有标注阳性。两图各用自身纵轴，横轴均为保留时间，单位为分钟。对照的参考面积没有参与判别。未测到稳定背景不代表高信噪比。
+        </p>
+      </details>
+    </main>
+    <footer>
+      仅用于复核旧误报及回归，不能代替独立盲测。页面完全离线，内含公开研究的匿名曲线。导出或分享前请确认范围。
+    </footer>
+    <script type="application/json" id="source">
+      __CASES__
+    </script>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id),
+        { items, results, diagnosis } = JSON.parse($('source').textContent);
+      const names = {
+        one: '单点响应',
+        twoThree: '两三点响应',
+        strongOffset: '强信号偏移',
+        fragmented: '断续响应',
+        offset: '连续但偏移',
+        near: '靠近预期',
+      };
+      const why = {
+        one: '只有一个正响应采样点。平滑后单个尖点也可能像峰，单凭形态无法排除极窄弱峰。',
+        twoThree: '整条曲线仅有两三个正响应点。保留时间和面积对采样位置很敏感，不能从虚高的信噪比推断可信度。',
+        strongOffset:
+          '局部对比度高，但时间偏离预期超过 0.1 分钟。可能是另一响应或保留时间漂移，不能只按低强度处理。',
+        fragmented: '曲线有多处响应，但当前候选的连续支撑不超过两个点。可疑尖点和相邻弱峰都可能出现这种形态。',
+        offset: '候选有连续支撑，但时间偏离预期超过 0.1 分钟。需要检查偏移、共洗脱或邻近干扰。',
+        near: '候选在预期时间附近，时间筛选难以区分。应结合背景起伏及其他独立进样复核。',
+      };
+      const rules = {
+        profile: '本次候选与独立手工置空对照高度相似。',
+        companion: '同次进样的可靠伴峰集中在预期附近，却离当前峰顶较远。',
+        protected: '当前证据不足以排除弱峰，保留原候选并提示复核。',
+        unchanged: '依据现有证据仍会报峰，与手工置空不一致。',
+        review: '证据不足以排除，复核时仍计为误报。',
+        background: '偏离时间和采样间隔均较大，背景或短峰证据支持不报告。',
+      };
+      const verdict = { retain: '保留候选', review: '建议复核', suppress: '建议不报告' };
+      const badge = (v) =>
+        '<span class="badge ' +
+        (v === 'suppress' ? 'no' : v === 'review' ? 'hold' : '') +
+        '">' +
+        verdict[v] +
+        '</span>';
+      const fmt = (x, k = 3) =>
+        x === null ? '未定' : Number(x.toFixed(k)).toLocaleString('zh-CN', { maximumFractionDigits: k });
+      const pct = (x) => fmt(100 * x, 2) + '%';
+      const esc = (x) => String(x).replace(/[&<>"']/g, (s) => '&#' + s.charCodeAt(0) + ';');
+      const stat = (name, value, note) =>
+        '<div><span class="muted">' +
+        name +
+        '</span><b>' +
+        value +
+        '</b><span class="muted">' +
+        note +
+        '</span></div>';
+      const m = results.L;
+      $('metrics').innerHTML =
+        stat('原版 D 误报率', pct(m.before.fpr), '43 / 118 条置空记录') +
+        stat('保守组合 L 误报率', pct(m.after.fpr), m.after.spurious + ' / 118 条置空记录') +
+        stat('正确命中', fmt(m.after.tp, 0), '沿用原版全部命中') +
+        stat('面积一致', pct(m.after.agreement5), fmt(m.after.within5, 0) + ' 条达标，误差 ≤5%');
+      const bins = Object.keys(names);
+      bins.forEach((k) => $('group').add(new Option(names[k] + ' · ' + diagnosis.bins[k], k)));
+      const costNames = {
+        single: '仅排除单点响应',
+        sparse: '排除正响应不超过 3 点',
+        zeroCurvature: '排除原噪声估计为零',
+        away: '排除偏移超过 0.1 分钟',
+        lowQuality: '按旧质量分低于 0.4',
+        E: 'E · 原单通道规则',
+        F: 'F · 原规则加互证',
+        G: 'G · 仅独立参考',
+        FG: 'FG · 原规则叠加两种参考',
+        H: 'H · 保守单通道',
+        I: 'I · 保守单通道加互证',
+        HG: 'HG · 保守单通道加独立参考',
+        J: 'J · 旧组合',
+        K0: 'K0 · 单条曲线',
+        KC: 'KC · 仅通道互证',
+        KR: 'KR · 仅历史参考',
+        K: 'K · 联合判别',
+        L0: 'L0 · 单通道提示',
+        LC: 'LC · 仅通道互证',
+        LR: 'LR · 仅历史参考',
+        L: 'L · 最终组合',
+      };
+      const body = Object.entries(costNames)
+        .map(([key, label]) => {
+          const v = diagnosis.ablation[key];
+          return (
+            '<tr><td>' +
+            label +
+            '</td>' +
+            [v.spurious, 43 - (v.spurious || 0), v.hit, v.weakHit, v.within5]
+              .map((x) => '<td>' + fmt(x || 0, 0) + '</td>')
+              .join('') +
+            '</tr>'
+          );
+        })
+        .join('');
+      $('costs').innerHTML =
+        '<table><thead><tr><th>单独执行的条件或方案</th><th>减少误报</th><th>仍误报</th><th>损失命中</th><th>其中弱峰</th><th>损失达标积分</th></tr></thead><tbody>' +
+        body +
+        '</tbody></table>';
+      let shown = items.slice(),
+        idx = 0,
+        all = false;
+      function chart(s, ext) {
+        const a = s.x,
+          b = s.y,
+          p = s.peak,
+          ref = s.ref,
+          w = p?.integral;
+        const range = [s.center, p?.rt, w?.start, w?.end, ref.lo, ref.hi, ...ext].filter(Number.isFinite);
+        const tMin = all ? a[0] : Math.max(a[0], Math.min(...range) - 0.18),
+          tMax = all ? a.at(-1) : Math.min(a.at(-1), Math.max(...range) + 0.18);
+        const ii = a.map((_, i) => i).filter((i) => a[i] >= tMin && a[i] <= tMax);
+        const lo = Math.min(0, ...ii.map((i) => b[i])),
+          hi = Math.max(lo + 1e-8, ...ii.map((i) => b[i]));
+        const x = (t) => 68 + (635 * (t - tMin)) / (tMax - tMin),
+          y = (v) => 161 - (140 * (v - lo)) / (hi - lo);
+        const n = (t) => Number(t.toFixed(2));
+        const mark = (t, col, dash = '') =>
+          t >= tMin && t <= tMax
+            ? '<line x1="' +
+              x(t) +
+              '" y1="11" x2="' +
+              x(t) +
+              '" y2="162" stroke="' +
+              col +
+              '" stroke-width="1.6" stroke-dasharray="' +
+              dash +
+              '"/>'
+            : '';
+        const band = (l, r, col) =>
+          '<rect x="' + x(l) + '" y="11" width="' + (x(r) - x(l)) + '" height="150" fill="' + col + '"/>';
+        const tx = (a, b, t, align = 'middle') =>
+          '<text x="' + a + '" y="' + b + '" text-anchor="' + align + '">' + esc(t) + '</text>';
+        let svg =
+          '<svg viewBox="0 0 730 193" role="img" aria-label="' +
+          (ref.positive ? '同通道保留记录' : '手工置空记录') +
+          '的原始响应与峰区间" class="chart">';
+        if (ref.positive) svg += band(ref.lo, ref.hi, '#d8eee8');
+        if (w) svg += band(w.start, w.end, '#ee9f643f');
+        for (let i = 0; i <= 2; i++) {
+          const v = lo + ((hi - lo) * i) / 2;
+          svg +=
+            '<path d="M68 ' +
+            y(v) +
+            'H703" stroke="#d4dfdf" stroke-dasharray="4 4"/>' +
+            tx(61, y(v) + 4, Math.abs(v) > 1e5 ? v.toExponential(1) : fmt(v, 1), 'end');
+        }
+        for (let i = 0; i < 5; i++) {
+          const t = tMin + ((tMax - tMin) * i) / 4;
+          svg += tx(x(t), 184, t.toFixed(3));
+        }
+        svg +=
+          mark(s.center, '#456878', '4 4') +
+          (w ? mark(p.rt, '#b5501c') : '') +
+          (ref.positive ? mark(ref.rt, '#007562') : '');
+        svg +=
+          '<polyline class="line" points="' + ii.map((i) => n(x(a[i])) + ',' + n(y(b[i]))).join(' ') + '"/>';
+        if (ii.length <= 150)
+          svg += ii
+            .map(
+              (i) =>
+                '<circle cx="' +
+                x(a[i]) +
+                '" cy="' +
+                y(b[i]) +
+                '" fill="#145067" r="2"><title>' +
+                a[i].toFixed(5) +
+                ' min · ' +
+                fmt(b[i]) +
+                '</title></circle>',
+            )
+            .join('');
+        if (w)
+          svg +=
+            '<line x1="' +
+            x(w.start) +
+            '" y1="' +
+            y(w.leftY) +
+            '" x2="' +
+            x(w.end) +
+            '" y2="' +
+            y(w.rightY) +
+            '" stroke="#9b3d19" stroke-dasharray="4 3"/>';
+        return svg + '</svg>';
+      }
+      function display() {
+        const one = shown[idx];
+        $('counter').textContent = (one ? idx + 1 : 0) + ' / ' + shown.length;
+        $('prev').disabled = !one || idx === 0;
+        $('next').disabled = !one || idx === shown.length - 1;
+        $('list')
+          .querySelectorAll('button')
+          .forEach((li, j) => li.setAttribute('aria-pressed', String(idx === j)));
+        if (!one) {
+          $('content').textContent = '该组合没有记录，可重置筛选。';
+          return;
+        }
+        const { record: r, query: q, control: c } = one;
+        const evidence = r.profile;
+        const extra = [
+          q.center,
+          r.rt,
+          r.start,
+          r.end,
+          c?.peak?.rt,
+          c?.ref.lo,
+          c?.ref.hi,
+          c?.peak?.integral?.start,
+          c?.peak?.integral?.end,
+        ];
+        const info = (a, b) => '<div><span class="muted">' + a + '</span><b>' + b + '</b></div>';
+        const status = { hit: '原版命中', wrong: '原版错选', miss: '原版漏检' };
+        const controls = c
+          ? '<div class="subhead"><h3>同通道手工阳性</h3><span class="muted">' +
+            esc(c.id) +
+            ' · ' +
+            status[c.status] +
+            '</span></div>' +
+            chart(c, extra) +
+            '<p class="muted">参考面积 ' +
+            fmt(c.ref.area, 1) +
+            ' · 参考峰顶 ' +
+            fmt(c.ref.rt, 4) +
+            ' min' +
+            (c.peak ? ' · 机器面积 ' + fmt(c.peak.integral.area, 1) : ' · 未定量') +
+            '。仅用于对照，各图纵轴独立。</p>'
+          : '<p>本次评分中没有同通道的手工阳性，不以其他通道替代。</p>';
+        const comparison =
+          evidence.decision === 'insufficient'
+            ? '缺少同通道可比参考。'
+            : '可比保留 ' +
+              evidence.usableRetained +
+              ' 条，置空 ' +
+              evidence.usableRemoved +
+              ' 条，双窗高度相似 ' +
+              evidence.repeatMatches +
+              ' 条。';
+        $('content').innerHTML =
+          '<div class="subhead"><h2>' +
+          names[r.phenotype] +
+          ' &nbsp;' +
+          badge(r.L) +
+          '</h2><span class="id">' +
+          esc(r.id) +
+          '</span></div>' +
+          '<div class="callout">' +
+          why[r.phenotype] +
+          ' <b>' +
+          rules[r.rule] +
+          '</b></div>' +
+          '<div class="subhead"><h3>手工置空 · 原版仍报告</h3><button id="scale">' +
+          (all ? '聚焦候选' : '查看全程') +
+          '</button></div>' +
+          '<div class="legend"><span style="--item:#145067">原始采样</span><span style="--item:#456878">预期时间（虚线）</span><span style="--item:#b5501c">机器选区</span><span style="--item:#007562">手工选区</span></div>' +
+          chart(q, extra) +
+          '<p class="muted">峰顶 ' +
+          fmt(r.rt, 4) +
+          ' min · 预期 ' +
+          fmt(r.center, 4) +
+          ' min · 面积 ' +
+          fmt(r.area, 1) +
+          ' · 选区 ' +
+          fmt(r.start, 4) +
+          ' 至 ' +
+          fmt(r.end, 4) +
+          ' min</p>' +
+          '<div class="cols">' +
+          info('正响应点 / 全部', r.positivePoints + ' / ' + r.points) +
+          info('连续支撑', r.support + ' 点') +
+          info('峰顶偏离', fmt(r.offsetMinutes, 3) + ' min') +
+          info('局部对比度', fmt(r.localContrast, 2)) +
+          '</div>' +
+          '<div class="fig">' +
+          controls +
+          '</div><div class="fig"><h3>保守组合的依据</h3><p>单通道 ' +
+          badge(r.L0) +
+          '　互证后 ' +
+          badge(r.LC) +
+          '　仅参考 ' +
+          badge(r.LR) +
+          '　组合 ' +
+          badge(r.L) +
+          '</p>' +
+          '<p class="muted">原质量分 ' +
+          fmt(r.oldQuality) +
+          '。' +
+          (r.zeroCurvature ? '全程二阶差分绝对值的中位数为零，原信噪比可能虚高。' : '') +
+          '同次进样有 ' +
+          r.supporting +
+          ' 条其他通道支持当前峰顶。' +
+          comparison +
+          '</p></div>';
+        $('scale').onclick = () => {
+          all = !all;
+          display();
+        };
+      }
+      function select(j, scroll = true) {
+        idx = j;
+        display();
+        const selected = $('list').querySelector('[aria-pressed=true]');
+        if (scroll && selected) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      function filter() {
+        shown = items.filter(
+          ({ record: r }) =>
+            (!$('group').value || r.phenotype === $('group').value) &&
+            (!$('verdict').value || r.L === $('verdict').value),
+        );
+        $('list').replaceChildren(
+          ...shown.map(({ record: r }, i) => {
+            const button = document.createElement('button');
+            button.innerHTML =
+              '<div class="id">' +
+              esc(r.id) +
+              '</div><div class="subhead">' +
+              names[r.phenotype] +
+              badge(r.L) +
+              '</div>';
+            button.onclick = () => select(i);
+            return button;
+          }),
+        );
+        $('list').scrollTop = 0;
+        $('list').scrollLeft = 0;
+        select(0, false);
+      }
+      $('prev').onclick = () => select(idx - 1);
+      $('next').onclick = () => select(idx + 1);
+      $('group').onchange = $('verdict').onchange = filter;
+      $('clear').onclick = () => {
+        $('group').value = $('verdict').value = '';
+        filter();
+      };
+      filter();
+    </script>
+  </body>
+</html>
