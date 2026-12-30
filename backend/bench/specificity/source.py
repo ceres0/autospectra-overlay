@@ -16,7 +16,7 @@ from ..mrm.source import require
 
 INDEX = json.loads(Path(__file__).with_name("sources.json").read_text())
 DEFAULT = ROOT / "raw_data/weak-peak-20261230"
-PHASES = ("dev", "primary", "mito", "transfer")
+PHASES = ("dev", "primary", "mito", "transfer", "reserve")
 
 
 def verified(name, root=DEFAULT):
@@ -71,7 +71,7 @@ def identities(path, document=None):
     return physical_files(doc)
 
 
-def disjoint(root=DEFAULT, prior=(), *, through="transfer"):
+def disjoint(root=DEFAULT, prior=(), *, through="reserve"):
     """File identities never leave this process. Names are checked even across calibration splits."""
     existing = set()
     for path in prior:

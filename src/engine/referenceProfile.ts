@@ -99,7 +99,8 @@ export function compareProfiles(
   if (rt === null) return { ...empty, decision: 'no-candidate' };
   if (Math.abs(rt - center) > 0.5) return { ...empty, decision: 'insufficient' };
   const wide = sample(data, center, 0.5);
-  const core = sample(data, rt, 0.15);
+  const peakTime = rt;
+  const core = sample(data, peakTime, 0.15);
   if (!wide || !core) return { ...empty, decision: 'insufficient' };
   const seen = [data];
   function measure(group: DataPoint[][], opposite: DataPoint[][]) {
@@ -109,7 +110,7 @@ export function compareProfiles(
       seen.push(ref);
       validateData(ref);
       const w = similarity(wide, sample(ref, center, 0.5));
-      const c = similarity(core, sample(ref, rt, 0.15));
+      const c = similarity(core, sample(ref, peakTime, 0.15));
       if (w !== null && c !== null) matches.push({ wide: w, core: c });
     }
     return matches.sort((a, b) => b.wide - a.wide || b.core - a.core);

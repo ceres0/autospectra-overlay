@@ -35,10 +35,10 @@ def verify():
     require(json.loads(LOCK.read_text()) == manifest(), "Changed protection policy")
 
 
-def advice(rows):
+def advice(rows, *, script="policy.mjs", arms=ARMS):
     inputs = [[r["checks"]["E"], r["checks"]["F"]["peers"], r["profile"]] for r in rows]
     proc = subprocess.run(
-        ["node", str(HOME / "policy.mjs")],
+        ["node", str(HOME / script)],
         cwd=ROOT,
         text=True,
         capture_output=True,
@@ -48,15 +48,15 @@ def advice(rows):
     )
     require(proc.returncode == 0, "Policy failed")
     answers = json.loads(proc.stdout)
-    require(len(answers) == len(rows) and all(tuple(r) == ARMS for r in answers), "Unpaired decision")
+    require(len(answers) == len(rows) and all(tuple(r) == arms for r in answers), "Unpaired decision")
     return answers
 
 
-def combine(rows, answers):
+def combine(rows, answers, *, versions=ARMS):
     for row, decisions in zip(rows, answers, strict=True):
         checks = {**row["checks"], **decisions}
         arms = {**row["arms"]}
-        for arm in ARMS:
+        for arm in versions:
             veto = checks[arm]["decision"] == "suppress"
             arms[arm] = evaluate.grade(row["label"], None if veto else row["peak"])
         yield {**row, "arms": arms, "checks": checks}
@@ -65,7 +65,7 @@ def combine(rows, answers):
 def measure(stage, base, dest):
     verify()
     parent, rows = assurance.read_group(base, stage)
-    if stage == "transfer":
+    if stage in ("transfer", "reserve"):
         require(
             parent["lock"] == digest(reference.manifest()) and parent["parentLock"] == run.verify(stage),
             "Transfer version mismatch",

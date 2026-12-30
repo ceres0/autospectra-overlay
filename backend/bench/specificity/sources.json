@@ -98,5 +98,35 @@
     "bytes": 20823049,
     "document": "f2b4b46c31dfdfadf1fd2be35010c235ef3ab6002826767341cd55009b6cce3c",
     "sha256": "938cce9f2d8d476231a026de7e30816451bbd4729bffb69d84573a9f89fe58ce"
+  },
+  "beerA": {
+    "stage": "reserve",
+    "accession": "PXD070271",
+    "page": "https://panoramaweb.org/LEZNRJ.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2025/Leibniz%20Institute%20Biopolymers%20-%20CeD-active%20peptides%20in%20gluten-free%20beer/%40files/250522_glutenfree_beers_with_CeD_2025-05-23_08-45-19.sky.zip",
+    "file": "beerA.sky.zip",
+    "bytes": 23720925,
+    "document": "45fabac8322ba04a1394b102e1639cf05c3106451683871926cbfcde7045d781",
+    "sha256": "26444e1108347888916defd42f7e1caa5ceb450fae6b7c26a4d718285eaca636"
+  },
+  "beerB": {
+    "stage": "reserve",
+    "accession": "PXD070271",
+    "page": "https://panoramaweb.org/LEZNRJ.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2025/Leibniz%20Institute%20Biopolymers%20-%20CeD-active%20peptides%20in%20gluten-free%20beer/%40files/250523_glutenfree_beers_without_CeDpeptides_2025-05-23_08-06-56.sky.zip",
+    "file": "beerB.sky.zip",
+    "bytes": 19997040,
+    "document": "f478568a73a6cfbecd6b3982fa9aefe6a94282671275b1b7a27157179396c9f8",
+    "sha256": "a2e479468f50d7d504e5ace38f823320093436ea42194107678032722d0537cd"
+  },
+  "plex": {
+    "stage": "reserve",
+    "accession": "10.1016/j.crmeth.2021.100015",
+    "page": "https://panoramaweb.org/NmDXGW.url",
+    "source": "https://panoramaweb.org/_webdav/Panorama%20Public/2020/Paulovich%20-%20Ras_assay_development/%40files/immuno-MRM_Cell_Lysates_PLX4720_Site2_Plex2_2020-10-12_14-10-36.sky.zip",
+    "file": "plex.sky.zip",
+    "bytes": 17023436,
+    "document": "367ec6a2983eefaddab1f419bf0451e13635dd18171a1fb23ffeaeff5309960c",
+    "sha256": "d5d4ecb8e7668f54223a5c3d51324a5ba34e6e7d7182e579dff8c1a5a2159f21"
   }
 }
