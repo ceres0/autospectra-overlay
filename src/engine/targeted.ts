@@ -6,7 +6,7 @@ import { detectPeaks, validateData, type Peak } from './peaks.ts';
 export const scales: readonly number[] = [0.8, 1.4, 2, 2.8, 3.6];
 const primary = 2;
 
-function percentile(sorted: number[], p: number) {
+export function percentile(sorted: number[], p: number) {
   const at = (sorted.length - 1) * p;
   const i = Math.floor(at);
   return sorted[i] + (sorted[Math.ceil(at)] - sorted[i]) * (at - i);
@@ -279,7 +279,7 @@ export interface TargetDecision {
   quality?: { score: number; recommend: boolean };
 }
 
-function estimate(model: TreeModel, features: number[]) {
+export function estimate(model: TreeModel, features: number[]) {
   if (model.features !== features.length) throw new Error('峰特征与当前模型版本不匹配');
   let output = model.initial;
   for (const nodes of model.trees) {

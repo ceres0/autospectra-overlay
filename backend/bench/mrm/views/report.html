@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>公开色谱实测 · AutoSpectra</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header>
+<div class="wrap top">
+<div class="brand"><svg viewBox="0 0 38 30" aria-hidden="true"><path d="M1 24H6C11 24 10 6 14 6S16 24 21 24H37M1 24H16C21 24 20 13 24 13S26 24 31 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>AutoSpectra<span> / </span> 方法验证</div>
+<nav><span class="offline">本机离线报告</span><a href="#principles">查看口径</a><button type="button" id="print">打印</button></nav>
+</div>
+</header>
+<main class="wrap">
+<section class="head">
+  <div><div class="kicker">MRM &nbsp; / &nbsp; PUBLIC BENCHMARK</div><h1>真实色谱的选峰与积分</h1>
+  <p class="lead">按样本基质留出测试，另用独立研究中明确标记为人工积分的记录检验迁移表现。</p></div>
+  <div class="seal">主测试 <b>d6fe921</b><br>外部验证 <b>81766a9</b></div>
+</section>
+<div class="toolbar">
+ <div class="tabs" aria-label="计分视角">
+  <button type="button" data-mode="manual" aria-pressed="true">人工复核对照</button>
+  <button type="button" data-mode="quant">全量定量</button>
+  <button type="button" data-mode="hub">外部人工积分</button>
+ </div>
+ <label>数据范围 <select id="method" aria-label="数据范围"></select></label>
+</div>
+<section class="metrics" id="metrics" aria-live="polite"></section>
+<p id="takeaway" class="notice"></p>
+<section class="panel compare">
+  <div class="section-head"><div><p class="overline">01 &nbsp; / &nbsp; 首次验收</p><h2>同一批记录，各方案表现</h2></div>
+  <div class="pills" aria-label="相对面积误差容限"><span>面积容限</span><button data-tol="5" aria-pressed="true">5%</button><button data-tol="10">10%</button><button data-tol="20">20%</button></div>
+  </div>
+  <div id="table" class="scroller"></div>
+  <div class="notes" id="footnote"></div>
+</section>
+<section id="review" class="panel">
+ <div class="section-head">
+  <div><p class="overline">02 &nbsp; / &nbsp; 逐项核查</p><h2>查看实测信号与偏差</h2></div>
+  <span id="position" class="tag"></span>
+ </div>
+ <div class="controls">
+  <label>对照版本<select id="version"></select></label>
+  <label>筛选结果<select id="filter">
+    <option value="all">全部记录</option>
+    <option value="gain">由未达标变为达标</option>
+    <option value="loss">由达标变为未达标</option>
+    <option value="error">选对峰但面积超差</option>
+    <option value="miss">漏检或选错峰</option>
+    <option value="fp">误报</option>
+    <option value="queue">规则与模型分歧</option>
+    <option value="warn">复核排序优先项</option>
+  </select></label>
+  <label>记录编号<select id="example"></select></label>
+  <div class="arrows"><button type="button" id="prev" aria-label="上一条">←</button><button type="button" id="next" aria-label="下一条">→</button></div>
+ </div>
+ <div id="inspect">
+  <div class="legend"><span class="trace">原始信号</span><span class="ref">定量参考</span><span class="before">基线方案</span><span id="after-legend" class="after"></span><span class="expected">方法预期时间</span></div>
+  <div class="plot"><svg id="chart" viewBox="0 0 920 252" role="img" aria-label="当前色谱信号与峰顶对照"></svg></div>
+  <div id="detail" class="scroller"></div>
+  <p id="review-text" class="notes"></p>
+ </div>
+ <p id="empty" hidden>此筛选范围内没有记录。请选择其他筛选条件。</p>
+ <p class="fine">图中曲线按各自强度范围归一化，每个时间段保留极值以便预览。横轴单位为分钟，表中面积单位为响应值 × 秒。计分使用未经抽样的完整原始信号。</p>
+</section>
+<section id="principles" class="panel">
+ <p class="overline">03 &nbsp; / &nbsp; 读数说明</p><h2>哪些结论可以外推</h2>
+ <div class="guides">
+  <div><h3>独立样本边界</h3><p>automRm 的两种 HILIC 方法用于调优和验证，测试只用未见基质，另加入未见方法 RP。独立组的 2,542 个样本目标来自 12 种样本条件、36 次进样。重复进样和同一目标有关联，不能当作 2,542 个独立个体。</p></div>
+  <div><h3>两种参考分开使用</h3><p>人工质量表给出是否建议报告和审核区间。定量参考表给出面积、峰顶和范围。两表可能不一致。第一来源不能确认每个面积都手动重画，第二来源只将 MI 为 True 的项称为明确人工积分。</p></div>
+  <div><h3>复核排序只做提示</h3><p id="audit"></p></div>
+  <div><h3>公开数据与用途</h3><p>当前成绩只适用于有名义保留时间的 MRM 单目标任务。两个来源的人工参与程度、入选条件和仪器方法不同。结果不能用于推断企业内部项目或通用全峰准确率。</p></div>
+ </div>
+ <details><summary>查看数据覆盖、排除与分层敏感性</summary><div id="extra"></div></details>
+ <p class="fine" id="verified"></p>
+</section>
+<footer><span>AutoSpectra Overlay · 本机分析，离线重算</span><span>automRm · DOI 10.1021/acs.analchem.1c05224 &nbsp; / &nbsp; MRMhub · Zenodo 21619042</span></footer>
+</main>
+<script id="payload" type="application/json">/*DATA*/</script>
+<script>/*CODE*/</script>
+</body></html>

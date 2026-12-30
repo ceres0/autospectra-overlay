@@ -3,6 +3,8 @@ import type { DataPoint } from '../../types/curve';
 import { candidates, selectTarget, screen, windowFeatures, type TargetModel } from '../targeted';
 import { targetBatch } from '../targetBatch';
 import model from '../mrm-trees.json';
+import priority from '../mrm-priority.json';
+import { reviewPriority } from '../targetPriority';
 
 function signal(center = 1): DataPoint[] {
   return Array.from({ length: 101 }, (_, i) => {
@@ -38,6 +40,20 @@ describe('离线 MRM 单目标定量', () => {
     const measured = selectTarget(peaks, model);
     expect(measured.peak?.integral).toBe(top.windows[measured.peak?.index ?? -1]);
     expect(measured.warnings).toContain('boundary');
+  });
+
+  it('复核优先级不更改原结果，也不给未检出结果虚构分数', () => {
+    const options = candidates(signal(), 1);
+    const first = selectTarget(options, model);
+    const snapshot = JSON.stringify(first);
+    const measured = reviewPriority(options, first, priority);
+    expect(measured?.score).toBeGreaterThanOrEqual(0);
+    expect(measured?.score).toBeLessThanOrEqual(1);
+    expect(JSON.stringify(first)).toBe(snapshot);
+    const urgent = reviewPriority(options, first, { ...priority, trees: [], initial: -10 });
+    expect(urgent?.flagged).toBe(true);
+    expect(reviewPriority([], selectTarget([], model), priority)).toBeUndefined();
+    expect(() => reviewPriority([], first, priority)).toThrow(/候选/);
   });
 
   it('报告建议与数值结果独立，未通过时也不删积分', () => {
@@ -88,6 +104,7 @@ describe('离线 MRM 单目标定量', () => {
     expect(row.result.peak?.integral.area).toBeGreaterThan(0);
     expect(other.result.peak?.integral.area).toBeCloseTo(row.result.peak?.integral.area ?? -1, 6);
     expect(result.areaUnit).toBe('response*s');
+    expect(row.priority?.score).toBeCloseTo(other.priority?.score ?? -1, 10);
     expect(JSON.stringify(result)).not.toMatch(/signals|fileName|features|windows/);
     expect(() => targetBatch({ signals: [], center: 1, unit: 'min' })).toThrow(/曲线/);
   });

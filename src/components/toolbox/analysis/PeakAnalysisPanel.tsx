@@ -6,6 +6,7 @@ import PeakReview, { fmt } from './PeakReview';
 import { assistantMode, hasAgentService } from '@/lib/assistant';
 import AssistantControls from './AssistantControls';
 
+const TargetedAnalysis = lazy(() => import('./TargetedAnalysis'));
 const ReferenceEvaluation = lazy(() => import('./ReferenceEvaluation'));
 const AgentTasks = lazy(() => import('./AgentTasks'));
 
@@ -87,6 +88,7 @@ export default function PeakAnalysisPanel() {
       </div>
       {hasAgentService() && <Suspense fallback={<p>正在载入本机闭环工具…</p>}><AgentTasks /></Suspense>}
       {result && <PeakReview />}
+      <Suspense fallback={null}><TargetedAnalysis /></Suspense>
       <Suspense fallback={null}><ReferenceEvaluation /></Suspense>
     </div>
   );

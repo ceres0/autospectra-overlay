@@ -1,6 +1,8 @@
 import type { DataPoint } from '../types/curve';
 import { candidates, screen, selectTarget, type TargetDecision, type TargetPeak } from './targeted';
 import model from './mrm-trees.json';
+import prioritizer from './mrm-priority.json';
+import { reviewPriority, type ReviewPriority } from './targetPriority';
 
 export type AxisUnit = 'min' | 's';
 
@@ -12,12 +14,19 @@ export interface TargetJob {
 }
 
 export type TargetRow =
-  | { curve: number; points: number; result: TargetDecision; secondLook?: TargetPeak }
+  | {
+      curve: number;
+      points: number;
+      result: TargetDecision;
+      priority?: ReviewPriority;
+      secondLook?: TargetPeak;
+    }
   | { curve: number; points: number; problem: string };
 
 export interface TargetReport {
   version: 1;
   model: string;
+  reviewModel: string;
   unit: AxisUnit;
   expectedMinutes: number;
   areaUnit: 'response*s';
@@ -50,7 +59,7 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
           ? result.peak
           : alternative
         : undefined;
-      return { ...identity, result, secondLook };
+      return { ...identity, result, secondLook, priority: reviewPriority(options, result, prioritizer) };
     } catch (error) {
       return { ...identity, problem: error instanceof Error ? error.message : '无法测量此曲线。' };
     } finally {
@@ -60,6 +69,7 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
   return {
     version: 1,
     model: 'automrm-265e5bac0731',
+    reviewModel: 'oof-1d14e16ad988',
     unit,
     expectedMinutes: center,
     areaUnit: 'response*s',
