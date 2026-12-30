@@ -111,8 +111,8 @@ describe('独立通道间的有限互证', () => {
     const e = targetBatch({ ...job, unit: 'min', specificity: 'single' });
     const f = targetBatch({ ...job, unit: 'min', specificity: 'same-injection' });
     expect(d.specificity).toBeUndefined();
-    expect(e.specificity?.version).toBe('E');
-    expect(f.specificity).toMatchObject({ version: 'F', advisoryOnly: true });
+    expect(e.specificity?.version).toBe('L');
+    expect(f.specificity).toMatchObject({ version: 'L', advisoryOnly: true });
     for (const [i, r] of f.rows.entries()) {
       if ('problem' in r) {
         expect(i).toBe(3);

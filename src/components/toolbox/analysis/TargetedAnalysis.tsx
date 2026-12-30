@@ -8,7 +8,8 @@ import { useCurveStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
 import { useTargetReview } from './useTargetReview';
 import type { TargetRevision } from '@/engine/targetReview';
-import { noiseDecision } from '@/engine/targetNoise';
+import ReferenceSelection from './ReferenceSelection';
+import { noiseDecision, type ControlAssignment } from '@/engine/targetNoise';
 import NoiseResult from './NoiseResult';
 import ProposalView from './ProposalView';
 import TargetWorker from '@/workers/targeted.worker?worker';
@@ -150,6 +151,7 @@ export default function TargetedAnalysis() {
   const [unit, setUnit] = useState<AxisUnit>('min');
   const [compare, setCompare] = useState(false);
   const [noise, setNoise] = useState(false);
+  const [references, setReferences] = useState<ControlAssignment[]>([]);
   const [sameInjection, setSameInjection] = useState(false);
   const [report, setReport] = useState<TargetReport>();
   const [processed, setProcessed] = useState<number>();
@@ -159,7 +161,9 @@ export default function TargetedAnalysis() {
   const worker = useRef<Worker>();
   const epoch = useRef(0);
   const ids = stagingOrder.filter((id) => visibleCurves[id] && curves[id]);
-  const review = useTargetReview(report, selected, curves[ids[selected]]?.data);
+  const measuredCount = ids.length - references.length;
+  const selectedId = ids[(report?.rows[selected]?.curve ?? selected + 1) - 1];
+  const review = useTargetReview(report, selected, curves[selectedId]?.data);
   const center = Number(time);
   const ready = ids.length > 0 && !!time.trim() && Number.isFinite(center) && center >= 0;
   const busy = processed != null;
@@ -175,6 +179,7 @@ export default function TargetedAnalysis() {
   // The declaration only covers the current selection and method.
   useEffect(() => {
     setSameInjection(false);
+    setReferences((previous) => (previous.length ? [] : previous));
   }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare, noise]);
   useEffect(() => {
     setProcessed(undefined);
@@ -183,7 +188,7 @@ export default function TargetedAnalysis() {
     setNotice('');
     select(0);
     return stop;
-  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare, noise, sameInjection]);
+  }, [curves, stagingOrder, visibleCurves, revision, time, unit, compare, noise, sameInjection, references]);
 
   function run() {
     if (!ready || busy) return;
@@ -220,6 +225,7 @@ export default function TargetedAnalysis() {
         unit,
         checkInterference: compare,
         specificity: compare && noise ? (sameInjection ? 'same-injection' : 'single') : undefined,
+        controls: compare && noise ? references : undefined,
         signals: ids.map((id) => curves[id].data),
       };
       instance.postMessage(job);
@@ -326,7 +332,18 @@ export default function TargetedAnalysis() {
               区分弱峰与噪声
             </label>
             {noise && <p>优先检查干扰建议峰，无建议时检查原峰。可查看全部原值。</p>}
-            {noise && ids.length >= 2 && (
+            {noise && ids.length >= 3 && (
+              <ReferenceSelection
+                key={revision + '-' + unit + '-' + time + '-' + ids.join('|')}
+                names={ids.map((id) => curves[id].displayName || curves[id].name)}
+                assignments={references}
+                update={(list) => {
+                  setReferences(list);
+                  setSameInjection(false);
+                }}
+              />
+            )}
+            {noise && measuredCount >= 2 && (
               <>
                 <label className="flex items-start gap-1.5 text-ink">
                   <input
@@ -335,7 +352,7 @@ export default function TargetedAnalysis() {
                     checked={sameInjection}
                     onChange={(e) => setSameInjection(e.target.checked)}
                   />
-                  确认全部为同次进样、同一目标的不同通道，启用互证
+                  确认全部待测曲线为同次进样、同一目标的不同通道，启用互证
                 </label>
                 <p>不同样本、重复进样或不同目标请勿勾选。</p>
               </>
@@ -356,10 +373,10 @@ export default function TargetedAnalysis() {
               : run
           }
         >
-          {busy ? '取消靶向分析' : '在本机分析 ' + ids.length + ' 条曲线'}
+          {busy ? '取消靶向分析' : '在本机分析 ' + measuredCount + ' 条曲线'}
         </button>
         {processed != null && (
-          <progress aria-label="靶向分析进度" className="w-full" max={ids.length || 1} value={processed} />
+          <progress aria-label="靶向分析进度" className="w-full" max={measuredCount || 1} value={processed} />
         )}
         {error && (
           <p role="alert" className="text-danger-ink">
@@ -426,7 +443,7 @@ export default function TargetedAnalysis() {
                 ))}
               </select>
             </label>
-            <Detail row={focus} points={curves[ids[selected]]?.data} />
+            <Detail row={focus} points={curves[selectedId]?.data} />
             {'result' in focus && focus.specificity && <NoiseResult value={focus.specificity} />}
             {'result' in focus && focus.specificityError && (
               <p role="alert" className="text-danger-ink">
@@ -448,7 +465,7 @@ export default function TargetedAnalysis() {
                   key={focus.curve}
                   suggestion={proposed}
                   before={focus.result.peak}
-                  points={curves[ids[selected]]?.data}
+                  points={curves[selectedId]?.data}
                 />
                 {review.current ? (
                   <p>本条已有自定义复核，撤回后可以确认建议。</p>
@@ -596,8 +613,8 @@ export default function TargetedAnalysis() {
                 )}
                 {review.draft.preview && (
                   <>
-                    {curves[ids[selected]] && (
-                      <Preview peak={review.draft.preview} points={curves[ids[selected]].data} />
+                    {curves[selectedId] && (
+                      <Preview peak={review.draft.preview} points={curves[selectedId].data} />
                     )}
                     <p>
                       实际区间 {fmt(review.draft.preview.integral.start)} 至{' '}

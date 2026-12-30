@@ -6,7 +6,14 @@ import rank from './mrm-drift.json';
 import interval from './mrm-window.json';
 import { alternatives } from './resolution';
 import type { Resolution } from './broadPeaks';
-import { annotate, withCompanions, type SpecificityAnnotation, type SpecificityMode } from './targetNoise';
+import {
+  annotate,
+  splitControls,
+  type ControlAssignment,
+  withCompanions,
+  type SpecificityAnnotation,
+  type SpecificityMode,
+} from './targetNoise';
 import { reviewPriority, type ReviewPriority } from './targetPriority';
 
 export type AxisUnit = 'min' | 's';
@@ -19,6 +26,7 @@ export interface TargetJob {
   checkInterference?: boolean;
   /** Same-injection is an explicit declaration, never inferred from visible curves. */
   specificity?: SpecificityMode;
+  controls?: ControlAssignment[];
 }
 
 export type TargetRow =
@@ -45,7 +53,12 @@ export interface TargetReport {
   detectionThreshold: number;
   qualityThreshold?: number;
   rows: TargetRow[];
-  specificity?: { version: 'E' | 'F'; mode: SpecificityMode; advisoryOnly: true };
+  specificity?: {
+    version: 'L';
+    controls?: ControlAssignment[];
+    mode: SpecificityMode;
+    advisoryOnly: true;
+  };
   comparison?: { version: string; rankModel: string; windowModel: string };
 }
 
@@ -61,16 +74,19 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
     throw new Error('请先选中可见曲线并填写有效的时间和单位。');
   }
   const mode = job.specificity;
+  const controls = job.controls ?? [];
+  if (controls.length && !mode) throw new Error('请先启用弱峰判别再指定参考。');
+  const { queries, groups } = splitControls(signals, controls, unit);
   if (
     mode !== undefined &&
     (!job.checkInterference ||
       (mode !== 'single' && mode !== 'same-injection') ||
-      (mode === 'same-injection' && signals.length < 2))
+      (mode === 'same-injection' && queries.length < 2))
   ) {
     throw new Error('请先开启干扰对照。同次进样互证还需至少两条同目标通道。');
   }
-  const rows = signals.map((data, i): TargetRow => {
-    const identity = { curve: i + 1, points: data.length };
+  const rows = queries.map(({ data, curve }, i): TargetRow => {
+    const identity = { curve, points: data.length };
     try {
       const minutes: DataPoint[] = unit === 'min' ? data : data.map(([x, y]) => [x / 60, y]);
       const options = candidates(minutes, center);
@@ -96,7 +112,7 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
           fallback: model.window,
         });
         const decision = { ...measured, proposal: suggestion };
-        return mode ? annotate(minutes, center, decision) : decision;
+        return mode ? annotate(minutes, center, decision, groups.get(curve)) : decision;
       } catch {
         return { ...measured, comparisonError: '干扰对照计算失败，已保留标准结果。' };
       }
@@ -115,8 +131,26 @@ export function targetBatch(job: TargetJob, progress?: (n: number) => void): Tar
     areaUnit: 'response*s',
     detectionThreshold: model.threshold,
     qualityThreshold: model.report?.threshold,
-    rows: mode === 'same-injection' ? withCompanions(rows, signals, center) : rows,
-    ...(mode ? { specificity: { version: mode === 'single' ? 'E' : 'F', mode, advisoryOnly: true } } : {}),
+    rows:
+      mode === 'same-injection'
+        ? withCompanions(
+            rows,
+            queries.map((q) => q.data),
+            center,
+          )
+        : rows,
+    ...(mode
+      ? {
+          specificity: {
+            version: 'L',
+            mode,
+            advisoryOnly: true,
+            ...(controls.length
+              ? { controls: controls.map(({ curve, target, role }) => ({ curve, target, role })) }
+              : {}),
+          },
+        }
+      : {}),
     ...(job.checkInterference
       ? { comparison: { version: 'D', rankModel: 'd96a399b1367', windowModel: '81bc75dcc900' } }
       : {}),

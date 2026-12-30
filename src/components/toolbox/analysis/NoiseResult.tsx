@@ -1,3 +1,4 @@
+import { qualityCutoff } from '@/engine/weakPeakReview';
 import type { NoiseReason } from '@/engine/specificity';
 import { noiseDecision, type SpecificityAnnotation } from '@/engine/targetNoise';
 
@@ -15,7 +16,7 @@ const captions = { retain: '保留候选', review: '建议复核', suppress: '�
 const format = (n: number) => String(Number(n.toPrecision(4)));
 
 export default function NoiseResult({ value }: { value: SpecificityAnnotation }) {
-  const { check, companions } = value;
+  const { check, companions, profile, advice } = value;
   if (check.decision === 'absent') return <p>弱峰判别 · 没有可核对的候选。</p>;
   const e = check.evidence;
   const decision = noiseDecision(value);
@@ -35,7 +36,13 @@ export default function NoiseResult({ value }: { value: SpecificityAnnotation })
         {value.rt !== null && ' · 峰顶 ' + format(value.rt) + ' min'}
       </p>
       <p>
-        {companions?.conflict ? '其他通道在预期时间附近有稳定响应，当前候选与其错开。' : reasons[check.reason]}
+        {advice.reason === 'profile'
+          ? '该候选的强度和形态都与历史置空参考相近。请核对重复背景。'
+          : advice.reason === 'protected'
+            ? '证据仍有冲突，保留候选并核查弱峰。'
+            : advice.reason === 'companion'
+              ? '其他通道在预期时间附近有稳定响应，当前候选与其错开。'
+              : reasons[check.reason]}
       </p>
       <div className="grid grid-cols-2 gap-1 text-ink">
         <span>连续 {e.support} 点</span>
@@ -50,6 +57,32 @@ export default function NoiseResult({ value }: { value: SpecificityAnnotation })
           。
         </p>
       )}
+      {profile && (
+        <div className="space-y-1">
+          <p>
+            历史参考 · 可用保留 {profile.usableRetained} 条，置空 {profile.usableRemoved} 条
+          </p>
+          {profile.decision === 'insufficient' ? (
+            <p>可比参考不足，未据此排除候选。</p>
+          ) : (
+            <>
+              {profile.nearestRemoved && (
+                <p>
+                  置空相似度 · 宽窗 {format(profile.nearestRemoved.wide)}，峰区{' '}
+                  {format(profile.nearestRemoved.core)}
+                </p>
+              )}
+              {profile.nearestRetained && (
+                <p>
+                  保留相似度 · 宽窗 {format(profile.nearestRetained.wide)}，峰区{' '}
+                  {format(profile.nearestRetained.core)}
+                </p>
+              )}
+              <p>有 {profile.repeatMatches} 条置空对照在两个窗口均高度相似。</p>
+            </>
+          )}
+        </div>
+      )}
       <details>
         <summary className="cursor-pointer text-accent-ink">查看判别依据</summary>
         <p>
@@ -60,9 +93,19 @@ export default function NoiseResult({ value }: { value: SpecificityAnnotation })
           对比度用峰高相对两侧背景二阶差分的非零中位数估算。有效差分 {e.flankChanges} 个，少于 10 个时不作估计。
         </p>
         {e.zeroCurvature && <p>全程二阶差分绝对值的中位数为零，原信噪比可能虚高。</p>}
-        {companions?.conflict && (
+        {profile && (
+          <p>宽窗为预期时间前后各 0.5 分钟，峰区为候选峰顶前后各 0.15 分钟。相似度同时考虑强度和形态。</p>
+        )}
+        {advice.reason === 'protected' && (
           <p>
-            单通道判别 · {captions[check.decision]}。{reasons[check.reason]}
+            原质量分未低于 {qualityCutoff}{' '}
+            或无法沿用时，单次参考或伴峰冲突不能否决候选。至少两条一致的独立置空对照才可另作提示。
+          </p>
+        )}
+        {advice.reason === 'protected' && (
+          <p>
+            单条曲线的背景波动只能触发复核。伴峰冲突还需偏离至少 0.15 分钟和 4 个采样间隔，且连续支撑仅 1 至 4
+            点。
           </p>
         )}
       </details>
