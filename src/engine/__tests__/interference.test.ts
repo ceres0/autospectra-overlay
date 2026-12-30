@@ -1,3 +1,4 @@
+import { resolveClosePeaks } from '../closePeaks';
 import { describe, expect, it } from 'vitest';
 import type { DataPoint } from '../../types/curve';
 import { candidates, selectTarget } from '../targeted';
@@ -54,5 +55,44 @@ describe('干扰峰处理', () => {
     }
     const rescued = assessInterference(kept, 3, { reason: 'weak', peak: null, candidates: 1 });
     expect(rescued.action).toBe('recover');
+  });
+});
+
+describe('近邻处理和短峰保护', () => {
+  it('有谷底时能将被强邻峰覆盖的弱峰列为复核项', () => {
+    const data: DataPoint[] = Array.from({ length: 501 }, (_, i) => {
+      const t = i * 0.004;
+      return [t, 100 * bump(t, 1, 0.01) + 350 * bump(t, 1.06, 0.01)];
+    });
+    const old = selectTarget(candidates(data, 1), model);
+    expect(old.peak?.rt).toBeCloseTo(1.06);
+    const result = resolveClosePeaks(data, 1, old, { action: 'unchanged' });
+    if (result.action !== 'adjacent') throw Error('应识别相邻峰');
+    expect(result.peak.rt).toBeCloseTo(1);
+    expect(result.peak.integral.end).toBeLessThan(1.06);
+    expect(result.reviewRequired).toBe(true);
+  });
+  it('稠密采样的窄拖尾可被缩窄，不会扩大面积', () => {
+    const data: DataPoint[] = Array.from({ length: 1001 }, (_, i) => {
+      const t = i * 0.002;
+      return [t, 1000 * (bump(t, 1, 0.014) + 0.16 * bump(t, 1.044, 0.027))];
+    });
+    const old = selectTarget(candidates(data, 1), model);
+    const result = resolveClosePeaks(data, 1, old, { action: 'unchanged' });
+    if (result.action !== 'tail') throw Error('应识别拖尾');
+    expect(result.peak.integral.area).toBeLessThan(old.peak?.integral.area ?? 0);
+    expect(result.peak.rt).toBe(old.peak?.rt);
+    expect(result.reviewRequired).toBe(true);
+  });
+  it('短峰找回必须有连续采样', () => {
+    const check = (n: number) =>
+      resolveClosePeaks(
+        series((t) => (Math.abs(t - 3) < n * 0.01 ? 100 - 3000 * Math.abs(t - 3) : 0)),
+        3,
+        { candidates: 0, reason: 'none', peak: null },
+        { action: 'no-signal' },
+      );
+    expect(check(0.5).action).toBe('no-signal');
+    expect(check(1.5).action).toBe('compact');
   });
 });

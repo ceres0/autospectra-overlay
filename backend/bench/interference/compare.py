@@ -24,6 +24,7 @@ FILES = (
         "src/engine/" + n
         for n in (
             "transferFeatures.ts",
+            "closePeaks.ts",
             "transfer.ts",
             "intervalOptions.ts",
             "mrm-drift.json",
@@ -43,7 +44,7 @@ FILES = (
         )
     ),
 )
-ARMS = ("standard", "first", "drift", "windows", "combined")
+ARMS = ("standard", "first", "drift", "windows", "second", "combined")
 WORKER = Path(__file__).with_name("measure.mjs")
 
 
@@ -85,17 +86,20 @@ def peak(r, arm):
     if arm == "standard":
         return base
     first = r["first"].get("peak", base)
-    action = r["change"]["action"]
+    if arm == "combined":
+        return r["change"].get("peak", first)
+    second = r.get("second", r["change"])
+    action = second["action"]
     active = (
-        arm == "combined"
+        arm == "second"
         or (arm == "drift" and action == "expanded")
         or (arm == "windows" and action == "interval")
     )
-    return r["change"].get("peak", first) if active else first
+    return second.get("peak", first) if active else first
 
 
 def rows(cases, forecasts):
-    for c, (standard, first, change) in zip(cases, forecasts, strict=True):
+    for c, (standard, first, second, change) in zip(cases, forecasts, strict=True):
         row = {
             "id": c.identity,
             "sample": c.sample,
@@ -106,6 +110,7 @@ def rows(cases, forecasts):
             "label": asdict(c.label),
             "standard": standard,
             "first": first,
+            "second": second,
             "change": change,
         }
         row["arms"] = {arm: evaluate.grade(row["label"], peak(row, arm)) for arm in ARMS}

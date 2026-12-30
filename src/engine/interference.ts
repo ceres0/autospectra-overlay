@@ -40,7 +40,7 @@ interface Level {
 }
 
 /** Constant local baseline with vertical drops. The floor cannot exceed either endpoint. */
-function vertical(
+export function vertical(
   data: DataPoint[],
   left: number,
   apex: number,
