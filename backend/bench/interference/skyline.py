@@ -1,4 +1,4 @@
-"""Narrow, read-only adapter for the pinned Skyline v13 caches.
+"""Narrow, read-only adapter for the pinned Skyline v13, v14 and v18 caches.
 
 See LabKey targetedms/parser/skyd and ProteoWizard ChromatogramGroupData.proto.
 Only the time and intensity series are decoded. Stored automatic peak tables are
@@ -106,7 +106,7 @@ def decode(buf, count, points, raw):
     traces = []
     for field, part in fields(buf):
         if field == 1:
-            times.append(np.frombuffer(dict(fields(part))[1], dtype="<f4"))
+            times.append(np.frombuffer(dict(fields(part)).get(1, b""), dtype="<f4"))
         elif field == 3:
             measure = dict(fields(part))
             traces.append((measure.get(1, 0) - 1, np.frombuffer(measure.get(2, b""), dtype="<f4")))
@@ -128,12 +128,17 @@ class Trace:
 
 def read_cache(blob):
     v = FOOTER.unpack_from(blob, -FOOTER.size)
-    require((v[11], v[1], v[2], v[3]) == (13, 24, 72, 52), "Expected the pinned Skyline cache v13 layout")
+    require(
+        (v[11], v[1], v[2], v[3]) in {(13, 24, 72, 52), (14, 24, 72, 60), (18, 24, 68, 68)},
+        "Unsupported Skyline cache layout",
+    )
     files = []
     pos = v[-1]
     for _ in range(v[-2]):
         size = struct.unpack_from("<i", blob, pos + 8)[0]
         instrument = struct.unpack_from("<i", blob, pos + 20)[0]
+        if v[11] >= 14:
+            instrument += sum(struct.unpack_from("<ii", blob, pos + 52))
         pos += v[3]
         require(0 < size < 8192 and instrument >= 0, "Unsupported file record")
         files.append(blob[pos : pos + size].decode("utf-8"))
@@ -141,10 +146,18 @@ def read_cache(blob):
     require(len(set(files)) == len(files), "Duplicate cache file")
     by_file = defaultdict(list)
     for k in range(v[-4]):
-        h = GROUP.unpack_from(blob, v[-3] + k * GROUP.size)
-        first, points, size = h[1], h[4], h[5]
-        flags, run, count = h[6], h[7], h[9]
-        parent, loc, rawsize = abs(h[16]), h[17], h[18]
+        start = v[-3] + k * v[2]
+        if v[11] == 18:
+            h = struct.unpack_from("<dq7i3f3H", blob, start)
+            parent, loc, rawsize = abs(h[0]), h[1], h[2]
+            first, points, size = h[3], h[7], h[8]
+            count, run = h[12], h[14]
+            flags = (0x80 if h[13] & 0x20 else 0) | (0x40 if h[0] < 0 else 0)
+        else:
+            h = GROUP.unpack_from(blob, start)
+            first, points, size = h[1], h[4], h[5]
+            flags, run, count = h[6], h[7], h[9]
+            parent, loc, rawsize = abs(h[16]), h[17], h[18]
         if not parent:
             continue
         require(
@@ -165,7 +178,10 @@ def read_cache(blob):
 
 
 def read_document(source, root=DEFAULT):
-    path = checked(source, root)
+    return unpack_document(checked(source, root))
+
+
+def unpack_document(path):
     with ZipFile(path) as z:
 
         def member(extension):

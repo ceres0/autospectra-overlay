@@ -106,5 +106,27 @@
     "expanded": 532076,
     "crc": 2337030249,
     "archiveSize": 4034166285
+  },
+  "targetTable": {
+    "file": "targets.csv",
+    "source": "https://zenodo.org/api/records/3756211/files/A_dataset_for_evaluation_of_peak_detection_methods_v3.zip/content",
+    "sha256": "d52075781d9c27eb8fad878707b392ece81275b4085370e3a3682af7c6c7089a",
+    "member": "1_Processed_data/Original_MZmine_table/Table_1_Holtemme_Stichtag2015_water_ESIpos_MRP2.7_gap-filled.csv",
+    "offset": 3557421443,
+    "compressed": 46437103,
+    "expanded": 147519079,
+    "crc": 1750731149,
+    "archiveSize": 4034166285
+  },
+  "ordering": {
+    "file": "template.xlsx",
+    "source": "https://zenodo.org/api/records/3756211/files/A_dataset_for_evaluation_of_peak_detection_methods_v3.zip/content",
+    "sha256": "08c47add59b2346978273800daee9b9ff10097ce5a46aa2a42f83bf17e3fee32",
+    "member": "2_Classified_Data/Excel_tables_for_classification/peak_files/160923_53_Blank.mzML.xlsx",
+    "offset": 3610825759,
+    "compressed": 8006194,
+    "expanded": 8663861,
+    "crc": 2479102932,
+    "archiveSize": 4034166285
   }
 }

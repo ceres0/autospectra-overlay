@@ -113,7 +113,7 @@ export interface Candidate {
   windows: IntegrationWindow[];
 }
 
-export function candidates(data: DataPoint[], center: number): Candidate[] {
+export function candidates(data: DataPoint[], center: number, searchRadius = 0.5): Candidate[] {
   validateData(data);
   if (
     !Number.isFinite(center) ||
@@ -146,7 +146,7 @@ export function candidates(data: DataPoint[], center: number): Candidate[] {
   const peaks = levels[primary].peaks;
   const score = (peak: Peak) => peak.prominence / (1 + ((data[peak.apex][0] - center) / 0.3) ** 2);
   const seeds = peaks
-    .filter((p) => Math.abs(data[p.apex][0] - center) <= 0.5 && p.prominence > epsilon)
+    .filter((p) => Math.abs(data[p.apex][0] - center) <= searchRadius && p.prominence > epsilon)
     .sort((a, b) => score(b) - score(a) || a.apex - b.apex)
     .slice(0, 6);
   const result: Candidate[] = [];
