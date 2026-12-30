@@ -6,6 +6,8 @@ import type { TargetPeak, TargetWarning } from '@/engine/targeted';
 import { saveFile } from '@/lib/platform';
 import { useCurveStore } from '@/store';
 import { useAnalysisStore } from '@/store/analysisStore';
+import { useTargetReview } from './useTargetReview';
+import type { TargetRevision } from '@/engine/targetReview';
 import TargetWorker from '@/workers/targeted.worker?worker';
 
 const field =
@@ -22,7 +24,7 @@ const reasons: Record<TargetWarning, string> = {
 const background = { raw: '原始端点连线', lower: '较低端点水平线', smoothed: '平滑端点连线' };
 const fmt = (x: number) => String(Number(x.toPrecision(6)));
 
-function Preview({ points, peak }: { points: DataPoint[]; peak: TargetPeak }) {
+function Preview({ points, peak }: { points: DataPoint[]; peak: TargetPeak | TargetRevision }) {
   const w = peak.integral;
   if (!points[w.right] || !points[peak.apex]) return null;
   const pad = Math.max(3, Math.floor((w.right - w.left) * 0.18));
@@ -148,6 +150,7 @@ export default function TargetedAnalysis() {
   const worker = useRef<Worker>();
   const epoch = useRef(0);
   const ids = stagingOrder.filter((id) => visibleCurves[id] && curves[id]);
+  const review = useTargetReview(report, selected, curves[ids[selected]]?.data);
   const center = Number(time);
   const ready = ids.length > 0 && !!time.trim() && Number.isFinite(center) && center >= 0;
   const busy = processed != null;
@@ -210,9 +213,13 @@ export default function TargetedAnalysis() {
     if (!report) return;
     const ticket = epoch.current;
     try {
-      const saved = await saveFile(JSON.stringify(report, null, 2), 'autospectra-target.json', {
-        filters: [{ name: 'JSON', extensions: ['json'] }],
-      });
+      const saved = await saveFile(
+        JSON.stringify({ ...report, manualReviews: review.committed }, null, 2),
+        'autospectra-target.json',
+        {
+          filters: [{ name: 'JSON', extensions: ['json'] }],
+        },
+      );
       if (saved && epoch.current === ticket) setNotice('已导出所有测量与建议，不含曲线名称和原始采样。');
     } catch {
       if (epoch.current === ticket) setError('保存失败，请重试。');
@@ -316,6 +323,137 @@ export default function TargetedAnalysis() {
               </select>
             </label>
             <Detail row={focus} points={curves[ids[selected]]?.data} />
+            {review.current && (
+              <div aria-label="已确认靶向复核" className="rounded-md border border-line-strong p-2 space-y-1">
+                <p className="text-ink font-medium">
+                  已确认复核 · {review.current.source === 'rule' ? '规则提示峰' : '原测量峰'}
+                </p>
+                <p>
+                  区间 {fmt(review.current.integral.start)} 至 {fmt(review.current.integral.end)} min
+                </p>
+                <p>
+                  面积 {fmt(review.current.integral.area)} · 变化 {fmt(review.current.relativeChangePct)}%
+                </p>
+                <button
+                  type="button"
+                  className="text-accent-ink hover:underline"
+                  onClick={() => {
+                    review.revert();
+                    setNotice('已撤回本条复核。');
+                  }}
+                >
+                  撤回复核
+                </button>
+              </div>
+            )}
+            {'result' in focus && !review.draft && (
+              <div className="space-y-1">
+                {focus.result.peak && (
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => {
+                      if (focus.result.peak) review.open(focus.result.peak, 'measurement');
+                      setNotice('');
+                    }}
+                  >
+                    试算积分边界
+                  </button>
+                )}
+                {focus.secondLook && focus.secondLook.apex !== focus.result.peak?.apex && (
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => {
+                      if (focus.secondLook) review.open(focus.secondLook, 'rule');
+                      setNotice('');
+                    }}
+                  >
+                    试算规则提示峰
+                  </button>
+                )}
+              </div>
+            )}
+            {review.draft && (
+              <section
+                aria-label="试算靶向积分"
+                className="rounded-md border border-line-strong p-2 space-y-1.5"
+              >
+                <div className="flex justify-between items-center">
+                  <strong className="font-medium text-ink">
+                    {review.draft.source === 'rule' ? '规则提示峰' : '原测量峰'} · 试算
+                  </strong>
+                  <button type="button" onClick={review.cancel} className="text-accent-ink hover:underline">
+                    取消试算
+                  </button>
+                </div>
+                <p>边界就近吸附到采样点，改用原始端点连线作基线。仅导出已确认的复核。</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label>
+                    左界 (min)
+                    <input
+                      className={field}
+                      type="number"
+                      step="any"
+                      value={review.draft.left}
+                      onChange={(e) => review.edit('left', e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    右界 (min)
+                    <input
+                      className={field}
+                      type="number"
+                      step="any"
+                      value={review.draft.right}
+                      onChange={(e) => review.edit('right', e.target.value)}
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  className={button}
+                  disabled={review.working || !review.draft.left.trim() || !review.draft.right.trim()}
+                  onClick={review.tryBounds}
+                >
+                  {review.working ? '正在试算…' : '查看试算'}
+                </button>
+                {review.draft.error && (
+                  <p role="alert" className="text-danger-ink">
+                    {review.draft.error}
+                  </p>
+                )}
+                {review.draft.preview && (
+                  <>
+                    {curves[ids[selected]] && (
+                      <Preview peak={review.draft.preview} points={curves[ids[selected]].data} />
+                    )}
+                    <p>
+                      实际区间 {fmt(review.draft.preview.integral.start)} 至{' '}
+                      {fmt(review.draft.preview.integral.end)} min
+                    </p>
+                    <p>
+                      原面积 {fmt(review.draft.preview.originalArea)} · 试算{' '}
+                      {fmt(review.draft.preview.integral.area)}
+                    </p>
+                    <p>
+                      差额 {fmt(review.draft.preview.difference)}（{fmt(review.draft.preview.relativeChangePct)}
+                      %）
+                    </p>
+                    <button
+                      type="button"
+                      className={button}
+                      onClick={() => {
+                        review.keep();
+                        setNotice('已单列复核结果，原始测量不变。请及时导出。');
+                      }}
+                    >
+                      {review.current ? '确认替换本条复核' : '确认保留复核'}
+                    </button>
+                  </>
+                )}
+              </section>
+            )}
             <p>
               面积单位为响应值 × 秒。选峰门槛 {report.detectionThreshold}，质量门槛 {report.qualityThreshold}
               。分数仅供排序。

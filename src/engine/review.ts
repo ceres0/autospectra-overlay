@@ -2,7 +2,7 @@ import type { DataPoint } from '@/types/curve';
 import type { CurveResult } from './analysis';
 import { integratePeaks, type IntegratedPeak } from './peaks';
 
-function closest(data: DataPoint[], time: number): number {
+export function closestSample(data: DataPoint[], time: number): number {
   let low = 0;
   let high = data.length - 1;
   while (low < high) {
@@ -34,8 +34,8 @@ export function reviseBounds(
   if (!Number.isFinite(from) || !Number.isFinite(to) || from < min || to > max) {
     throw new Error('请在本次分析范围内填写有效边界。');
   }
-  const left = closest(data, from);
-  const right = closest(data, to);
+  const left = closestSample(data, from);
+  const right = closestSample(data, to);
   if (left >= peak.apex || right <= peak.apex) throw new Error('两个采样点必须分居峰顶两侧。');
   if (data[left][0] < min || data[right][0] > max) throw new Error('最近的采样点超出本次分析范围。');
 

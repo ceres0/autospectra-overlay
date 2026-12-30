@@ -3,6 +3,7 @@ import type { DataPoint } from '../../types/curve';
 import { candidates, selectTarget, screen, windowFeatures, type TargetModel } from '../targeted';
 import { targetBatch } from '../targetBatch';
 import model from '../mrm-trees.json';
+import { previewRevision, type TargetReviewRequest } from '../targetReview';
 import priority from '../mrm-priority.json';
 import { reviewPriority } from '../targetPriority';
 
@@ -54,6 +55,38 @@ describe('离线 MRM 单目标定量', () => {
     expect(urgent?.flagged).toBe(true);
     expect(reviewPriority([], selectTarget([], model), priority)).toBeUndefined();
     expect(() => reviewPriority([], first, priority)).toThrow(/候选/);
+  });
+
+  it('原始时间、端点基线和复核面积独立保留，可对照秒轴', () => {
+    const points = signal();
+    const first = selectTarget(candidates(points, 1), model);
+    const peak = first.peak;
+    if (!peak) throw new Error('no peak');
+    const snapshot = JSON.stringify(first);
+    const request: TargetReviewRequest = {
+      curve: 1,
+      points,
+      unit: 'min',
+      peak,
+      source: 'measurement',
+      requestedMinutes: [0.799, 1.161],
+    };
+    const review = previewRevision(request);
+    expect(review.integral).toMatchObject({ left: 40, right: 58, start: 0.8, end: 1.16, baseline: 'raw' });
+    expect(review.difference).toBeCloseTo(review.integral.area - peak.integral.area);
+    expect(review.originalArea).toEqual(peak.integral.area);
+    expect(review.relativeChangePct).toBeLessThan(0);
+    expect(
+      previewRevision({ ...request, unit: 's', points: points.map(([x, y]) => [x * 60, y]), source: 'rule' })
+        .integral.area,
+    ).toBeCloseTo(review.integral.area, 8);
+    expect(() => previewRevision({ ...request, requestedMinutes: [-1, 1.1] })).toThrow(/采集/);
+    expect(() => previewRevision({ ...request, requestedMinutes: [0.995, 1.1] })).toThrow(/两侧/);
+    expect(() => previewRevision({ ...request, unit: 's' })).toThrow(/不匹配/);
+    expect(() => previewRevision({ ...request, points: points.map(([x, y]) => [x, x === 1 ? 0 : y]) })).toThrow(
+      /基线/,
+    );
+    expect(JSON.stringify(first)).toBe(snapshot);
   });
 
   it('报告建议与数值结果独立，未通过时也不删积分', () => {
